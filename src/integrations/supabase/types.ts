@@ -1104,13 +1104,25 @@ export type Database = {
     }
     Views: {
       study_directory: {
-        Row: Omit<Database["public"]["Tables"]["profiles"]["Row"],"phone_number" | "referred_by">
+        Row: {
+          avatar_url: string | null
+          bio: string | null
+          created_at: string | null
+          full_name: string | null
+          id: string | null
+          interests: string[] | null
+          is_online: boolean | null
+          last_seen: string | null
+          study_details: Json | null
+          updated_at: string | null
+          user_id: string | null
+          username: string | null
+        }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
-      manage_profile_link: { Args: {action:string}; Returns: string|null }
-      open_profile_link: { Args: {link_code:string;request_connection?:boolean}; Returns: Json }
       claim_android_delivery: {
         Args: { delivery: string; proof: string }
         Returns: Json
@@ -1166,6 +1178,11 @@ export type Database = {
       }
       join_channel_with_invite_code: {
         Args: { invite_code: string }
+        Returns: Json
+      }
+      manage_profile_link: { Args: { action: string }; Returns: string }
+      open_profile_link: {
+        Args: { link_code: string; request_connection?: boolean }
         Returns: Json
       }
       record_message_view: {
