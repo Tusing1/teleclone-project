@@ -1,14 +1,26 @@
-# StudyGram Android 1.8.0 release notes
+# StudyGram Android 1.8.1 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.8
+## New in 1.8.1
+
+- Open a lecture from a PDF using the reader toolbar. The lecture now opens above the document. The down arrow or Android Back returns to the same page. A teacher can mute and end the session from the reader. Ending leaves the PDF open.
+- A standard HTTPS Google Meet code shared in a group or channel becomes a Join Google Meet button. The meeting opens externally in Meet or a browser. Android can offer a choice of apps. The shortcut strips query parameters and only passes the meeting code. No Google sign-in, authorization or purchase is needed by StudyGram. Google’s own access rules and meeting limits apply. Opening the shortcut while in a StudyGram call prompts you to finish the call first.
+- The phone button still uses StudyGram’s regular WebRTC service with Metered TURN available. Neither the optional lecture pilot nor an external Meet link can take over a regular call.
+
+### Two-phone live checks
+
+The first consented pilot used the TECNO microphone and Samsung listener. The listener confirmed continuous clear audio with the five-page study PDF, on the Home screen and after resume. A speaking invite and its revocation left the listener’s microphone off. Expanding the controls from the PDF revealed a layering issue.
+
+After the fix, both phones opened the reader, moved to page two, opened lecture controls, then returned to the PDF using the down arrow and Android Back respectively. The listener confirmed continuous clear audio. The teacher muted and ended the lecture from the reader. Both audio services stopped and both PDFs stayed on page two. No lecture was recorded. Class questions and guest publishing were tested with simulated clients only. The optional Meet shortcut was checked with a sample code and Android intent resolution. No real Google meeting was opened.
+
+## From 1.8
 
 - Regular calls remain on WebRTC with the existing Metered TURN relay. Open a live channel or group to join muted. A confirmed end changes the original session notice to Ended with elapsed time. Older ambiguous posts stay neutral. Reconnect to check the final server state. No extra end post or audible alert is sent.
 - Hosts can choose End session for everyone or leave the room running. Recent calls show the channel or group name and the time you attended. Joining late no longer counts as missing a call. Upcoming calls is in the conversation menu and uses local time. Admins start the call manually.
 - Lecture pilot is an optional separate Cloudflare service. It never takes over an existing call. Open the group or channel menu and select Lecture pilot. The designated teacher must be an admin or owner. Start with the microphone on. Members join as listeners from the same menu, without an automatic alert. Up to two guests can opt in to speaking. Invite, revoke or remove questions from the session. The last 25 questions are visible until it ends.
 - This trial allows 12 people including the teacher, 15 minutes and four starts per UTC day. Cloudflare charges for usage above its shared allowance. See [pilot operations](lecture/README.md). There has been no large-class load test. Continue using an established service with sufficient capacity for full classes.
-- The new service was checked with an empty connection without publishing audio. Two simulated clients exercised the speaking invitation, questions, revocation and teardown. Live two-device lecture audio, network handoff, long background sessions and classroom load still need testing.
+- The new service was checked with an empty connection without publishing audio. Two simulated clients exercised the speaking invitation, questions, revocation and teardown. Network handoff, long background sessions and classroom load still need testing.
 
 ### 1.8 preview checks
 
@@ -70,7 +82,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.8.0-play.aab uses com.studygram.app, version code 9, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.8.1-play.aab uses com.studygram.app, version code 10, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).
@@ -90,9 +102,9 @@ The sender previously completed a zero-recipient round trip. On preview 1.5 one 
 
 ## Release checks
 
-The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All 13 Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The emulator showed one Android System UI timeout during startup. After choosing Wait, StudyGram rendered its sign-in screen. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
+The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All 14 Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
 
-The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 151 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
+The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 152 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
 
 ## Before Play release
 

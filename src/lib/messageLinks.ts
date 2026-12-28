@@ -4,6 +4,12 @@ export function safeWebUrl(value: string): string | null {
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
+// Only canonical Google-hosted meeting codes get a branded action. Never pass
+// through an account selector, tracking query, fragment or redirect destination.
+export function googleMeetUrl(input: string): string | null {
+  const match = /^https:\/\/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})\/?(?:[?#][^\s\\]*)?$/i.exec(input);
+  return match ? 'https://meet.google.com/' + match[1].toLowerCase() : null;
+}
 export function extractMessageUrls(text: string): string[] {
   const candidates = text.match(/https?:\/\/[^\s<>]+/gi) || [];
   return [...new Set(candidates.map(value => value.replace(/[.,;:!?"')\]}]+$/, '')).filter(value => safeWebUrl(value)))];

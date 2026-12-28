@@ -21,13 +21,15 @@ import { MediaViewer } from './MediaViewer';
 import { AudioPlayer } from './AudioPlayer';
 import { LinkPreview, extractUrls } from './LinkPreview';
 import { mediaKind } from '@/lib/media';
-import { splitMessageLinks } from '@/lib/messageLinks';
+import { MeetLink } from './MeetLink';
+import { googleMeetUrl, splitMessageLinks } from '@/lib/messageLinks';
 
 interface MessageBubbleProps {
   message: MessageWithSender;
   showAvatar?: boolean;
   onForward?: (message: MessageWithSender) => void;
   isChannelMessage?: boolean;
+  groupLinks?: boolean;
   onOpenComments?: (messageId: string) => void;
   onReply?: (message: MessageWithSender) => void;
   onEdit?: (message: MessageWithSender) => void;
@@ -44,7 +46,7 @@ export function MessageBubble({
   message,
   showAvatar,
   onForward,
-  isChannelMessage,
+  isChannelMessage, groupLinks = false,
   onOpenComments,
   onReply,
   onEdit,
@@ -257,6 +259,7 @@ export function MessageBubble({
         {message.content && (
           <div className={cn("sg-message-text text-left", visualMedia && "px-3 py-1.5")}>
             {splitMessageLinks(message.content).map(({ text: part, url }, i) => {
+              if (url && groupLinks && googleMeetUrl(part)) return <MeetLink key={i} url={part}/>;
               if (url) {
                 return (
                   <a
@@ -306,7 +309,7 @@ export function MessageBubble({
         {/* Link previews */}
         {!prefs.saver && urls.length > 0 && (
           <div className="mt-2 space-y-2">
-            {urls.slice(0, 2).map((url, idx) => (
+            {urls.filter(url=>!groupLinks || !googleMeetUrl(url)).slice(0, 2).map((url, idx) => (
               <LinkPreview
                 key={idx}
                 url={url}

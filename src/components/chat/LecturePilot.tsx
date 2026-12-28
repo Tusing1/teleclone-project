@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Content as LecturePanel, Portal as LecturePortal } from '@radix-ui/react-dialog';
 import { ChevronDown, Mic, MicOff, Radio, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -20,14 +21,20 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
   const [text,setText] = useState('');
   const [confirm,setConfirm] = useState(false);
   const session = useRef<LectureSession>();
+  const openButton = useRef<HTMLButtonElement>(null);
+  const loadingStatus = useRef(false);
   const reader = useReaderSlot();
   const connected = !!state;
   const host = !!state && state.seat === state.teacher;
   const invited = state?.people.find(p=>p.seat===state.seat)?.invited;
   const refresh = useCallback(() => {
+    if (loadingStatus.current) return;
+    loadingStatus.current = true;
     setFailed(false);
     setStatus(undefined);
-    void checkLecture(uid,room).then(setStatus).catch(()=>setFailed(true));
+    void checkLecture(uid,room).then(setStatus).catch(()=>setFailed(true)).finally(()=>{
+      loadingStatus.current = false;
+    });
   },[uid,room]);
   useEffect(() => {
     refresh();
@@ -36,7 +43,7 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
   useEffect(() => {
     if (!connected) return;
     const minimize = (event:Event) => {
-      if (small) return;
+      if (!confirm && small) return;
       event.preventDefault();
       if (confirm) setConfirm(false);
       else setSmall(true);
@@ -86,7 +93,7 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
             <Button onClick={()=>void enter(true)}>Start pilot with mic on</Button>
           </> : <p className="text-sm">Ask the host to start a pilot, then check again.</p>}
         </>}
-      {!busy && !status?.live && <Button variant="outline" onClick={refresh}>Check again</Button>}
+      {!busy && (failed || (status && !status.live)) && <Button variant="outline" onClick={refresh}>Check again</Button>}
     </DialogContent>
   </Dialog>;
 
@@ -95,28 +102,36 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
   const leave = <Button variant="destructive" className="rounded-full" onClick={()=>host ? setConfirm(true) : session.current?.close()}>
     {host ? 'End' : 'Leave'}</Button>;
   const mini = <div className="flex w-full items-center gap-2">
-    <Button variant="ghost" className="min-w-0 flex-1 justify-start truncate" onClick={()=>setSmall(false)}>
+    <Button ref={openButton} variant="ghost" className="min-w-0 flex-1 justify-start truncate" onClick={()=>setSmall(false)}>
       <Radio className="mr-1 size-4 shrink-0 text-emerald-400"/>{state.microphone ? state.muted ? 'Mic off' : 'Mic on' : invited ? 'Invited to speak' : 'Listening'} · Open
     </Button>
     {mic}{leave}
   </div>;
   return <>
-    <div className="fixed bottom-20 left-4 z-[60]">
+    <div className="fixed bottom-20 left-4 z-[60] pointer-events-auto">
       {Array.from(state.streams, ([seat,stream])=><RemoteAudioPlayer key={seat} stream={stream}/>)}
     </div>
-    {small && reader ? createPortal(<div className="bg-slate-950 p-2 text-white">{mini}</div>,reader) :
-      <section className={small ? 'sg-call-shell sg-call-mini' : 'sg-call-shell'} aria-label="Lecture pilot">
-        <header className="sg-call-header">
-          {small ? mini : <>
+    {/* Keep the toolbar in the reader to preserve page geometry. The expanded
+        panel is a second modal above it. Never move or remount the audio elements. */}
+    {reader ? createPortal(<div className="bg-slate-950 p-2 text-white">{mini}</div>, reader) :
+      small && <section className="sg-call-shell sg-call-mini" aria-label="Lecture controls">
+        <header className="sg-call-header">{mini}</header>
+      </section>}
+    <Dialog open={!small} onOpenChange={open=>{ if (!open) setSmall(true); }}>
+      <LecturePortal>
+        <LecturePanel className="sg-call-shell sg-lecture-panel" aria-describedby={undefined}
+          onCloseAutoFocus={event=>{
+            event.preventDefault();
+            openButton.current?.focus({preventScroll:true});
+          }}>
+          <header className="sg-call-header">
             <button aria-label="Minimize lecture" className="sg-call-icon shrink-0" onClick={()=>setSmall(true)}><ChevronDown/></button>
             <div className="min-w-0 flex-1">
-              <h2 className="truncate font-semibold">{name}</h2>
+              <DialogTitle className="truncate text-base font-semibold">{name}</DialogTitle>
               <p className="text-xs text-white/75">Pilot · {state.people.length} here · Ends {new Date(state.until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</p>
             </div>
             {mic}{leave}
-          </>}
-        </header>
-        {!small && <>
+          </header>
           <div className="mx-auto w-full max-w-xl flex-1 overflow-y-auto p-4">
             {invited && !state.microphone && <div className="mb-4 rounded-2xl bg-white/10 p-4">
               <p className="mb-3 text-sm">You’re invited to speak. You can keep listening without turning on your mic.</p>
@@ -151,8 +166,9 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
               aria-label="Class question" value={text} onChange={e=>setText(e.target.value)} placeholder={host?'Reply to the class':'Ask a question'}/>
             <Button type="submit" disabled={!text.trim()} aria-label="Send to class" className="size-11 rounded-full"><Send/></Button>
           </form>
-        </>}
-      </section>}
+        </LecturePanel>
+      </LecturePortal>
+    </Dialog>
     <Dialog open={confirm} onOpenChange={setConfirm}><DialogContent>
       <DialogHeader><DialogTitle>End lecture for everyone?</DialogTitle>
         <DialogDescription>Audio stops and the class questions are cleared.</DialogDescription></DialogHeader>

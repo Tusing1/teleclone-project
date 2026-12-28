@@ -44,6 +44,7 @@
 .sg-pdf-reader[role="dialog"] > button {
   top: calc(10px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
 }
+.sg-lecture-panel[role="dialog"] { z-index: 50; }
 .sg-call-mini { inset: 0 0 auto; height: auto; border-bottom: 1px solid #ffffff10; }
 .sg-call-mini .sg-call-header { gap: 4px; border: 0; padding: calc(10px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 12px 10px; }
 .sg-call-mini .sg-call-header > div:last-child { gap: 0; }

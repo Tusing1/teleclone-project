@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { MessageWithSender, Profile } from '@/types/chat';
 import { LinkPreview, extractUrls } from './LinkPreview';
 import { mediaKind } from '@/lib/media';
-import { splitMessageLinks } from '@/lib/messageLinks';
+import { MeetLink } from './MeetLink';
+import { googleMeetUrl, splitMessageLinks } from '@/lib/messageLinks';
 import { format } from 'date-fns';
 import { Eye, MessageCircle, Share2, ChevronRight, Smile, MoreVertical, Reply, Copy, Pin, Pencil, Trash2, Play, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -205,6 +206,7 @@ export function ChannelMessageBubble({
       return (
         <div className="text-foreground whitespace-pre-wrap text-[15px] leading-snug">
           {parts.map(({ text: part, url }, index) => {
+            if (url && googleMeetUrl(part)) return <MeetLink key={index} url={part}/>;
             if (url) {
               return (
                 <a
@@ -301,7 +303,7 @@ export function ChannelMessageBubble({
           {message.content && (
             <div className="px-3 py-2.5">
               {renderContent()}
-              {!prefs.saver && !message.file_url && extractUrls(message.content || '').slice(0, 2).map(url => <LinkPreview key={url} url={url} onOpenBrowser={onOpenBrowser} className="mt-2" />)}
+              {!prefs.saver && !message.file_url && extractUrls(message.content || '').filter(url=>!googleMeetUrl(url)).slice(0, 2).map(url => <LinkPreview key={url} url={url} onOpenBrowser={onOpenBrowser} className="mt-2" />)}
             </div>
           )}
 

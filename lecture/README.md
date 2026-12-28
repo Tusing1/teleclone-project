@@ -12,7 +12,7 @@ The pilot allows one room at a time, four starts per UTC day, 12 seats including
 
 ## Verification and expansion
 
-Run node --test tests/lecture*.test.mjs. These local simulations do not contact Cloudflare or real student records. A separate empty transport handshake checked service credentials. The two Android previews also verified the signed-in host and listener availability views. It does not verify microphone capture or remote playback.
+Run node --test tests/lecture*.test.mjs. These local simulations do not contact Cloudflare or real student records. A separate empty transport handshake checked service credentials. Two short Android pilot sessions verified teacher audio, listener-only playback with a PDF, Android Home, guest invitation and revocation, and ending from the reader. The listener confirmed clear audio. Only the teacher used a microphone. These checks did not measure classroom capacity.
 
 Before increasing capacity, test with consenting participants on different networks. Include mic denial, invitation refusal, revocation, ending from the host, suspended devices, reader controls, changing networks, private connectivity restrictions and abrupt disconnects. Check actual audio quality, time to first sound, battery use and billing metrics. This pilot uses STUN and may fail on restrictive networks. Evaluate TURN separately if those tests require it.
 

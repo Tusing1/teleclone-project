@@ -13,6 +13,21 @@ function compile(file, imports = {}, globals = {}) {
   return module.exports;
 }
 const links = compile('../src/lib/messageLinks.ts');
+test('Meet shortcuts accept HTTPS meeting codes and drop private query strings', () => {
+  const code = 'https://meet.google.com/abc-defg-hij';
+  for (const text of [code, code.toUpperCase(), code+'/',code+'?authuser=1&hs=122#room']) {
+    assert.equal(links.googleMeetUrl(text),code);
+  }
+  const parts = links.splitMessageLinks('Class today (' + code + ').');
+  assert.equal(links.googleMeetUrl(parts.find(p=>p.url).text),code);
+  for (const bad of ['http://meet.google.com/abc-defg-hij','https://meet.google.com.example.org/abc-defg-hij',
+    'https://meet.google.com@other.invalid/abc-defg-hij','https://other.invalid@meet.google.com/abc-defg-hij',
+    'https://meet.google.com:8443/abc-defg-hij',code+'/other',code+'x',code+'\\next','javascript:'+code,
+    'https://meet.google.com/lookup/abc-defg-hij','https://meet.google.com/new']) {
+    assert.equal(links.googleMeetUrl(bad),null,bad);
+  }
+});
+
 const policy = compile('../src/lib/linkPolicy.ts', { './messageLinks': links });
 
 test('owned links use known internal routes without accepting lookalikes or downloads', () => {

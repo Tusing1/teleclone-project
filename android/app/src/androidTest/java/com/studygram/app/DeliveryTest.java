@@ -20,6 +20,15 @@ public class DeliveryTest {
         assertEquals("studygram-21ce2",FirebaseApp.getInstance().getOptions().getProjectId());
         assertFalse(FirebaseMessaging.getInstance().isAutoInitEnabled());
     }
+    @Test public void meetShortcutAcceptsOnlyCleanCodes() {
+        android.content.Intent intent=StudyDevicePlugin.meetIntent("abc-defg-hij");
+        assertNotNull(intent);
+        assertEquals("https://meet.google.com/abc-defg-hij",intent.getDataString());
+        assertEquals(android.content.Intent.ACTION_VIEW,intent.getAction());
+        assertTrue(intent.hasCategory(android.content.Intent.CATEGORY_BROWSABLE));
+        for(String bad:new String[]{null,"","abc-defg-hij/","abc-defg-hij?authuser=2","other.example","intent://invalid"})
+            assertNull(StudyDevicePlugin.meetIntent(bad));
+    }
     @Test public void localServicesArePrivate() throws Exception {
         for (Class<?> cls:new Class[]{StudyMessaging.class,AudioService.class,PlaybackService.class}) {
             ServiceInfo info=context.getPackageManager().getServiceInfo(new ComponentName(context,cls),0);

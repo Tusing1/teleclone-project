@@ -781,6 +781,7 @@ export function ChatView({
                   sourceName={displayName}
                   key={message.id}
                   message={message}
+                  groupLinks={isGroup}
                   showAvatar={isGroup && showAvatar}
                   onForward={onForwardMessage ? (msg) => onForwardMessage(msg) : undefined}
                   isChannelMessage={false}

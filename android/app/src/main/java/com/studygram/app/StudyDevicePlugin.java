@@ -186,6 +186,19 @@ public class StudyDevicePlugin extends Plugin {
             } catch(RuntimeException e){resetOutput();c.reject("Audio output unavailable on this device.");}
         });
     }
+    static Intent meetIntent(String code) {
+        if (code == null || !code.matches("[a-z]{3}-[a-z]{4}-[a-z]{3}")) return null;
+        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://meet.google.com/" + code))
+            .addCategory(Intent.CATEGORY_BROWSABLE);
+    }
+    @PluginMethod public void openMeet(PluginCall c) {
+        Intent target = meetIntent(c.getString("code"));
+        if (target == null) { c.reject("Invalid meeting code."); return; }
+        getActivity().runOnUiThread(() -> {
+            try { getActivity().startActivity(target); c.resolve(); }
+            catch (ActivityNotFoundException | SecurityException e) { c.reject("No meeting app or browser available."); }
+        });
+    }
     @PluginMethod public void audio(PluginCall c){
         getActivity().runOnUiThread(()->{
             Intent i=new Intent(getContext(),AudioService.class);

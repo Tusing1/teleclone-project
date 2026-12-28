@@ -46,6 +46,10 @@ export default function HelpSupport() {
       answer: "Open your group or channel, tap the three dots and choose Upcoming calls. Times use your device’s time zone. The host starts the session manually."
     },
     {
+      question: "How do I join a Google Meet class?",
+      answer: "Share the complete https://meet.google.com/ meeting link in a group or channel. Tap Join Google Meet to open the meeting in Meet or a browser. Finish any StudyGram audio session first. The regular phone button always calls through StudyGram."
+    },
+    {
       question: "How is the lecture pilot different?",
       answer: "Regular calls stay on the usual service. When your teacher explicitly starts a pilot, open the three dots and choose Lecture pilot. It uses Cloudflare audio for up to 12 people for 15 minutes. You join as a listener and can ask questions or accept an invitation to speak."
     },
