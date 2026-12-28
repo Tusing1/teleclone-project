@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { registerReader } from '@/lib/readerSlot';
 import { usePdfNotes } from '@/hooks/usePdfNotes';
 import { HighlightLayer, PdfToolbar } from './PdfNotes';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -69,12 +70,22 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to save offline.'); }
     finally { setDownloading(false); }
   };
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open && controls.current) return registerReader(controls.current);
+  }, [open, container]);
   return <Dialog open={open} onOpenChange={onClose}>
-    <DialogContent aria-describedby={undefined} className="w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none p-0 gap-0 flex flex-col bg-background [&>button]:top-3">
+    <DialogContent aria-describedby={undefined}
+      onInteractOutside={event => {
+        // Call controls are portaled from the persistent session. Radix otherwise
+        // classifies these taps as outside the dialog even though they are inside it.
+        if (event.target instanceof Node && controls.current?.contains(event.target)) event.preventDefault();
+      }} className="w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none p-0 gap-0 flex flex-col bg-background sg-pdf-reader">
       <header className="min-h-16 flex items-center gap-2 border-b border-border bg-card px-4 pr-20">
         <DialogTitle className="flex-1 min-w-0 truncate text-base">{fileName}</DialogTitle>
         {!savedOffline && !url.startsWith('blob:') && <Button variant="ghost" size="icon" aria-label="Save PDF offline" onClick={download} disabled={downloading}>{downloading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}</Button>}
       </header>
+      <div className="shrink-0" ref={controls} />
       <div ref={setContainer} className="flex-1 min-h-0 overflow-auto scrollbar-thin p-4">
         {file ? <Document key={retry} file={file} onLoadSuccess={({ numPages }) => setNumPages(numPages)} loading={<div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>} error={<div className="text-center p-6 space-y-3"><p>Unable to display this PDF.</p><Button variant="secondary" onClick={() => setRetry(r => r + 1)}>Retry</Button>{!savedOffline && !url.startsWith('blob:') && <Button onClick={download}>Save PDF offline</Button>}</div>}>
           {Array.from({ length: numPages }, (_, index) => <ScrollPage notes={notes} key={index + 1} number={index + 1} width={width * zoom} rotation={rotation} root={container} onVisible={setPage} />)}

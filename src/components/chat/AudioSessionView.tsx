@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { android, device } from '@/lib/android';
+import { useReaderSlot } from '@/lib/readerSlot';
 import { holdCallActivity } from '@/lib/callActivity';
 import { AudioWaveform, ChevronDown, Circle, Hand, Loader2, Mic, MicOff, PhoneOff, Settings2, Square, Volume2, VolumeX } from 'lucide-react';
 import { Avatar } from './Avatar';
@@ -65,6 +66,7 @@ export function AudioSessionView(props: AudioSessionProps) {
   const joinedAt = useRef(Date.now());
   const { playJoinTone, playEndTone, playControlTone } = useCallSounds();
   const sounded = useRef(false);
+  const reader = useReaderSlot();
   const surface = useRef<HTMLElement>(null);
   const others = participants.filter(p => p.user_id !== currentUserId);
   const local = participants.find(p => p.user_id === currentUserId) || { id: 'local', call_id: '', user_id: currentUserId, joined_at: '', left_at: null, is_muted: isMuted, is_video_off: true };
@@ -114,8 +116,8 @@ export function AudioSessionView(props: AudioSessionProps) {
   const chooseOutput = (route:string) => device.output({route}).then(setOutput)
     .catch(()=>toast.error('Could not switch audio. Check your headset or choose another output.'));
   useEffect(()=>{
-    if (!android || !direct || props.silent) return;
-    void chooseOutput('auto');
+    if (!android || props.silent) return;
+    void chooseOutput(direct ? 'auto' : 'room');
     return ()=>{ void device.output({route:'reset'}).catch(()=>{}); };
   },[direct,props.silent]);
   const handleControl = useRef((action:string)=>{});
@@ -143,13 +145,33 @@ export function AudioSessionView(props: AudioSessionProps) {
     return ()=>window.removeEventListener('studygram-minimize',minimize);
   },[onMinimize,isMinimized,panel,props.silent]);
   const control = (label: string, icon: React.ReactNode, action: Action, active = false) => <button type="button" className={cn('sg-call-control', active && 'sg-call-control-active')} disabled={!!pending} aria-pressed={active} onClick={() => void run(label, action)}><span>{pending === label ? <Loader2 className="animate-spin" size={22} /> : icon}</span><small>{label}</small></button>;
+  const micButton = <button type="button" className={cn('sg-call-icon shrink-0', !isMuted && 'bg-emerald-400/20 text-emerald-200')}
+    aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'} disabled={!!pending}
+    onClick={() => void run('mute', onToggleMute)}>{isMuted ? <MicOff size={19}/> : <Mic size={19}/>}</button>;
   return createPortal(<>
+    {reader && isMinimized && createPortal(
+      <aside aria-label="Study session controls" className="flex items-center gap-1 bg-[#211e34] px-3 py-1 text-white">
+        <AudioWaveform size={18} className={connectionStatus === 'connected' ? 'text-emerald-300' : 'text-amber-300'}/>
+        <div className="ml-1 min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold">{title}</p>
+          <p className="truncate text-[11px] text-white/80">{isRecording && 'REC · '}{connectionStatus === 'connected' ? duration : status} · {isMuted ? 'Mic off' : 'Mic on'}</p>
+        </div>
+        {deafened && <button className="sg-call-icon" aria-label="Hear audio" onClick={()=>setDeafened(false)}><VolumeX size={18}/></button>}
+        {android && output.options.length > 1 && <button type="button" className="min-h-11 rounded-full px-2 text-xs font-medium"
+          aria-label={'Audio output ' + output.route + ', switch output'}
+          onClick={() => void chooseOutput(output.options[(output.options.indexOf(output.route)+1)%output.options.length])}>{output.route || 'Audio'}</button>}
+        {props.onRaiseHand && <button type="button" disabled={!!pending} aria-label={props.handRaised ? 'Lower hand' : 'Raise hand'}
+          aria-pressed={!!props.handRaised} className="sg-call-icon aria-pressed:text-amber-300"
+          onClick={()=>void run('hand', props.handRaised ? props.onLowerHand! : props.onRaiseHand!)}><Hand size={19}/></button>}
+        {micButton}
+      </aside>, reader)}
+
     <section ref={surface} tabIndex={-1} role={isMinimized ? 'region' : 'dialog'} aria-modal={isMinimized ? undefined : true} className={cn('sg-call-shell', isMinimized && 'sg-call-mini')} aria-label={direct ? 'Voice call' : 'Live audio room'}>
       <header className="sg-call-header">
-        <div className="flex min-w-0 items-center gap-3"><Avatar name={title} src={avatar} size="sm" /><div className="min-w-0"><p className="truncate text-sm font-semibold">{title}</p><p className="mt-0.5 truncate text-xs text-white/50">{direct ? 'Voice call' : 'Live audio room'} · <span className="tabular-nums">{duration}</span></p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><Avatar name={title} src={avatar} size="sm" /><div className="min-w-0"><p className="truncate text-sm font-semibold">{title}</p><p className="mt-0.5 truncate text-xs text-white/70">{isMinimized ? (isMuted ? 'Mic off' : 'Mic on') : direct ? 'Voice call' : 'Live audio room'} · <span className="tabular-nums">{duration}</span></p></div></div>
         <div className="flex shrink-0 items-center gap-2">
           {isRecording && <span className="sg-call-recording"><Circle size={8} fill="currentColor" /> REC</span>}
-          {isMinimized ? <><Button variant="ghost" className="text-white hover:bg-white/10 hover:text-white" onClick={onMinimize}>Open</Button><Button variant="ghost" aria-label="Leave session" className="text-rose-300 hover:bg-rose-400/10 hover:text-rose-200" disabled={!!pending} onClick={direct ? () => setPanel('end') : leave}><PhoneOff size={20} /></Button></> : <>
+          {isMinimized ? <>{micButton}<Button variant="ghost" className="text-white hover:bg-white/10 hover:text-white" onClick={onMinimize}>Open</Button><Button variant="ghost" aria-label="Leave session" className="text-rose-300 hover:bg-rose-400/10 hover:text-rose-200" disabled={!!pending} onClick={direct ? () => setPanel('end') : leave}><PhoneOff size={20} /></Button></> : <>
             <button className="sg-call-icon" aria-label="Audio settings" onClick={() => setPanel('settings')}><Settings2 size={20} /></button>
             {onMinimize && <button className="sg-call-icon" aria-label="Minimize session and return to chat" onClick={onMinimize}><ChevronDown size={22} /></button>}
           </>}
@@ -172,11 +194,11 @@ export function AudioSessionView(props: AudioSessionProps) {
         </main>
         <footer className="sg-call-footer">
           <p className="mb-4 text-center text-xs text-white/50" aria-live="polite">{isMuted ? 'Your microphone is off. Tap Unmute to speak.' : 'Your microphone is on. Others can hear you.'}</p>
-          {android && direct && <div role="group" aria-label="Audio output" className="mb-3 flex gap-1 rounded-full bg-white/10 p-1">
+          {android && <div role="group" aria-label="Audio output" className="mb-3 flex max-w-full gap-1 overflow-x-auto rounded-full bg-white/10 p-1">
             {output.options.map(route => <button key={route} aria-pressed={route===output.route}
-              className="min-h-10 rounded-full px-4 text-sm aria-pressed:bg-white aria-pressed:text-black"
+              className="min-h-10 shrink-0 rounded-full px-3 text-sm aria-pressed:bg-white aria-pressed:text-black"
               onClick={()=>void chooseOutput(route)}>{route}</button>)}
-            <button aria-label="Refresh audio devices" className="min-h-10 px-3" onClick={()=>void chooseOutput('auto')}>↻</button>
+            <button aria-label="Refresh audio devices" className="min-h-10 px-3" onClick={()=>void chooseOutput(direct ? 'auto' : 'room')}>↻</button>
           </div>}
           <div className="sg-call-dock">
             {control(deafened ? 'Hear audio' : 'Silence', deafened ? <VolumeX size={22} /> : <Volume2 size={22} />, () => setDeafened(v => !v), deafened)}

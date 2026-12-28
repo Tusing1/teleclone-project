@@ -1,4 +1,5 @@
 import { BellOff, Folder, Pin, PinOff } from 'lucide-react';
+import { sessionNotice } from '@/lib/sessionNotice';
 import { RoomOptions } from './RoomOptions';
 import { useChatTools } from '@/hooks/useChatTools';
 import { android } from '@/lib/android';
@@ -83,6 +84,8 @@ function Preview({chat, me}: {chat: ConversationWithDetails; me?: string}) {
     const count = chat.participants.length;
     return <>{count} {chat.type === 'channel' ? 'subscriber' : 'member'}{count !== 1 && 's'}</>;
   }
+  const notice = chat.type !== 'direct' && !message.is_encrypted && message.message_type === 'text' ? sessionNotice(message) : null;
+  if (notice) return <bdi className="truncate">{notice.label} · {notice.title}</bdi>;
   const attachment = message.message_type === 'image' ? 'Photo' : message.message_type === 'file' ? 'File' : null;
   const Icon = message.is_encrypted ? LockKeyhole : attachment === 'Photo' ? ImageIcon : attachment === 'File' ? Paperclip : null;
   return <>

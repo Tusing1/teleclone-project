@@ -9,12 +9,19 @@ export function RemoteAudioPlayer({ stream, muted = false }: { stream: MediaStre
     let disposed = false;
     audio.srcObject = stream;
     const play = () => { void audio.play().then(() => { if (!disposed) setBlocked(false); }).catch(() => { if (!disposed) setBlocked(true); }); };
+    const resume = () => {
+      if (!disposed && !document.hidden && audio.paused && stream.active) play();
+    };
     play();
-    window.addEventListener('click', play);
+    window.addEventListener('click', resume);
+    window.addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', resume);
     stream.addEventListener('addtrack', play);
     return () => {
       disposed = true;
-      window.removeEventListener('click', play);
+      window.removeEventListener('click', resume);
+      window.removeEventListener('pageshow', resume);
+      document.removeEventListener('visibilitychange', resume);
       stream.removeEventListener('addtrack', play);
       audio.pause();
       audio.srcObject = null;

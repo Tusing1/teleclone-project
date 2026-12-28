@@ -172,7 +172,7 @@ public class StudyDevicePlugin extends Plugin {
                     if(speaker!=null) options.put("Speaker");
                     if(external!=null) options.put("Headset");
                     AudioDeviceInfo selected=choice.equals("Speaker") ? speaker : choice.equals("Phone") ? ear :
-                        choice.equals("Headset") ? external : external!=null ? external : ear!=null ? ear : speaker;
+                        choice.equals("Headset") ? external : external!=null ? external : choice.equals("room") && speaker!=null ? speaker : ear!=null ? ear : speaker;
                     if(selected==null || !manager.setCommunicationDevice(selected)){
                         c.reject("Output unavailable. Check connected devices and retry.");return;
                     }

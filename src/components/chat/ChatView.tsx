@@ -1,3 +1,4 @@
+import { sessionNotice } from '@/lib/sessionNotice';
 import {useAutoFiles} from '@/hooks/useAutoFiles';
 import { useDraft } from '@/hooks/useDraft';
 import { schedule } from '@/lib/outbox';
@@ -686,9 +687,22 @@ export function ChatView({
               const day=dayLabel(message.created_at,prev?.created_at);
               const showAvatar = !!day || prev?.sender_id!==message.sender_id || prev?.message_type==='system';
               const renderMessage = () => {
-              // Render system messages (e.g., "Live Stream Started")
+              const notice = (isChannel || isGroup) && message.message_type === 'text'
+                ? sessionNotice(message, activeStream) : null;
+              if (notice && (isChannel || notice.live || conversation.participants.some(member =>
+                member.user_id === message.sender_id && ['owner','admin'].includes(member.role)))) {
+                return <div className="my-4 flex justify-center">
+                  <div className="flex max-w-[94%] items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-sm shadow-sm">
+                    <span className={cn('size-2 shrink-0 rounded-full', notice.live ? 'bg-emerald-500 motion-safe:animate-pulse' : 'bg-muted-foreground/50')}/>
+                    <span className="shrink-0 font-medium">{notice.label}</span>
+                    <span className="truncate text-muted-foreground">{notice.title}</span>
+                    {notice.live && !isInStream && <Button size="sm" className="rounded-full" disabled={isJoiningCall} onClick={handleJoinCall}>Join</Button>}
+                  </div>
+                </div>;
+              }
+              // Render older system messages
               if (message.message_type === 'system') {
-                const hasActiveCallOrStream = isChannel || isGroup ? !!activeStream : !!activeCall;
+                const hasActiveCallOrStream = isChannel || isGroup ? activeStream?.id === message.id : activeCall?.id === message.id;
                 const isNotInCallOrStream = isChannel || isGroup ? !isInStream : !isInCall;
 
                 return (
@@ -711,8 +725,6 @@ export function ChatView({
                   <div key={message.id}><ChannelMessageBubble
                     sourceName={displayName}
                     key={message.id}
-                    activeStreamId={activeStream?.id}
-                    onJoinStream={() => handleJoinCall()}
                     message={message}
                     reactions={reactions[message.id] || []}
                     onToggleReaction={(emoji) => toggleReaction(message.id, emoji)}

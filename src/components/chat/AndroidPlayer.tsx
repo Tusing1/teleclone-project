@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 export function AndroidPlayer() {
   const player = useGlobalAudio();
   const current = useRef(player);
+  const ownsPlayback = useRef(false);
   current.current = player;
   const {audioState: state, audioRef} = player;
   useEffect(() => {
@@ -29,7 +30,8 @@ export function AndroidPlayer() {
     return () => {
       unsubscribe();
       void listener.then(h=>h.remove());
-      void device.playback({stop:true}).catch(()=>{});
+      if (ownsPlayback.current) void device.playback({stop:true}).catch(()=>{});
+      ownsPlayback.current = false;
     };
   },[]);
   useEffect(() => {
@@ -37,10 +39,13 @@ export function AndroidPlayer() {
     const sync = () => {
       const state = current.current.audioState;
       if (!state || audio?.ended) {
-        void device.playback({stop:true}).catch(()=>{});
+        if (ownsPlayback.current) void device.playback({stop:true}).catch(()=>{});
+        ownsPlayback.current = false;
         return;
       }
       if (hasActiveCall() && state.isPlaying) { current.current.pause(); return; }
+      if (!state.isPlaying && !ownsPlayback.current) return;
+      ownsPlayback.current = true;
       void device.playback({playing:state.isPlaying, title:state.title?.slice(0,100) || 'StudyGram audio',
         position:Math.round((audio?.currentTime || 0)*1000), speed:state.playbackSpeed || 1,
         duration:Number.isFinite(state.duration) ? Math.round(state.duration*1000) : 0})

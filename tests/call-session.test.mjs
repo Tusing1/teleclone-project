@@ -14,6 +14,12 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
   const call = { id: 'call', conversation_id: 'room', started_by: 'me', is_active: true, is_recording: false };
   const members = remote ? [{ id: 'remote-row', user_id: 'them', call_id: 'call', left_at: null }] : [];
+  const events = new Map();
+  const lifecycle = {
+    hidden: false,
+    addEventListener(type, fn){ events.set(type,fn); },
+    removeEventListener(type, fn){ if (events.get(type) === fn) events.delete(type); },
+  };
   let signalListener;
   let participantListener;
   class Query {
@@ -68,7 +74,7 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
   }
   let stateIndex = 0;
   const effects = [];
-  const react = { useState: value => { const index = stateIndex++; return [inSession && index === 0 ? call : inSession && index === 3 ? stream : typeof value === 'function' ? value() : value, () => {}]; }, useRef: value => ({ current: value }), useEffect: (fn, deps) => effects.push({ fn, deps }), useCallback: fn => fn };
+  const react = { useState: value => { const index = stateIndex++; return [inSession && index === 0 ? call : inSession && index === 2 ? true : inSession && index === 3 ? stream : typeof value === 'function' ? value() : value, () => {}]; }, useRef: value => ({ current: value }), useEffect: (fn, deps) => effects.push({ fn, deps }), useCallback: fn => fn };
   const imports = {
     react, '@/integrations/supabase/client': { supabase: db },
     './useAuth': { useAuth: () => ({ user: { id: 'me' } }) },
@@ -84,12 +90,14 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
   vm.runInNewContext(compiled, {
     module, exports: module.exports, require: name => { if (!(name in imports)) throw new Error(name); return imports[name]; },
     console: { log() {}, warn() {}, error() {} }, RTCPeerConnection: Peer,
-    window: { setTimeout, clearTimeout }, clearTimeout,
+    document:lifecycle, window: { ...lifecycle, setTimeout, clearTimeout }, clearTimeout,
     navigator: { mediaDevices: { getUserMedia: async () => { log.microphones++; if (microphoneFails) throw new Error('Microphone denied'); return stream; } } },
     setTimeout, Map, Set, Date, Promise, crypto: { randomUUID: () => 'test-subscription' },
   });
   const room = module.exports.useLiveStream('room', direct);
-  return { room, log, members, track, signal: data => signalListener({ new: data }), listenForHost: () => effects.find(effect => effect.deps?.[0] === 'call' && effect.deps?.[2] === stream).fn(), participant: data => participantListener({ new: { user_id: 'me', left_at: null, ...data } }) };
+  return { room, log, members, track, lifecycle, events,
+    watch: () => effects.find(effect => effect.deps?.[0] === true && effect.deps?.[1] === 'me').fn(),
+    signal: data => signalListener({ new: data }), listenForHost: () => effects.find(effect => effect.deps?.[0] === 'call' && effect.deps?.[2] === stream).fn(), participant: data => participantListener({ new: { user_id: 'me', left_at: null, ...data } }) };
 }
 
 test('a host invitation never remotely enables the member microphone', () => {
@@ -196,4 +204,74 @@ test('early ICE is queued until its offer arrives', async () => {
   assert.equal(log.ice.length, 1);
   assert.equal(log.signals.filter(row => row.signal_type === 'answer').length, 1);
   await room.leaveStream();
+});
+
+test('minimizing and returning to a channel preserves muted audio and the original peer', async () => {
+  const {room, log, track, lifecycle, events, watch} = harness({inSession:true, remote:true});
+  await room.joinStream('call',true);
+  const stop = watch();
+  lifecycle.hidden = true;
+  await events.get('visibilitychange')();
+  lifecycle.hidden = false;
+  await events.get('visibilitychange')();
+  await events.get('online')();
+  assert.equal(log.microphones,1);
+  assert.equal(log.stopped,0);
+  assert.equal(log.closed,0);
+  assert.equal(log.signals.filter(row=>row.signal_type==='offer').length,1);
+  assert.equal(track.enabled,false);
+  stop();
+  assert.equal(events.size,0);
+  await room.leaveStream();
+  assert.equal(log.closed,1);
+  assert.equal(log.stopped,1);
+});
+
+test('a confirmed departure during suspension disconnects the returning device', async () => {
+  const {room, log, members, events, watch} = harness({inSession:true,remote:true});
+  await room.joinStream('call');
+  const stop=watch();
+  members.find(member=>member.user_id==='me').left_at = new Date().toISOString();
+  await events.get('online')();
+  assert.equal(log.stopped,1);
+  assert.equal(log.closed,1);
+  assert.equal(log.removed,1);
+  stop();
+});
+
+test('opening and closing a PDF only relocates controls and restores the previous slot', () => {
+  const source=readFileSync(new URL('../src/lib/readerSlot.ts',import.meta.url),'utf8');
+  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}});
+  const api={};
+  let updates=0;
+  vm.runInNewContext(compiled.outputText,{exports:api,require:()=>({
+    useSyncExternalStore(subscribe,read){subscribe(()=>updates++);return read;}
+  })});
+  const read=api.useReaderSlot();
+  assert.equal(read(),null);
+  const a={},b={};
+  const closeA=api.registerReader(a);
+  assert.equal(read(),a);
+  const closeB=api.registerReader(b);
+  assert.equal(read(),b);
+  closeB();
+  assert.equal(read(),a);
+  closeA();
+  assert.equal(read(),null);
+  assert.equal(updates,4);
+});
+
+test('historical posts never indicate a live session or invite members to an unrelated call', () => {
+  const source = readFileSync(new URL('../src/lib/sessionNotice.ts',import.meta.url),'utf8');
+  const api = {};
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:api});
+  const post = {id:'abc', sender_id:'host', conversation_id:'math', content:'🔴 Live Stream Started: "Review"'};
+  const room = {id:'abc', started_by:'host', conversation_id:'math', is_active:true};
+  assert.equal(api.sessionNotice(post,room).live,true);
+  assert.equal(api.sessionNotice(post).live,false);
+  for (const change of [{id:'old'},{is_active:false},{started_by:'another'},{conversation_id:'art'}]) {
+    assert.equal(api.sessionNotice(post,{...room,...change}).live,false);
+  }
+  assert.equal(api.sessionNotice({...post,content:'⚫ Live Stream Ended: "Review"'},room).live,false);
+  assert.equal(api.sessionNotice({...post,content:'Regular text'},room),null);
 });

@@ -1,3 +1,4 @@
+import type { Tables } from '@/integrations/supabase/types';
 import { createRecordingMixer } from '@/lib/recordingMixer';
 import { getSavedMessages } from '@/lib/savedMessages';
 import { requestMicrophoneAccess } from '@/lib/microphoneCheck';
@@ -26,7 +27,9 @@ export interface LiveStream {
 
 export function useLiveStream(conversationId: string | null, direct = false) {
   const { user } = useAuth();
+  const uid = user?.id;
   const [activeStream, setActiveStream] = useState<LiveStream | null>(null);
+  const roomId = activeStream?.id;
   const [participants, setParticipants] = useState<CallParticipant[]>([]);
   const [isInStream, setIsInStream] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -42,18 +45,20 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   useEffect(() => {
     if (localStream) recordingMixer.current?.update([localStream, ...remoteStreams.values()]);
   }, [localStream, remoteStreams]);
-  const signalingChannel = useRef<any>(null);
+  const signalingChannel = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const joinedCallId = useRef<string | null>(null);
   const busy = useRef(false);
   const starting = useRef(false);
   const sessionGeneration = useRef(0);
   const activeFetchId = useRef(0);
+  const rosterFetch = useRef(0);
   const stopRecordingRef = useRef<() => Promise<void>>();
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
 
   const cleanup = useCallback(() => {
     sessionGeneration.current++;
+    rosterFetch.current++;
     joinedCallId.current = null;
     busy.current = false;
     setIsInStream(false); setConnectionStatus('disconnected');
@@ -68,6 +73,44 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       signalingChannel.current = null;
     }
   }, []);
+
+  // Fetch participants
+  const fetchParticipants = useCallback(async (callId: string) => {
+    const request = ++rosterFetch.current;
+    const current = () => request === rosterFetch.current && (!joinedCallId.current || joinedCallId.current === callId);
+    const { data: participantsData } = await supabase
+      .from('call_participants')
+      .select('*')
+      .eq('call_id', callId)
+      .is('left_at', null);
+
+    if (participantsData && current()) {
+      const userIds = participantsData.map(p => p.user_id);
+      const { data: profiles } = await supabase
+        .from('study_directory')
+        .select('user_id, username, full_name, avatar_url')
+        .in('user_id', userIds);
+
+      if (!current()) return;
+      const participantsWithProfiles = participantsData.map(p => ({
+        ...p,
+        profile: profiles?.find(pr => pr.user_id === p.user_id)
+      })) as CallParticipant[];
+
+      setParticipants(participantsWithProfiles);
+
+      if (uid) {
+        const currentParticipant = participantsData.find(p => p.user_id === uid);
+        // Joining, explicit departure and confirmed server events own the session.
+        // A roster snapshot from before joining must never unmount call audio.
+        if (currentParticipant) {
+          setHandRaised(currentParticipant.hand_raised || false);
+          setIsMuted(localStreamRef.current ? !localStreamRef.current.getAudioTracks()[0]?.enabled : currentParticipant.is_muted);
+          setNoiseSuppression(currentParticipant.noise_suppression ?? true);
+        }
+      }
+    }
+  }, [uid]);
 
   // Fetch active stream
   const fetchActiveStream = useCallback(async () => {
@@ -90,6 +133,11 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       return; // A transient fetch failure must not hide a working local call.
     }
 
+    // Never swap a joined room for a newer room without a fresh user gesture.
+    if (data && joinedCallId.current && data.id !== joinedCallId.current) {
+      if (mediaRecorder.current?.state === 'recording') void stopRecordingRef.current?.().catch(() => toast.error('Recording could not finish saving.'));
+      cleanup();
+    }
     if (data) {
       setActiveStream(data as LiveStream);
       setIsRecording(data.is_recording);
@@ -102,7 +150,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       cleanup();
     }
     setActiveStream(null); setParticipants([]); setIsRecording(false);
-  }, [conversationId, user?.id, cleanup]);
+  }, [conversationId, fetchParticipants, cleanup]);
 
   // Store cached TURN config
   const turnConfigRef = useRef<RTCConfiguration | null>(null);
@@ -147,7 +195,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           from_user: user.id,
           to_user: remoteUserId,
           signal_type: 'ice-candidate',
-          signal_data: event.candidate.toJSON() as any
+          signal_data: { ...event.candidate.toJSON() }
         });
       }
     };
@@ -182,40 +230,31 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     return pc;
   }, [user]);
 
-  // Fetch participants
-  const fetchParticipants = async (callId: string) => {
-    const { data: participantsData } = await supabase
-      .from('call_participants')
-      .select('*')
-      .eq('call_id', callId)
-      .is('left_at', null);
+  // Toggle mute
+  const toggleMute = useCallback(async () => {
+    if (!uid || !roomId || !localStream) throw new Error('Rejoin the session to reconnect your microphone.');
 
-    if (participantsData) {
-      const userIds = participantsData.map(p => p.user_id);
-      const { data: profiles } = await supabase
-        .from('study_directory')
-        .select('user_id, username, full_name, avatar_url')
-        .in('user_id', userIds);
+    const audioTrack = localStream.getAudioTracks()[0];
+    if (!audioTrack || audioTrack.readyState === 'ended') throw new Error('Your microphone disconnected. Leave and rejoin the session.');
+    if (audioTrack) {
+      audioTrack.enabled = !audioTrack.enabled;
+      const newMutedState = !audioTrack.enabled;
+      setIsMuted(newMutedState);
 
-      const participantsWithProfiles = participantsData.map(p => ({
-        ...p,
-        profile: profiles?.find(pr => pr.user_id === p.user_id)
-      })) as CallParticipant[];
+      const { error } = await Promise.resolve(supabase
+        .from('call_participants')
+        .update({ is_muted: newMutedState })
+        .eq('call_id', roomId)
+        .eq('user_id', uid)).catch(() => ({ error: true }));
 
-      setParticipants(participantsWithProfiles);
-
-      if (user) {
-        const currentParticipant = participantsData.find(p => p.user_id === user.id);
-        setIsInStream(!!currentParticipant && joinedCallId.current === callId && !!localStreamRef.current);
-        if (currentParticipant) {
-          setHandRaised(currentParticipant.hand_raised || false);
-          setIsMuted(localStreamRef.current ? !localStreamRef.current.getAudioTracks()[0]?.enabled : currentParticipant.is_muted);
-          setNoiseSuppression(currentParticipant.noise_suppression ?? true);
-        }
+      if (error) {
+        audioTrack.enabled = false;
+        setIsMuted(true);
+        throw new Error('Your microphone is off. Its status could not sync. Please try again.');
       }
+      setIsMuted(!audioTrack.enabled);
     }
-  };
-
+  }, [uid,roomId,localStream]);
 
   // Listen for participant updates (e.g. being unmuted by admin)
   useEffect(() => {
@@ -231,7 +270,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           table: 'call_participants',
           filter: `call_id=eq.${activeStream.id}`
         },
-        (payload: any) => {
+        payload => {
           const newParticipant = payload.new;
           // Only care about updates to OUR record
           if (newParticipant.user_id !== user.id) return;
@@ -278,7 +317,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [activeStream?.id, user?.id, localStream, handRaised]);
+  }, [activeStream?.id, user?.id, localStream, handRaised, cleanup, toggleMute]);
 
   // Start a new live stream
   const startStream = async (title: string = 'Live Stream'): Promise<string | null> => {
@@ -287,7 +326,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       return null;
     }
 
-    if (starting.current) return null;
+    if (starting.current || busy.current || joinedCallId.current) return null;
     starting.current = true;
     const startingGeneration = sessionGeneration.current;
     let preparedStream: MediaStream | undefined;
@@ -304,6 +343,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       .limit(1)
       .maybeSingle();
 
+    if (startingGeneration !== sessionGeneration.current) throw new Error('Starting the call was cancelled.');
     if (existingError) throw existingError;
     if (existing) {
       console.log('Stream already active, joining instead of creating:', existing.id);
@@ -342,17 +382,18 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     catch (error) { await supabase.from('calls').update({ is_active: false, ended_at: new Date().toISOString() }).eq('id', data.id).eq('started_by', user.id); throw error; }
     // Send a system message to notify channel members
     if (!direct) try {
-      const { error: msgErr } = await supabase
+      const { error: noticeError } = await supabase
         .from('messages')
         .insert({
           conversation_id: conversationId,
           sender_id: user.id,
+          id: data.id, // Tie this notice to the exact call, even when a title is reused.
           content: `🔴 Live Stream Started: "${title}"`,
           message_type: 'text'
         });
-      if (msgErr) console.error('🔴 System message failed (400?):', msgErr);
-    } catch (err) {
-      console.error('🔴 System message exception:', err);
+      if (noticeError) throw noticeError;
+    } catch {
+      toast.warning('Session started, but the announcement could not be posted. Members can join from the header.');
     }
 
     void supabase.functions.invoke('send-push-notification', { body: { call_id: data.id } }).then(({ error }) => { if (error) console.warn('Call push could not be delivered'); });
@@ -375,6 +416,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const { data: call, error: callError } = await supabase.from('calls').select('*').eq('id', callId).eq('conversation_id', conversationId).eq('is_active', true).single();
       if (callError || !call) throw new Error('This session has ended. Refresh the channel.');
       const { data: member, error: memberError } = await supabase.from('conversation_participants').select('role').eq('conversation_id', conversationId).eq('user_id', user.id).single();
+      assertCurrent();
       if (memberError || !member) throw new Error('Join this channel before joining its call.');
       const muted = !direct && (startMuted || !['owner', 'admin'].includes(member.role));
       const stream = preparedStream || await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences());
@@ -393,15 +435,17 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const result = old ? await supabase.from('call_participants').update(row).eq('id', old.id) : await supabase.from('call_participants').insert({ ...row, call_id: callId, user_id: user.id });
       assertCurrent();
       if (result.error) throw result.error;
+      activeFetchId.current++;
+      rosterFetch.current++;
       joinedCallId.current = callId; setActiveStream(call as LiveStream);
       const seen = new Set<string>();
       const queues = new Map<string, Promise<void>>();
       const pendingIce = new Map<string, RTCIceCandidateInit[]>();
-      const send = async (remote: string, type: string, data: any) => {
+      const send = async (remote: string, type: string, data: { type: RTCSdpType; sdp?: string }) => {
         const { error } = await supabase.from('call_signals').insert({ call_id: callId, from_user: user.id, to_user: remote, signal_type: type, signal_data: data });
         if (error) throw error;
       };
-      const handleSignal = (signal: any) => {
+      const handleSignal = (signal: Tables<'call_signals'>) => {
         if (generation !== sessionGeneration.current || signal.from_user === user.id || signal.to_user !== user.id || seen.has(signal.id)) return;
         seen.add(signal.id);
         const remote = signal.from_user;
@@ -409,26 +453,26 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           if (generation !== sessionGeneration.current) return;
           const pc = await getOrCreatePC(remote, stream, callId);
           if (signal.signal_type === 'ice-candidate') {
-            if (!pc.remoteDescription) { pendingIce.set(remote, [...(pendingIce.get(remote) || []), signal.signal_data]); return; }
-            await pc.addIceCandidate(signal.signal_data); return;
+            if (!pc.remoteDescription) { pendingIce.set(remote, [...(pendingIce.get(remote) || []), signal.signal_data as RTCIceCandidateInit]); return; }
+            await pc.addIceCandidate(signal.signal_data as RTCIceCandidateInit); return;
           }
           if (signal.signal_type === 'offer') {
             if (pc.signalingState !== 'stable') {
               if (user.id < remote) return; // Deterministic polite side resolves simultaneous offers.
               await pc.setLocalDescription({ type: 'rollback' });
             }
-            await pc.setRemoteDescription(signal.signal_data);
+            await pc.setRemoteDescription(signal.signal_data as unknown as RTCSessionDescriptionInit);
             const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
             await send(remote, 'answer', { type: answer.type, sdp: answer.sdp });
           } else if (signal.signal_type === 'answer' && pc.signalingState === 'have-local-offer') {
-            await pc.setRemoteDescription(signal.signal_data);
+            await pc.setRemoteDescription(signal.signal_data as unknown as RTCSessionDescriptionInit);
           } else return;
           for (const candidate of pendingIce.get(remote) || []) await pc.addIceCandidate(candidate);
           pendingIce.delete(remote);
         }).catch(error => { console.warn('Call signaling failed:', error); setConnectionStatus('connecting'); });
         queues.set(remote, task);
       };
-      const channel = supabase.channel(`livestream-signal-${callId}-${user.id}-${crypto.randomUUID()}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `call_id=eq.${callId}` }, payload => handleSignal(payload.new));
+      const channel = supabase.channel(`livestream-signal-${callId}-${user.id}-${crypto.randomUUID()}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `call_id=eq.${callId}` }, payload => handleSignal(payload.new as Tables<'call_signals'>));
       signalingChannel.current = channel;
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error('Could not connect signaling. Try joining again.')), 12000);
@@ -466,7 +510,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   };
 
   const leaveStream = async () => {
-    const callId = joinedCallId.current || activeStream?.id;
+    const callId = joinedCallId.current;
     if (!user || !callId || busy.current) return;
     busy.current = true;
     try {
@@ -494,10 +538,8 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       if (error || !data) throw new Error('Session could not be ended. Check your connection and try again.');
       cleanup(); setActiveStream(null); setParticipants([]);
       await supabase.from('call_participants').update({ left_at: new Date().toISOString() }).eq('call_id', activeStream.id).eq('user_id', user.id);
-      if (!direct) {
-        const { error: noticeError } = await supabase.from('messages').insert({ conversation_id: conversationId, sender_id: user.id, content: `Live stream ended: "${activeStream.livestream_title || 'Live Stream'}"`, message_type: 'system' });
-        if (noticeError) toast.error('Session ended, but its end notice could not be posted.');
-      }
+      // The original announcement now reflects the call state. No second
+      // message or push is needed when the session ends.
     } finally { busy.current = false; }
   };
 
@@ -527,32 +569,6 @@ export function useLiveStream(conversationId: string | null, direct = false) {
 
     if (error) throw new Error('Could not lower your hand. Try again.');
     setHandRaised(false);
-  };
-
-  // Toggle mute
-  const toggleMute = async () => {
-    if (!user || !activeStream || !localStream) throw new Error('Rejoin the session to reconnect your microphone.');
-
-    const audioTrack = localStream.getAudioTracks()[0];
-    if (!audioTrack || audioTrack.readyState === 'ended') throw new Error('Your microphone disconnected. Leave and rejoin the session.');
-    if (audioTrack) {
-      audioTrack.enabled = !audioTrack.enabled;
-      const newMutedState = !audioTrack.enabled;
-      setIsMuted(newMutedState);
-
-      const { error } = await Promise.resolve(supabase
-        .from('call_participants')
-        .update({ is_muted: newMutedState })
-        .eq('call_id', activeStream.id)
-        .eq('user_id', user.id)).catch(() => ({ error: true }));
-
-      if (error) {
-        audioTrack.enabled = false;
-        setIsMuted(true);
-        throw new Error('Your microphone is off. Its status could not sync. Please try again.');
-      }
-      setIsMuted(!audioTrack.enabled);
-    }
   };
 
   // Unmute participant (admin only)
@@ -844,15 +860,16 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'call_participants' },
-        (payload: any) => {
-          const row = payload.new;
-          if (!activeStream || row?.call_id !== activeStream.id) return;
+        payload => {
+          const row = payload.new as Partial<Tables<'call_participants'>>;
+          if (!roomId || row?.call_id !== roomId || !row.user_id) return;
+          const memberId = row.user_id;
           if (row.left_at) {
-            peerConnections.current.get(row.user_id)?.close();
-            peerConnections.current.delete(row.user_id);
-            setRemoteStreams(prev => { const next = new Map(prev); next.delete(row.user_id); return next; });
+            peerConnections.current.get(memberId)?.close();
+            peerConnections.current.delete(memberId);
+            setRemoteStreams(prev => { const next = new Map(prev); next.delete(memberId); return next; });
           }
-          void fetchParticipants(activeStream.id);
+          void fetchParticipants(roomId);
         }
       )
       .subscribe();
@@ -860,7 +877,31 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [conversationId, fetchActiveStream, activeStream?.id]);
+  }, [conversationId, fetchActiveStream, roomId, fetchParticipants]);
+
+  // Reconcile an end or removal that happened while the phone suspended realtime.
+  useEffect(() => {
+    if (!isInStream || !user?.id) return;
+    const resume = async () => {
+      const id = joinedCallId.current;
+      if (document.hidden || !id) return;
+      const generation = sessionGeneration.current;
+      await fetchActiveStream();
+      if (generation !== sessionGeneration.current || joinedCallId.current !== id) return;
+      const { data, error } = await supabase.from('call_participants')
+        .select('left_at').eq('call_id',id).eq('user_id',user.id).maybeSingle();
+      if (!error && generation === sessionGeneration.current && joinedCallId.current === id && (!data || data.left_at)) {
+        cleanup();
+        toast.info('You left the session.');
+      }
+    };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, [isInStream, user?.id, fetchActiveStream, cleanup]);
 
   // A server update may silence a microphone. Only a local user gesture may enable it.
   useEffect(() => {
@@ -877,13 +918,13 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     return () => {
       const callId = joinedCallId.current;
       if (mediaRecorder.current?.state === 'recording') void stopRecordingRef.current?.();
-      if (callId && user) {
-        void supabase.from('call_participants').update({ left_at: new Date().toISOString() }).eq('call_id', callId).eq('user_id', user.id).then(() => {});
+      if (callId && uid) {
+        void supabase.from('call_participants').update({ left_at: new Date().toISOString() }).eq('call_id', callId).eq('user_id', uid).then(() => {});
         if (direct) void supabase.from('calls').update({ is_active: false, ended_at: new Date().toISOString() }).eq('id', callId).then(() => {});
       }
       cleanup();
     };
-  }, [cleanup]);
+  }, [cleanup, direct, uid]);
 
   return {
     activeStream,

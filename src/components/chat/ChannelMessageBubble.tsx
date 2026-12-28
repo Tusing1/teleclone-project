@@ -39,8 +39,6 @@ interface ChannelMessageBubbleProps {
   onDelete?: () => void;
   isAdmin?: boolean;
   onOpenBrowser?: (url: string) => void;
-  onJoinStream?: (callId: string) => void;
-  activeStreamId?: string | null;
   sourceName?: string;
 }
 
@@ -62,8 +60,7 @@ export function ChannelMessageBubble({
   onDelete,
   isAdmin = false,
   onOpenBrowser,
-  onJoinStream,
-  activeStreamId, sourceName
+  sourceName
 }: ChannelMessageBubbleProps) {
   const { user } = useAuth();
   const [menuOpen,setMenuOpen] = useState(false);
@@ -234,46 +231,6 @@ export function ChannelMessageBubble({
     }
     return null;
   };
-
-  // Detect system messages
-  const isSystemMessage = message.content?.startsWith('🔴 Live Stream Started') || message.content?.startsWith('⚫ Live Stream Ended');
-  const isStreamStarted = message.content?.startsWith('🔴 Live Stream Started');
-
-  if (isSystemMessage) {
-    // Extract stream title
-    const streamTitle = message.content?.split('"')[1] || 'Live Stream';
-
-    // Join from the live header, not an unrelated historical "started" post.
-    const showJoinButton = false;
-
-    return (
-      <div className="flex justify-center my-4 w-full">
-        <div className="bg-black/40 backdrop-blur-sm text-white px-4 py-1.5 rounded-full flex items-center gap-2 text-sm shadow-sm border border-white/5 mx-auto max-w-[90%]">
-          {isStreamStarted ? (
-            <>
-              <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
-              <span className="truncate">Live Stream Started: "{streamTitle}"</span>
-              {showJoinButton && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-6 px-3 ml-2 text-xs font-semibold bg-green-500 hover:bg-green-600 text-white border-none rounded-full"
-                  onClick={() => onJoinStream && activeStreamId && onJoinStream(activeStreamId)}
-                >
-                  JOIN
-                </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <span className="w-2 h-2 rounded-full bg-gray-500 shrink-0" />
-              <span className="truncate opacity-80">Live Stream Ended: "{streamTitle}"</span>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   // Format view count nicely
   const formatViewCount = (count: number) => {

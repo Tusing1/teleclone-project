@@ -1,8 +1,21 @@
-# StudyGram Android 1.6.0 release notes
+# StudyGram Android 1.7.0 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.6
+## New in 1.7
+
+- Minimize the session with the down arrow. Open a PDF or return to the inbox and keep listening. The reader shows the microphone state and has controls to mute, raise a hand or switch audio output on supported Android devices. Closing the document returns to the chat. Use Leave to disconnect, or End session for everyone as a host.
+- Android channels and groups now offer earpiece, speaker and available headset routing. The PDF toolbar clears the Android status bar. An audio output change leaves the current PDF page open.
+- Session notices show a live Join action only when the current room, starter and announcement ID match. Old notices remain in history without a flashing live indicator. The app does not need a second channel post to clear that status.
+- Participant list refreshes no longer own the lifetime of a call. Reopening the app checks for a session ending or membership in the call being revoked. Playback controls only stop media they started.
+
+### Device checks
+
+Two short channel sessions were tested with consent. The TECNO hosted and the Samsung joined muted. The listener confirmed speaker and earpiece audio, including after leaving the channel screen. In the follow-up the PDF stayed open on an output switch. The listener still heard the session on the Android home screen, returned to page two and kept the PDF open after the host ended audio. Both foreground call services stopped. No recording was made. Both devices saved the five-page PDF. The TECNO passed the Android lock, unlock and restoration check. The Samsung did not have a secure screen lock configured, so the app correctly disabled that setting.
+
+The final preview also includes a session notice change and a media startup correction tested locally after the two calls. The tests did not measure large classes, long background sessions, Bluetooth devices, cross-network handoffs or every manufacturer's battery settings. Force-stopping the app, terminating its process or losing connectivity may disconnect audio.
+
+## From 1.6
 
 - Send a text offline to queue it. Use the clock beside a draft to schedule it. Settings → Planner and outbox lists pending texts, comments and study reminders. Review, retry or cancel there. Attachments still require a connection. The original signed-in device must have StudyGram open and online to send queued or scheduled texts. The sender rechecks the conversation and encrypts direct text before delivery. A stable message ID prevents duplicates on retry.
 - Text drafts save automatically on this device. Drafts, pending messages and reminder text use encrypted local storage. Signing out clears pending items and drafts. Internet access is needed for a first sign-in. Offline access without a usable session is read-only.
@@ -45,7 +58,7 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.6.0-play.aab uses com.studygram.app, version code 7, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.7.0-play.aab uses com.studygram.app, version code 8, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).
@@ -61,13 +74,13 @@ Firebase project studygram-21ce2 has production and preview Android clients. The
 
 Choose Settings → Notifications and enable alerts on each phone. The app asks for notification permission and registers only after opting in. The database queues a short-lived one-time delivery ID after an eligible event. The sender redeems it for eligible devices. Firebase receives device tokens and generic identifiers, without names, message text or file content. A tap opens the chat after membership checks. It never accepts a call or starts the microphone automatically. A foreground service supports ongoing joined audio sessions. Delivery is best effort. No automatic retry after a redeemed ticket fails. Inactive installations are skipped after 60 days without refresh.
 
-The sender previously completed a zero-recipient round trip. On preview 1.5 one authorized direct message generated an Android alert on a second physical phone while the app was backgrounded. Tapping it opened the correct conversation and the decrypted message appeared. One voice invitation was accepted. Both phones indicated Connected with microphones on. Minimizing returned to the chat, and ending stopped both call services. No audio was recorded. Call clarity and earpiece routing still need human verification. Regression tests use synthetic users in isolated PGlite. The Android emulator tests use sample files and no personal accounts. After the in-place upgrade to 1.6, the TECNO CL9 and Samsung SM-S9180 each reopened the test chat and displayed the earlier decrypted message. Android reported 613 ms and 511 ms respectively to the first activity display. That timing excludes web content rendering and synchronization. No additional live messages or calls were sent.
+The sender previously completed a zero-recipient round trip. On preview 1.5 one authorized direct message generated an Android alert on a second physical phone while the app was backgrounded. Tapping it opened the correct conversation and the decrypted message appeared. One voice invitation was accepted. Both phones indicated Connected with microphones on. Minimizing returned to the chat, and ending stopped both call services. No audio was recorded. That earlier direct call did not include a listening check. The channel listening results are listed above. Regression tests use synthetic users in isolated PGlite. The Android emulator tests use sample files and no personal accounts. After the in-place upgrade to 1.6, the TECNO CL9 and Samsung SM-S9180 each reopened the test chat and displayed the earlier decrypted message. Android reported 613 ms and 511 ms respectively to the first activity display. That timing excludes web content rendering and synchronization. No additional live messages or calls were sent.
 
 ## Release checks
 
 The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All eleven Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
 
-The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 141 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
+The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 145 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
 
 ## Before Play release
 

@@ -37,8 +37,18 @@
 .sg-call-setup-note { display: flex; gap: 14px; align-items: start; font-size: 13px; line-height: 1.6; color: #ffffff90; }
 .sg-call-setup-note svg { color: #b6a2fa; flex-shrink: 0; margin-top: 2px; }
 .session-minimized .study-workspace { padding-top: 68px; }
+.sg-pdf-reader[role="dialog"] {
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+.sg-pdf-reader[role="dialog"] > button {
+  top: calc(10px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+}
 .sg-call-mini { inset: 0 0 auto; height: auto; border-bottom: 1px solid #ffffff10; }
-.sg-call-mini .sg-call-header { border: 0; padding: calc(10px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 12px 10px; }
+.sg-call-mini .sg-call-header { gap: 4px; border: 0; padding: calc(10px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 12px 10px; }
+.sg-call-mini .sg-call-header > div:last-child { gap: 0; }
+.sg-call-mini .sg-call-header > div:last-child > button { padding-inline: 10px; }
+.sg-call-mini .sg-call-header > div:first-child { gap: 8px; }
 .sg-call-playback { position: absolute; top: 90px; left: 20px; right: 20px; display: flex; flex-wrap: wrap; gap: 6px; }
 .sg-call-dialog { z-index: 60; }
 .sg-call-shell button:focus-visible { outline: 2px solid #c6b7ff; outline-offset: 4px; }
