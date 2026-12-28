@@ -146,6 +146,12 @@ export function useConversations() {
       await queryClient.cancelQueries({queryKey:['conversations',user.id]});
       queryClient.setQueryData<ConversationWithDetails[]>(['conversations',user.id],old=>old?.filter(c=>c.id!==id));
       void forgetRoom(user.id,id);
+      await import('@/lib/outbox').then(async({jobs,manage})=>{
+        const related=(await jobs(user.id)).filter(j=>chats.includes(j.chat));
+        await Promise.all(related.map(j=>manage(j,'cancel')));
+      }).catch(()=>{});
+      const {forgetPending}=await import('@/lib/localNotes');
+      await Promise.all(chats.map(chat=>forgetPending(user.id,chat))).catch(()=>{});
       for (const chat of chats) queryClient.removeQueries({queryKey:['messages',user.id,chat]});
     }
     await fetchConversations();

@@ -18,6 +18,51 @@ import java.lang.ref.WeakReference;
 
 @CapacitorPlugin(name="StudyDevice", permissions=@Permission(alias="alerts",strings={Manifest.permission.POST_NOTIFICATIONS}))
 public class StudyDevicePlugin extends Plugin {
+    @PluginMethod public void onWifi(PluginCall call){
+        android.net.ConnectivityManager cm=getContext().getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
+        JSObject result=new JSObject();
+        result.put("allowed",caps!=null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+        call.resolve(result);
+    }
+    @PluginMethod public void appLock(PluginCall call) {
+        MainActivity a=(MainActivity)getActivity();
+        a.runOnUiThread(()->{
+            if(a.lock==null){call.reject("StudyGram is starting.");return;}
+            Boolean enable=call.getBoolean("enabled");
+            if(enable==null){
+                JSObject state=new JSObject();
+                state.put("enabled",a.lock.enabled());
+                state.put("available",a.lock.secure());
+                call.resolve(state);
+            }else a.lock.change(enable,ok->{
+                if(!ok){call.reject("Android did not confirm the screen lock.");return;}
+                JSObject state=new JSObject();
+                state.put("enabled",enable);state.put("available",true);
+                call.resolve(state);
+            });
+        });
+    }
+    @PluginMethod public void reminder(PluginCall call) {
+        try{
+            if(StudyReminder.schedule(getContext(),call.getString("owner"),call.getString("id"),call.getLong("time",0L)))call.resolve();
+            else call.reject("Enable notifications for reminders.");
+        }catch(RuntimeException e){call.reject("Reminder unavailable.");}
+    }
+    @PluginMethod public void cancelReminders(PluginCall call) {
+        String owner=call.getString("owner");
+        if(StudyMessaging.validId(owner))StudyReminder.cancelAll(getContext(),owner);
+        call.resolve();
+    }
+    @PluginMethod public void mute(PluginCall call) {
+        String owner=call.getString("owner"),chat=call.getString("chat");
+        if(!StudyMessaging.validId(owner)||!StudyMessaging.validId(chat)){call.reject("Invalid chat");return;}
+        getContext().getSharedPreferences("study_mutes",Context.MODE_PRIVATE).edit()
+            .putLong(owner+":"+chat,call.getLong("until",0L)).apply();
+        call.resolve();
+    }
     private static WeakReference<StudyDevicePlugin> live=new WeakReference<>(null);
     private SharedPreferences prefs(){return getContext().getSharedPreferences(StudyMessaging.PREFS,Context.MODE_PRIVATE);}
     private boolean configured(){return !FirebaseApp.getApps(getContext()).isEmpty();}

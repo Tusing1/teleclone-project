@@ -1,8 +1,12 @@
+import {useAutoFiles} from '@/hooks/useAutoFiles';
+import { useDraft } from '@/hooks/useDraft';
+import { schedule } from '@/lib/outbox';
+import { ChatPlanner } from './Planner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useRef, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
 import { ThreadSearch } from './ThreadTools';
 import { dayLabel } from '@/lib/messageDate';
-import { Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, MessageCircle, Phone, User, Bookmark, X } from 'lucide-react';
+import { Bell, Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, MessageCircle, Phone, User, Bookmark, X } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Composer } from './Composer';
@@ -87,8 +91,10 @@ export function ChatView({
     conversation.type !== 'channel' || conversation.participants.some(p => p.user_id === user?.id && ['admin', 'owner'].includes(p.role)),
     conversation.historyIds, conversation.cleared_at, visible
   );
+  useAutoFiles(messages,visible && online);
   const { reactions, fetchReactions, toggleReaction } = useReactions(conversation.id);
-  const [messageText, setMessageText] = useState('');
+  const [messageText,setMessageText]=useDraft(user?.id,conversation.id);
+  const [planner,setPlanner]=useState(false);
   const [sendError,setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [showChannelSettings, setShowChannelSettings] = useState(false);
@@ -305,8 +311,8 @@ export function ChatView({
   }, [online,reactionIds,fetchReactions]);
 
   const sendingNow = useRef(false);
-  const handleSend = async () => {
-    if (!canSendMessages || !messageText.trim() || sending || sendingNow.current) return;
+  const handleSend = async (time?:number) => {
+    if (!user || !canSendMessages || !messageText.trim() || sending || sendingNow.current) return false;
     sendingNow.current = true;
     setSendError(null);
 
@@ -315,6 +321,14 @@ export function ChatView({
       ? `↪ ${replyingTo.sender?.full_name || replyingTo.sender?.username || 'Message'}: ${replyingTo.content || 'Attachment'}\n`
       : '';
     try {
+    if(time || !navigator.onLine){
+      if(conversation.type==='direct' && !isSavedMessages && !otherParticipant)throw new Error('Contact unavailable.');
+      await schedule({owner:user.id,chat:conversation.id,label:displayName,text:replyPrefix+messageText.trim(),time:time||Date.now(),kind:'text',
+        peer:conversation.type==='direct'?otherParticipant?.user_id:undefined,reply:isChannel?replyingTo?.id:undefined});
+      setMessageText('');setReplyingTo(null);
+      toast.success(time?'Message scheduled':'Queued on this device. Sends when back online.');
+      return true;
+    }
     const sent = await sendMessage(
       `${replyPrefix}${messageText.trim()}`,
       'text',
@@ -322,10 +336,12 @@ export function ChatView({
       isChannel ? replyingTo?.id : undefined
     );
     if (!sent) throw new Error('Message was not sent. Please try again.');
-    setMessageText(value => value === messageText ? '' : value);
+    setMessageText('');
     setReplyingTo(null);
+    return true;
     } catch (error) {
       setSendError(error instanceof Error ? error.message : 'Message was not sent. Check your connection.');
+      return false;
     } finally { sendingNow.current = false; setSending(false); }
   };
 
@@ -548,6 +564,7 @@ export function ChatView({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={()=>setPlanner(true)}><Bell className="mr-2 size-4"/>Planner and outbox</DropdownMenuItem>
             <DropdownMenuItem onSelect={()=>setSearching(true)}><Search className="mr-2 size-4"/>Find messages</DropdownMenuItem>
             {/* Call options for direct chats */}
             {!isGroup && !isChannel && !isSavedMessages && (
@@ -632,6 +649,7 @@ export function ChatView({
         </DialogContent>
       </Dialog>}
       {/* Messages */}
+      <ChatPlanner chat={conversation.id} open={planner} close={()=>setPlanner(false)} onPlan={canSendMessages&&messageText.trim()?handleSend:undefined}/>
       <div className="sg-paper relative flex min-h-0 flex-1 flex-col">
       {(!online || (messagesError && messages.length>0)) && <button type="button" disabled={!online} onClick={()=>void refetch()} className="z-10 w-full bg-accent p-1.5 text-center text-xs text-foreground">
         {!online ? (messages.length ? 'Offline · Showing saved messages' : 'Offline') : 'Couldn’t refresh · Tap to retry'}
@@ -773,7 +791,7 @@ export function ChatView({
         )}>
           {sendError && <div role="alert" className="mb-2 flex items-center gap-3 rounded-xl bg-destructive/10 p-3 text-sm">
             <div className="flex-1"><strong>Not sent</strong><p>{sendError}</p></div>
-            <Button variant="outline" disabled={sending || !messageText.trim()} onClick={handleSend}>Retry</Button>
+            <Button variant="outline" disabled={sending || !messageText.trim()} onClick={()=>void handleSend()}>Retry</Button>
           </div>}
           {isRecordingVoice ? (
             <VoiceRecorder
@@ -794,8 +812,8 @@ export function ChatView({
                 </Button>
               </div>
             )}
-            <Composer value={messageText} onChange={value=>{setSendError(null);setMessageText(value);handleTyping();}}
-              busy={sending || isUploadingVoice} replying={replyingTo?.id} onSend={handleSend}
+            <Composer onPlan={()=>setPlanner(true)} value={messageText} onChange={value=>{setSendError(null);setMessageText(value);handleTyping();}}
+              busy={sending || isUploadingVoice} replying={replyingTo?.id} onSend={()=>void handleSend()}
               placeholder={isSavedMessages?'Save a note':isChannel?'Write a post':'Message'}
               onVoice={()=>setIsRecordingVoice(true)} onFile={handleFileUpload}/>
             </>

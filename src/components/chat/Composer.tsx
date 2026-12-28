@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ChangeEvent } from 'react';
-import { ImagePlus, Paperclip, Send, Mic, Loader2 } from 'lucide-react';
+import { Clock3, ImagePlus, Paperclip, Send, Mic, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface ComposerProps {
@@ -9,11 +9,12 @@ interface ComposerProps {
   replying?:string;
   onChange:(s:string)=>void;
   onSend:()=>void;
+  onPlan?:()=>void;
   onVoice:()=>void;
   onFile:(e:ChangeEvent<HTMLInputElement>,type:'image'|'file')=>void;
 }
 
-export function Composer({ value, placeholder, busy, replying, onChange, onSend, onVoice, onFile }:ComposerProps) {
+export function Composer({ value, placeholder, busy, replying, onChange, onSend, onPlan, onVoice, onFile }:ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -42,9 +43,10 @@ export function Composer({ value, placeholder, busy, replying, onChange, onSend,
           event.preventDefault();
           if(!busy && ready) onSend();
         }}/>
+      {ready && onPlan ? <Button variant="ghost" size="icon" aria-label="Schedule message" disabled={busy} onClick={onPlan} className="size-11 shrink-0 rounded-full hover:text-primary"><Clock3 className="size-5"/></Button> :
       <Button variant="ghost" size="icon" aria-label="Add photo" disabled={busy} className="size-11 shrink-0 rounded-full hover:text-primary" onClick={()=>photo.current?.click()}>
         <ImagePlus className="size-5"/>
-      </Button>
+      </Button>}
     </div>
     <Button disabled={busy} size="icon" className="size-11 shrink-0 rounded-full bg-primary text-primary-foreground shadow-sm"
       aria-label={busy?'Sending':ready?'Send message':'Record voice message'}

@@ -1,3 +1,4 @@
+import {useChatTools} from '@/hooks/useChatTools';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { FileText, Music2, Play } from 'lucide-react';
 import { MediaViewer } from './MediaViewer';
@@ -10,6 +11,7 @@ export function FilePreview({ url, fileName, fileSize, className, variant = 'ful
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
+  const {prefs}=useChatTools();
   const kind = mediaKind(fileName, url);
   const { getCachedFile } = useFileCache();
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
@@ -20,10 +22,10 @@ export function FilePreview({ url, fileName, fileSize, className, variant = 'ful
     void getCachedFile(url).then(cached => {
       if (!active) return;
       if (cached) objectUrl = URL.createObjectURL(cached.blob);
-      setThumbnailUrl(objectUrl || url);
+      setThumbnailUrl(objectUrl || (prefs.saver?null:url));
     });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [url, getCachedFile, visible, kind]);
+  }, [url, getCachedFile, visible, kind,prefs.saver]);
   useEffect(() => {
     const observer = new IntersectionObserver(entries => {
       setVisible(entries.some(entry=>entry.isIntersecting));

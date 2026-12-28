@@ -59,6 +59,61 @@ public class DeliveryTest {
             assertNull(playbackNotice(false));
         }
     }
+    @Test public void lockStartsCoveredWhenEnabled(){
+        android.content.SharedPreferences prefs=context.getSharedPreferences("study_lock",0);
+        boolean old=prefs.getBoolean("required",false);
+        prefs.edit().putBoolean("required",true).commit();
+        try(androidx.test.core.app.ActivityScenario<MainActivity> scenario=androidx.test.core.app.ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                assertTrue(activity.lock.covered());
+                assertTrue((activity.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0);
+            });
+        }finally{prefs.edit().putBoolean("required",old).commit();}
+    }
+    @Test public void remindersArePrivateAndCancelable() throws Exception {
+        assertFalse(context.getPackageManager().getReceiverInfo(new ComponentName(context, StudyReminder.class),0).exported);
+        String a=UUID.randomUUID().toString(), b=UUID.randomUUID().toString();
+        assertFalse(StudyReminder.schedule(context,a,"bad",123L));
+        if(!androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled())return;
+        try {
+            assertTrue(StudyReminder.schedule(context,a,b,System.currentTimeMillis()+600000L));
+            assertTrue(context.getSharedPreferences("study_reminders",0).contains(b));
+            StudyReminder.cancelAll(context,b);
+            assertTrue(context.getSharedPreferences("study_reminders",0).contains(b));
+            StudyReminder.cancelAll(context,a);
+            assertFalse(context.getSharedPreferences("study_reminders",0).contains(b));
+        }finally{StudyReminder.schedule(context,a,b,0L);}
+    }
+    @Test public void mutedChatAndExpiry(){
+        String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
+        android.content.SharedPreferences alerts=context.getSharedPreferences(StudyMessaging.PREFS,0);
+        android.content.SharedPreferences mutes=context.getSharedPreferences("study_mutes",0);
+        String old=alerts.getString("owner",null);
+        boolean visible=StudyMessaging.visible;
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        try{
+            StudyMessaging.visible=false;
+            alerts.edit().putString("owner",me).apply();
+            mutes.edit().putLong(me+":"+room,System.currentTimeMillis()+60000L).apply();
+            StudyMessaging.show(context,me,"message",room,event,System.currentTimeMillis());
+            for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())assertNotEquals("chat:"+room,n.getTag());
+            mutes.edit().putLong(me+":"+room,1L).apply();
+            if(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()){
+                StudyMessaging.show(context,me,"message",room,event,System.currentTimeMillis());
+                boolean found=false;
+                for(int i=0;i<20 && !found;i++){
+                    for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())if(("chat:"+room).equals(n.getTag()))found=true;
+                    android.os.SystemClock.sleep(50);
+                }
+                assertTrue(found);
+            }
+        }finally{
+            nm.cancel("chat:"+room,201);
+            mutes.edit().remove(me+":"+room).apply();
+            alerts.edit().putString("owner",old).apply();
+            StudyMessaging.visible=visible;
+        }
+    }
     @Test public void rejectInvalidOrWrongOwnerWithoutPosting() {
         assertFalse(StudyMessaging.validId("bad"));
         assertFalse(StudyMessaging.validId(null));

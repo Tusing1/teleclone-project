@@ -3,10 +3,12 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useNavigate, useParams } from "react-router-dom";
-import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import { AuthProvider } from "@/hooks/AuthProvider";
+import { useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { GlobalAudioProvider } from "@/hooks/useGlobalAudio";
 import { PresenceProvider } from '@/hooks/usePresence';
+import { OutboxRunner } from '@/components/chat/Planner';
 import { OfflineReader } from "./components/chat/OfflineReader";
 import Index from "./pages/Index";
 import { useState, lazy, Suspense } from "react";
@@ -53,6 +55,7 @@ const App = () => (
             <BrowserRouter>
               {android && <AndroidPlayer/>}
               <LocalAccess>
+              <OutboxRunner />
               <AndroidEvents />
               <IncomingCallListener />
               <Suspense fallback={<div className="min-h-dvh bg-background grid place-items-center" role="status">Opening…</div>}>

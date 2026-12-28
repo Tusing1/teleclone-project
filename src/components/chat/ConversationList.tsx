@@ -1,3 +1,7 @@
+import { BellOff, Folder, Pin, PinOff } from 'lucide-react';
+import { RoomOptions } from './RoomOptions';
+import { useChatTools } from '@/hooks/useChatTools';
+import { android } from '@/lib/android';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   Archive, ArchiveRestore, ArrowLeft, Bookmark, CheckCheck, Image as ImageIcon, Link2,
@@ -90,15 +94,18 @@ function Preview({chat, me}: {chat: ConversationWithDetails; me?: string}) {
 
 type RowProps = Pick<ConversationListProps, 'onSelect' | 'onArchive' | 'onUnarchive' | 'onDeleteConversation'> & {
   item: ReturnType<typeof describe>;
+  configure:(item:ReturnType<typeof describe>)=>void;
   me?: string;
   selected: boolean;
   showUsername: boolean;
 };
 
 const ConversationRow = memo(function ConversationRow({
-  item, me, selected, showUsername, onSelect, onArchive, onUnarchive, onDeleteConversation,
+  item, configure, me, selected, showUsername, onSelect, onArchive, onUnarchive, onDeleteConversation,
 }: RowProps) {
   const {chat, peer, title} = item;
+  const {prefs,change}=useChatTools();
+  const options=prefs.rooms[chat.id]||{};
   const [open, setOpen] = useState(false);
   const bind = useLongPress();
   const isGroup = chat.type === 'group';
@@ -133,6 +140,8 @@ const ConversationRow = memo(function ConversationRow({
             {isGroup && <Users aria-label="Group" className="size-4 shrink-0 text-muted-foreground" />}
             {isChannel && <Radio aria-label="Channel" className="size-4 shrink-0 text-muted-foreground" />}
             <bdi className="truncate text-[0.975rem] font-semibold leading-5">{title}</bdi>
+            {options.pin ? <Pin aria-label="Pinned" className="size-3.5 shrink-0 text-primary"/>:null}
+            {(options.mute||0)>Date.now() && <BellOff aria-label="Muted" className="size-3.5 shrink-0 text-muted-foreground"/>}
             <time dateTime={timestamp} className={cn('ml-auto shrink-0 whitespace-nowrap text-xs tabular-nums',
               badge ? 'font-semibold text-primary' : 'text-muted-foreground')}>{formatTime(timestamp)}</time>
           </span>
@@ -153,6 +162,10 @@ const ConversationRow = memo(function ConversationRow({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" collisionPadding={10}>
+          <DropdownMenuItem onSelect={()=>void change(chat.id,{pin:options.pin?0:Date.now()})}>
+            {options.pin?<PinOff className="mr-3 size-[18px]"/>:<Pin className="mr-3 size-[18px]"/>}{options.pin?'Unpin chat':'Pin chat'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={()=>configure(item)}><Folder className="mr-3 size-[18px]"/>{android?'Folder and alerts':'Change folder'}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => (chat.is_archived ? onUnarchive : onArchive)(chat.id)}>
             {chat.is_archived ? <ArchiveRestore className="mr-3 size-[18px]" /> : <Archive className="mr-3 size-[18px]" />}
             {chat.is_archived ? 'Unarchive' : 'Archive'}
@@ -253,6 +266,11 @@ export function ConversationList({
 
   const progress = Math.min(pullDistance / threshold, 1);
 
+  const {prefs}=useChatTools();
+  const [currentFolder,chooseFolder]=useState('');
+  const [configure,setConfigure]=useState<ReturnType<typeof describe>>();
+  const folders=Array.from(new Set(conversations.map(c=>prefs.rooms[c.id]?.folder).filter(Boolean)));
+  const folder=folders.includes(currentFolder)?currentFolder:'';
   const [filter, setFilter] = useState<Filter>('all');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -267,9 +285,10 @@ export function ConversationList({
   },[source,user?.id,conversations]);
   const needle = query.trim().toLocaleLowerCase().replace(/^@/, '');
   const visible = items.filter(({chat,key,peer}) =>
+    (!folder || filter==='archived' || prefs.rooms[chat.id]?.folder===folder) &&
     (filter === 'all' || filter === 'archived' || (filter === 'unread' ? !!chat.unreadCount : chat.type === filter)) &&
     (!needle || key.includes(needle) || peer?.username?.toLocaleLowerCase().includes(needle))
-  );
+  ).sort((a,b)=>(prefs.rooms[b.chat.id]?.pin||0)-(prefs.rooms[a.chat.id]?.pin||0));
   const active = filters.find(item => item.id === filter)!;
   const Illustration = needle ? Search : active.icon;
   const closeSearch = () => {
@@ -325,7 +344,13 @@ export function ConversationList({
             </button>
           ))}
         </div>
+        {folders.length>0 && filter!=='archived' && <label className="flex items-center gap-2 border-t px-4 text-sm font-medium text-primary"><Folder size={16}/>
+          <select aria-label="Chat folder" value={folder} onChange={e=>chooseFolder(e.target.value)} className="h-11 min-w-0 flex-1 bg-card">
+            <option value="">All folders</option>{folders.map(f=><option value={f} key={f}>{f}</option>)}
+          </select>
+        </label>}
       </header>
+      {configure && <RoomOptions room={configure.chat} title={configure.title} close={()=>setConfigure(undefined)}/>}
       <div
         ref={containerRef}
         className="scrollbar-thin relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
@@ -371,13 +396,13 @@ export function ConversationList({
                   <PenLine aria-hidden />New message
                 </Button>
               ) : (
-                <Button variant="link" onClick={() => {choose('all'); setQuery('');}}>Show all chats</Button>
+                <Button variant="link" onClick={() => {choose('all'); chooseFolder(''); setQuery('');}}>Show all chats</Button>
               )}
             </section>
           ) : (
             <ul aria-label={active.label + ' chats'} className="pb-3">
               {visible.map(item => (
-                <ConversationRow key={item.chat.id} item={item} me={user?.id}
+                <ConversationRow configure={setConfigure} key={item.chat.id} item={item} me={user?.id}
                   showUsername={(titles.get(item.key) ?? 0) > 1}
                   selected={item.chat.id === selectedId || (!!selectedId && !!item.chat.historyIds?.includes(selectedId))}
                   onSelect={onSelect} onArchive={onArchive} onUnarchive={onUnarchive} onDeleteConversation={onDeleteConversation}

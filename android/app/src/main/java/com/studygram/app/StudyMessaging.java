@@ -38,6 +38,8 @@ public class StudyMessaging extends FirebaseMessagingService {
     static void show(Context ctx,String recipient,String kind,String chat,String event,long sent) {
         SharedPreferences prefs=ctx.getSharedPreferences(PREFS,MODE_PRIVATE);
         if (!validId(recipient) || !recipient.equals(prefs.getString("owner",null)) || !validId(chat) || !validId(event)) return;
+        if("message".equals(kind) && ctx.getSharedPreferences("study_mutes",Context.MODE_PRIVATE)
+                .getLong(recipient+":"+chat,0L)>System.currentTimeMillis())return;
         boolean call="call".equals(kind);
         NotificationManager nm=ctx.getSystemService(NotificationManager.class);
         String tag= "message".equals(kind) ? "chat:"+chat : "call:"+event;

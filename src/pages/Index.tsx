@@ -446,7 +446,7 @@ export default function Index() {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete this chat for you?</AlertDialogTitle>
-              <AlertDialogDescription>Past messages will disappear from your chat view on all your devices. Other members keep their history. New messages will bring the chat back. Files saved on this device stay in Downloads.</AlertDialogDescription>
+              <AlertDialogDescription>Past messages will disappear from your chat view on all your devices. Other members keep their history. New messages will bring the chat back. Local drafts and pending messages for this chat will be cleared. Files saved on this device stay in Downloads.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>

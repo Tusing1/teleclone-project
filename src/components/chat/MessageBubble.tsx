@@ -1,3 +1,4 @@
+import {useChatTools} from '@/hooks/useChatTools';
 import { useLocalMedia } from '@/hooks/useLocalMedia';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useState, useMemo } from 'react';
@@ -91,7 +92,8 @@ export function MessageBubble({
     return /\.(mp4|mov|avi|mkv|m4v)$/i.test(url);
   };
 
-  const previewSource=useLocalMedia(message.message_type==='image'||isVideoFile(message.file_url,message.message_type)?message.file_url:null);
+  const {prefs}=useChatTools();
+  const previewSource=useLocalMedia(message.message_type==='image'||isVideoFile(message.file_url,message.message_type)?message.file_url:null,prefs.saver);
   const isAudioFile = (url: string | null, messageType?: string) => {
     if (!url) return false;
     if (messageType === 'audio' || messageType === 'voice') return true;
@@ -109,6 +111,9 @@ export function MessageBubble({
   };
 
   const renderFileContent = () => {
+    if(prefs.saver && !previewSource && message.file_url && (message.message_type==='image'||isVideoFile(message.file_url,message.message_type)||/\.(png|jpe?g|webp)(\?|$)/i.test(message.file_url))){
+      return <button type="button" className="rounded-xl bg-secondary px-4 py-3 text-sm text-foreground" onClick={()=>setMediaOpen(true)}>Tap to open media</button>;
+    }
     if (message.message_type === 'image' && message.file_url) {
       return (
         <button type="button" aria-label="Open image" className="block w-full" onClick={() => setMediaOpen(true)}>
@@ -299,7 +304,7 @@ export function MessageBubble({
         )}
 
         {/* Link previews */}
-        {urls.length > 0 && (
+        {!prefs.saver && urls.length > 0 && (
           <div className="mt-2 space-y-2">
             {urls.slice(0, 2).map((url, idx) => (
               <LinkPreview

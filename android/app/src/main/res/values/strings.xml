@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">StudyGram</string>
     <string name="title_activity_main">StudyGram</string>
+    <string name="lock_title">StudyGram is locked</string>
+    <string name="lock_action">Unlock StudyGram</string>
+    <string name="lock_retry">Try unlocking again</string>
+    <string name="lock_setup">Set up a screen lock in Android Settings</string>
 </resources>

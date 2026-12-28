@@ -1,3 +1,6 @@
+import { useDraft } from '@/hooks/useDraft';
+import { schedule } from '@/lib/outbox';
+import { ChatPlanner } from './Planner';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, MessageCircle, Smile, Paperclip, Send, Image as ImageIcon, Radio, Ban, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -57,7 +60,8 @@ export function DiscussionView({
   const { user } = useAuth();
   const { messages, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(conversation.id, null, null, replyToMessage?.id);
   const { reactions, fetchReactions, toggleReaction } = useReactions(conversation.id);
-  const [messageText, setMessageText] = useState('');
+  const [messageText,setMessageText]=useDraft(user?.id,conversation.id,replyToMessage?.id);
+  const [planner,setPlanner]=useState(false);
   const [sending, setSending] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [replyingTo, setReplyingTo] = useState<MessageWithSender | null>(null);
@@ -146,22 +150,26 @@ export function DiscussionView({
     if (online && reactionIds) void fetchReactions(reactionIds.split(','));
   }, [online,reactionIds,fetchReactions]);
 
-  const handleSend = async () => {
-    if (!messageText.trim() || sending || isRestricted || !replyToMessage) return;
+  const handleSend = async (time?:number) => {
+    if (!user || !messageText.trim() || sending || isRestricted || !replyToMessage) return false;
 
     setSending(true);
     try {
     // Send message with reply reference
     const replyToId = replyToMessage?.id;
-    const sent = await sendMessage(
-      replyingTo ? `> ${replyingTo.sender?.username || 'Student'}: ${(replyingTo.content || 'Attachment').slice(0, 160)}\n\n${messageText.trim()}` : messageText.trim(),
+    const text=replyingTo ? `> ${replyingTo.sender?.username || 'Student'}: ${(replyingTo.content || 'Attachment').slice(0, 160)}\n\n${messageText.trim()}` : messageText.trim();
+    if(time || !navigator.onLine){
+      await schedule({owner:user.id,chat:conversation.id,label:conversation.name||'Comment',text,time:time||Date.now(),kind:'text',reply:replyToId});
+      setMessageText(''); setReplyingTo(null); toast.success(time?'Comment scheduled':'Comment queued'); return true;
+    }
+    const sent = await sendMessage(text,
       'text',
       undefined,
       replyToId
     );
-    if (sent) { setMessageText(''); setReplyingTo(null); }
+    if (sent) { setMessageText(''); setReplyingTo(null); return true; }
     else throw new Error();
-    } catch { toast.error('Could not send comment. Try again.'); }
+    } catch { toast.error('Could not send comment. Try again.'); return false; }
     finally { setSending(false); }
   };
 
@@ -302,6 +310,7 @@ export function DiscussionView({
       {(!online || (messagesError && messages.length>0)) && <button type="button" disabled={!online} onClick={()=>void refetch()} className="z-10 w-full bg-accent p-1.5 text-center text-xs text-foreground">
         {!online ? (messages.length ? 'Offline · Showing saved messages' : 'Offline') : 'Couldn’t refresh · Tap to retry'}
       </button>}
+      <ChatPlanner chat={conversation.id} open={planner} close={()=>setPlanner(false)} onPlan={messageText.trim()?handleSend:undefined}/>
       <div ref={scrollContainer} className="sg-paper min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
         {online && hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier comments'}</Button></div>}
         {!online && !messages.length && !loading ? (
@@ -409,9 +418,9 @@ export function DiscussionView({
               onCancel={() => setIsRecordingVoice(false)}
             />
           ) : (
-            <Composer value={messageText} onChange={setMessageText} busy={sending || isUploadingVoice}
+            <Composer onPlan={()=>setPlanner(true)} value={messageText} onChange={setMessageText} busy={sending || isUploadingVoice}
               placeholder={replyingTo?'Write a reply':'Add a comment'} replying={replyingTo?.id}
-              onSend={handleSend} onVoice={()=>setIsRecordingVoice(true)} onFile={handleFileUpload}/>
+              onSend={()=>void handleSend()} onVoice={()=>setIsRecordingVoice(true)} onFile={handleFileUpload}/>
           )}
         </div>
       )}

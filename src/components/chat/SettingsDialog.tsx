@@ -1,7 +1,9 @@
+import { PhoneLock,DataOptions } from './DeviceOptions';
 import { ChatKeyTransfer } from './ChatKeyTransfer';
 import { isNative } from '@/lib/mobile';
 import { useCallPreferences, updateCallPreference } from '@/hooks/useCallPreferences';
 import { useState, useEffect } from 'react';
+import { Agenda } from './Planner';
 import { AndroidAlerts } from './AndroidEvents';
 import { SafetySettings } from './Safety';
 import { useAuth } from '@/hooks/useAuth';
@@ -34,7 +36,7 @@ interface SettingsDialogProps {
 }
 
 export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }: SettingsDialogProps) {
-  const [page,setPage] = useState<'storage'|'calls'|'key'|'safety'|'alerts'|null>(null);
+  const [page,setPage] = useState<'planner'|'storage'|'calls'|'key'|'safety'|'alerts'|null>(null);
   const { user, profile } = useAuth();
   const recent=useRecentEnabled(user?.id);
   const { getCacheStats } = useFileCache();
@@ -81,6 +83,7 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
 
   const choices = [
     ...(android ? [{id:'alerts',label:'Notifications',icon:Bell} as const] : []),
+    {id:'planner',label:'Planner and outbox',icon:Bell},
     {id:'storage',label:'Storage and downloads',icon:HardDrive},
     {id:'calls',label:'Calls and recordings',icon:Phone},
     {id:'key',label:'Chat history backup',icon:KeyRound},
@@ -109,6 +112,7 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
                 <Label htmlFor="dark-mode" className="flex-1 text-[15px]">Dark mode</Label>
                 <Switch id="dark-mode" checked={theme==='dark'} onCheckedChange={toggleTheme}/>
               </div>
+              <PhoneLock/>
               {choices.map(({id,label,icon:Icon})=><button key={id} type="button" className="sg-pref-row" onClick={()=>setPage(id)}>
                 <span className="sg-pref-icon"><Icon size={18}/></span>
                 <span className="flex-1 font-medium">{label}</span>
@@ -128,7 +132,9 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
               </button>
             </div>
           </div> : <div className="space-y-3 p-5 text-sm">
+          {page==='planner' && <Agenda/>}
           {page==='storage' && <section className="space-y-3">
+            <DataOptions/>
             <div className="flex items-center gap-3">
               <Label htmlFor="keep-recent" className="flex-1">Keep recent chats offline</Label>
               <Switch id="keep-recent" checked={recent} onCheckedChange={value=>{if(user) void setRecentEnabled(user.id,value);}}/>

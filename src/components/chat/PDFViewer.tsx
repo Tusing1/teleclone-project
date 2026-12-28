@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePdfNotes } from '@/hooks/usePdfNotes';
+import { HighlightLayer, PdfToolbar } from './PdfNotes';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -12,7 +14,7 @@ import 'react-pdf/dist/Page/TextLayer.css';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 
-function ScrollPage({ number, width, rotation, root, onVisible }: { number: number; width: number; rotation: number; root: HTMLElement | null; onVisible: (page: number) => void }) {
+function ScrollPage({ number, width, rotation, root, onVisible,notes }: { notes:ReturnType<typeof usePdfNotes>; number: number; width: number; rotation: number; root: HTMLElement | null; onVisible: (page: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [nearby, setNearby] = useState(number === 1);
   const [ratio, setRatio] = useState(1.414);
@@ -24,12 +26,14 @@ function ScrollPage({ number, width, rotation, root, onVisible }: { number: numb
     return () => { preload.disconnect(); visible.disconnect(); };
   }, [root, number, onVisible]);
   const height = width * (rotation % 180 ? 1 / ratio : ratio);
-  return <div ref={ref} aria-label={`Page ${number}`} className="mx-auto mb-4 bg-white shadow-xl" style={{ width, minHeight: height }}>
+  return <div ref={ref} data-page-id={number} aria-label={`Page ${number}`} className="relative mx-auto mb-4 bg-white shadow-xl" style={{ width, minHeight: height }}>
     {nearby ? <Page pageNumber={number} width={width} rotate={rotation} onLoadSuccess={page => { const viewport = page.getViewport({ scale: 1 }); setRatio(viewport.height / viewport.width); }} loading={<div style={{ height }} className="flex items-center justify-center"><Loader2 className="animate-spin text-primary" /></div>} /> : <div style={{ height }} />}
+    {nearby && <HighlightLayer page={number} rotation={rotation} notes={notes}/>}
   </div>;
 }
 
 export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onClose: () => void; url: string; fileName: string }) {
+  const notes=usePdfNotes(url);
   const [numPages, setNumPages] = useState(0);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -73,9 +77,10 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
       </header>
       <div ref={setContainer} className="flex-1 min-h-0 overflow-auto scrollbar-thin p-4">
         {file ? <Document key={retry} file={file} onLoadSuccess={({ numPages }) => setNumPages(numPages)} loading={<div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>} error={<div className="text-center p-6 space-y-3"><p>Unable to display this PDF.</p><Button variant="secondary" onClick={() => setRetry(r => r + 1)}>Retry</Button>{!savedOffline && !url.startsWith('blob:') && <Button onClick={download}>Save PDF offline</Button>}</div>}>
-          {Array.from({ length: numPages }, (_, index) => <ScrollPage key={index + 1} number={index + 1} width={width * zoom} rotation={rotation} root={container} onVisible={setPage} />)}
+          {Array.from({ length: numPages }, (_, index) => <ScrollPage notes={notes} key={index + 1} number={index + 1} width={width * zoom} rotation={rotation} root={container} onVisible={setPage} />)}
         </Document> : <div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>}
       </div>
+      <PdfToolbar page={page} notes={notes} root={container}/>
       <footer className="flex flex-wrap items-center justify-center gap-2 border-t border-border bg-card p-3">
         <span className="min-w-20 text-center text-sm">{numPages ? `${page} / ${numPages}` : 'Loading…'}</span>
         <span className="text-xs text-muted-foreground sm:hidden">Pinch to zoom · {Math.round(zoom * 100)}%</span>

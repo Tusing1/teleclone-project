@@ -1,3 +1,4 @@
+import {useChatTools} from '@/hooks/useChatTools';
 import { useLocalMedia } from '@/hooks/useLocalMedia';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useState } from 'react';
@@ -105,7 +106,8 @@ export function ChannelMessageBubble({
     return /\.(mp4|mov|avi|mkv|m4v)$/i.test(url);
   };
 
-  const previewSource=useLocalMedia(message.message_type==='image'||isVideoFile(message.file_url,message.message_type)?message.file_url:null);
+  const {prefs}=useChatTools();
+  const previewSource=useLocalMedia(message.message_type==='image'||isVideoFile(message.file_url,message.message_type)?message.file_url:null,prefs.saver);
   const isAudioFile = (url: string | null, messageType?: string) => {
     if (!url) return false;
     // Explicit audio types
@@ -123,6 +125,9 @@ export function ChannelMessageBubble({
   };
 
   const renderFileThumbnail = () => {
+    if(prefs.saver && !previewSource && message.file_url && (message.message_type==='image'||isVideoFile(message.file_url,message.message_type)||/\.(png|jpe?g|webp)(\?|$)/i.test(message.file_url))){
+      return <button type="button" className="rounded-xl bg-secondary px-4 py-3 text-sm text-foreground" onClick={()=>setMediaOpen(true)}>Tap to open media</button>;
+    }
     if (!message.file_url) return null;
 
     // Image thumbnail
@@ -339,7 +344,7 @@ export function ChannelMessageBubble({
           {message.content && (
             <div className="px-3 py-2.5">
               {renderContent()}
-              {!message.file_url && extractUrls(message.content || '').slice(0, 2).map(url => <LinkPreview key={url} url={url} onOpenBrowser={onOpenBrowser} className="mt-2" />)}
+              {!prefs.saver && !message.file_url && extractUrls(message.content || '').slice(0, 2).map(url => <LinkPreview key={url} url={url} onOpenBrowser={onOpenBrowser} className="mt-2" />)}
             </div>
           )}
 

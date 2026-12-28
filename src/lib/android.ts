@@ -3,6 +3,11 @@ import { supabase } from '@/integrations/supabase/client';
 
 export const android = Capacitor.getPlatform() === 'android';
 export const device = registerPlugin<{
+  onWifi():Promise<{allowed:boolean}>;
+  appLock(options:{enabled?:boolean}):Promise<{enabled:boolean;available:boolean}>;
+  reminder(options:{owner:string;id:string;time:number}):Promise<void>;
+  cancelReminders(options:{owner:string}):Promise<void>;
+  mute(options:{owner:string;chat:string;until:number}):Promise<void>;
   shareProfile(options:{code:string}):Promise<void>;
   status(): Promise<{configured:boolean; allowed:boolean; owner:string; renew:boolean}>;
   token(options:{prompt:boolean}): Promise<{token:string}>;

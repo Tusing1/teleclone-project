@@ -141,6 +141,11 @@ export function useFileCache() {
     if(store && owner)await store.remove(owner,url);
     announce();
   }),[serialized,fileKey,store,owner]);
+  const automaticFiles=useCallback(async()=> (await inventory()).filter(file=>!file.savedOffline),[inventory]);
+  const clearAutomatic=useCallback(()=>serialized(async()=>{
+    for(const file of await automaticFiles())await del(fileKey(file.url));
+    announce();
+  }),[serialized,fileKey,automaticFiles]);
   const clearAllCache=useCallback(()=>serialized(async()=>{
     for(const file of await inventory()){
       await del(fileKey(file.url));
@@ -152,5 +157,5 @@ export function useFileCache() {
     const files=await inventory();
     return { totalFiles: files.length, totalSizeMB: files.reduce((total,file) => total + file.size, 0) / 1024 / 1024, files: files.map(file => ({ name: file.name, sizeMB: file.size / 1024 / 1024, cachedAt: file.cachedAt })) };
   }, [inventory]);
-  return { getFileInfo, getCachedFile, cacheFile, downloadAndCache, saveOffline, downloadWithProgress, isFileCached, clearFileCache, clearAllCache, getCacheStats, getDownloadedFiles };
+  return { automaticFiles,clearAutomatic,getFileInfo, getCachedFile, cacheFile, downloadAndCache, saveOffline, downloadWithProgress, isFileCached, clearFileCache, clearAllCache, getCacheStats, getDownloadedFiles };
 }
