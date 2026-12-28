@@ -16,7 +16,7 @@ export function basicLinkPreview(value: string): LinkPreviewData | null {
   const hostname = url.hostname.replace(/^www\./, '');
   if (STUDYGRAM_HOSTS.includes(url.hostname) && !url.port) return {
     url: safe, siteName: 'StudyGram', title: 'StudyGram — study together',
-    description: 'Share knowledge, find study buddies, and stay connected.',
+    description: 'Share knowledge, share your profile, and stay connected.',
     image: '/brand/studygram-512.png', favicon: '/brand/studygram-32.png',
   };
   const preview: LinkPreviewData = { url: safe, siteName: hostname, title: url.pathname === '/' ? hostname : decodePath(url.pathname),
@@ -47,9 +47,11 @@ export async function loadLinkPreview(value: string): Promise<LinkPreviewData> {
     if (match && (Date.now() - match.at < DAY || !navigator.onLine)) return match.data;
     if (!navigator.onLine) return basic;
     try {
-      const endpoint = STUDYGRAM_HOSTS.includes(window.location.hostname) ? '/api/link-preview' : 'https://studdybuddyapp.com/api/link-preview';
+      // Never send a native session token to a configurable or external website.
+      if (!STUDYGRAM_HOSTS.includes(window.location.hostname) || window.location.hostname === 'studygram-palace.lovable.app') return basic;
+      const endpoint = '/api/link-preview';
       const response = await fetch(endpoint, {
-        method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(12000),
+        method: 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(12000),
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
         body: JSON.stringify({ url: publicUrl }),
       });

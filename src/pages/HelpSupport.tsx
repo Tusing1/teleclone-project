@@ -19,19 +19,19 @@ export default function HelpSupport() {
     },
     {
       question: "Are my messages encrypted?",
-      answer: "Yes! All private messages use end-to-end encryption. This means only you and the recipient can read your messages. Not even we can access them."
+      answer: "Encrypted direct chats need the original device key. Group posts and shared files have different protections."
     },
     {
-      question: "How do I make voice or video calls?",
-      answer: "Open a conversation and tap the phone or video icon in the chat header. The recipient will receive a call notification and can accept or decline."
+      question: "How do I make audio calls?",
+      answer: "Open a conversation and tap the phone icon in the chat header. The recipient will receive a call notification and can accept or decline."
     },
     {
       question: "How do I create a channel?",
       answer: "Go to the channels section and tap 'Create Channel'. Channels are public broadcast spaces where only admins can post, but anyone can subscribe and comment."
     },
     {
-      question: "How do I find study buddies?",
-      answer: "Use the Study Buddies feature to discover other students with similar interests. You can like or pass on profiles, and if there's a mutual match, you can start chatting!"
+      question: "How do I connect with someone?",
+      answer: "Tap Connect or open Share my profile in the menu. Create and share your link or paste a link you received. Review new requests in Friend Requests. You can turn off or replace your link at any time!"
     },
     {
       question: "Can I use the app offline?",
@@ -39,7 +39,7 @@ export default function HelpSupport() {
     },
     {
       question: "How do I delete my account?",
-      answer: "Contact our support team to request account deletion. All your data will be permanently removed within 30 days of the request."
+      answer: "Open Settings and choose Request account deletion. Support will review your request."
     }
   ];
 
@@ -47,7 +47,7 @@ export default function HelpSupport() {
     {
       icon: MessageCircle,
       title: "Messaging",
-      description: "Send text, voice messages, files, and more with end-to-end encryption."
+      description: "Share messages, voice notes and files."
     },
     {
       icon: Users,
@@ -62,12 +62,12 @@ export default function HelpSupport() {
     {
       icon: Shield,
       title: "Privacy First",
-      description: "Your data is encrypted and we never sell your information."
+      description: "Report messages or block direct contact from the message menu."
     }
   ];
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="h-dvh overflow-y-auto bg-background border-transparent" style={{borderTopWidth:"var(--safe-area-inset-top, env(safe-area-inset-top, 0px))"}}>
       {/* Header */}
       <header className="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
         <div className="container flex items-center gap-4 h-14 max-w-4xl mx-auto px-4">
@@ -142,23 +142,23 @@ export default function HelpSupport() {
                 <Button 
                   variant="outline" 
                   className="flex-1 h-auto py-4"
-                  onClick={() => window.open('mailto:support@studychat.app', '_blank')}
+                  onClick={() => window.open('mailto:nursesrevision@gmail.com', '_blank')}
                 >
                   <div className="flex flex-col items-center gap-2">
                     <Mail className="h-6 w-6" />
                     <span className="font-medium">Email Support</span>
-                    <span className="text-xs text-muted-foreground">support@studychat.app</span>
+                    <span className="text-xs text-muted-foreground">nursesrevision@gmail.com</span>
                   </div>
                 </Button>
                 <Button 
                   variant="outline" 
                   className="flex-1 h-auto py-4"
-                  onClick={() => window.open('https://docs.studychat.app', '_blank')}
+                  onClick={() => navigate('/privacy')}
                 >
                   <div className="flex flex-col items-center gap-2">
                     <BookOpen className="h-6 w-6" />
-                    <span className="font-medium">Documentation</span>
-                    <span className="text-xs text-muted-foreground">Browse our guides</span>
+                    <span className="font-medium">Privacy and safety</span>
+                    <span className="text-xs text-muted-foreground">View community rules</span>
                   </div>
                 </Button>
               </div>
@@ -168,8 +168,8 @@ export default function HelpSupport() {
 
         {/* App Version */}
         <section className="text-center text-sm text-muted-foreground pb-8">
-          <p>App Version 1.0.0</p>
-          <p className="mt-1">© {new Date().getFullYear()} StudyChat. All rights reserved.</p>
+          <p>App Version 1.2.0</p>
+          <p className="mt-1">© {new Date().getFullYear()} StudyGram. All rights reserved.</p>
         </section>
       </main>
     </div>

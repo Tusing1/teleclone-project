@@ -1,3 +1,4 @@
+import { isNative } from '@/lib/mobile';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Check, Download, Mic, Share2, Smartphone, Volume2 } from 'lucide-react';
@@ -20,7 +21,7 @@ export default function Install() {
   useEffect(() => {
     let disposed = false;
     let permission: PermissionStatus | undefined;
-    const sync = () => { if (!disposed && permission) setMic(permission.state === 'granted' ? 'Browser allowed · test device' : permission.state === 'denied' ? 'Blocked in browser settings' : 'Permission needed'); };
+    const sync = () => { if (!disposed && permission) setMic(permission.state === 'granted' ? 'Permission granted' : permission.state === 'denied' ? 'Blocked in settings' : 'Permission needed'); };
     navigator.permissions?.query({ name: 'microphone' as PermissionName }).then(status => {
       if (disposed) return;
       permission = status; sync(); permission.addEventListener('change', sync);
@@ -49,6 +50,7 @@ export default function Install() {
       <span className="text-sm font-semibold">Your pocket study space</span>
     </header>
     <main className="mx-auto max-w-lg space-y-5 px-5 pb-10 pt-8">
+      {!isNative && <>
       <section className="text-center">
         <BrandMark className="mx-auto mb-5 h-24 w-24 shadow-xl shadow-violet-500/15" />
         <p className="text-[10px] font-semibold tracking-[.22em] text-primary">STUDY TOGETHER. ANYWHERE.</p>
@@ -71,15 +73,16 @@ export default function Install() {
         <ol className="mt-4 list-decimal space-y-2 pl-5 text-xs leading-relaxed text-muted-foreground"><li>Open this download in Safari on your iPhone or iPad and allow the profile download.</li><li>Open Settings → Profile Downloaded (or General → VPN &amp; Device Management).</li><li>Review the StudyGram Web Clip, then choose Install. The icon opens the live site.</li></ol>
         <p className="mt-4 rounded-xl bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground">Unsigned configuration profile · shortcut only. No device management, certificates, VPN or extra permissions. You can remove it in Settings. Not an IPA or native app; microphone permission is still requested separately. Not yet tested on a physical iPhone.</p>
       </section>
+      </>}
       <section className="rounded-3xl border border-border/60 bg-card p-5">
         <h2 className="font-semibold">Ready before you join</h2>
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Check your microphone without calling anyone. It switches off immediately after the check.</p>
         <div className="mt-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><Mic className="text-primary" size={20} /><div><p className="text-sm font-medium">Microphone</p><p role="status" className="mt-1 text-xs text-muted-foreground">{checking ? 'Waiting for permission…' : mic}</p></div></div><Button variant="secondary" className="shrink-0 rounded-xl" disabled={checking} onClick={checkMicrophone}>{checking ? 'Checking…' : 'Check'}</Button></div>
         {micError && <p role="alert" className="mt-3 rounded-xl bg-destructive/10 p-3 text-xs leading-relaxed text-destructive">{micError}</p>}
         <div className="mt-5 flex items-center justify-between gap-3 border-t border-border/60 pt-5"><div className="flex items-center gap-3"><Volume2 className="text-primary" size={20} /><p className="text-sm font-medium">Call sounds</p></div><Button variant="secondary" className="rounded-xl" onClick={playControlTone}>Play tone</Button></div>
-        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Allow microphone access for this site in your browser and device settings. Installation cannot override a system block or guarantee permanent permission. Use your phone’s audio controls to choose speaker, headphones or Bluetooth.</p>
+        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{isNative ? 'You can manage microphone access in your phone’s settings for StudyGram.' : 'Allow microphone access for this site in your browser and device settings. Installation cannot override a system block or guarantee permanent permission.'} Use your phone’s audio controls to choose speaker, headphones or Bluetooth.</p>
       </section>
-      <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground"><span className="flex items-center gap-2"><Share2 size={14} />Install from the same website you use</span><a href="/StudyGram-install-guide.txt" download className="flex shrink-0 items-center gap-1 text-primary">Save guide <ArrowUpRight size={14} /></a></div>
+      {!isNative && <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground"><span className="flex items-center gap-2"><Share2 size={14} />Install from the same website you use</span><a href="/StudyGram-install-guide.txt" download className="flex shrink-0 items-center gap-1 text-primary">Save guide <ArrowUpRight size={14} /></a></div>}
     </main>
   </div>;
 }

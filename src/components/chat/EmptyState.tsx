@@ -7,7 +7,7 @@ export function EmptyState() {
       <BrandMark className="mb-6 h-20 w-20 -rotate-6" />
       <p className="text-xs uppercase tracking-[0.22em] text-primary font-semibold mb-2">Your study space</p>
       <h2 className="text-4xl font-bold tracking-tight text-foreground mb-3">Good company.<br /><span className="text-primary">Better studying.</span></h2>
-      <p className="text-muted-foreground max-w-md mb-7">Pick a conversation, join a channel, or find a study buddy and keep every session in one place.</p>
+      <p className="text-muted-foreground max-w-md mb-7">Pick a conversation, join a channel or share your profile link to connect with a friend.</p>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full max-w-xl">
         {[
           { icon: Users, label: 'Groups', hint: 'Work together' },

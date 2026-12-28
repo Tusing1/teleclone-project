@@ -63,7 +63,7 @@ export const IncomingCallListener = () => {
                             return;
                         }
                         const { data: callerProfile } = await supabase
-                            .from('profiles')
+                            .from('study_directory')
                             .select('username, full_name, avatar_url')
                             .eq('user_id', newCall.started_by)
                             .single();
@@ -115,10 +115,6 @@ export const IncomingCallListener = () => {
             // Stop any playing ringtone sounds immediately
             stopRingtone();
             
-            // Stop vibration
-            if ('vibrate' in navigator) {
-                navigator.vibrate(0);
-            }
         }
         return () => {
             if (expires) clearTimeout(expires);
@@ -129,8 +125,8 @@ export const IncomingCallListener = () => {
                 clearInterval(vibrationInterval);
             }
             stopRingtone();
-            // Stop vibration on cleanup
-            if ('vibrate' in navigator) {
+            // Cancel only a ringtone that was actually started.
+            if (incomingCall && 'vibrate' in navigator) {
                 navigator.vibrate(0);
             }
         };

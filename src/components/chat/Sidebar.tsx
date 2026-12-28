@@ -118,7 +118,7 @@ export function Sidebar({
               className="sg-sidebar-row"
             >
               <UserPlus className="h-5 w-5 text-muted-foreground" />
-              <span>Invite friends</span>
+              <span>Share my profile</span>
             </button>
 
             {/* Friend requests */}

@@ -19,7 +19,7 @@ export function InAppBrowser({ open, onClose, url }: { open: boolean; onClose: (
   return <Dialog open={open} onOpenChange={value => { if (!value) onClose(); }}>
     <DialogContent aria-describedby={undefined} className="w-screen max-w-none h-[100dvh] flex flex-col p-0 gap-0 rounded-none border-0 bg-background [&>button]:hidden">
       <DialogTitle className="sr-only">StudyGram link viewer</DialogTitle>
-      <header className="flex items-center gap-2 border-b border-border bg-card p-2 pt-[max(.5rem,env(safe-area-inset-top))]">
+      <header className="flex items-center gap-2 border-b border-border bg-card p-2 pt-[max(.5rem,var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]">
         <Button variant="ghost" size="icon" aria-label="Return to conversation" onClick={onClose}><ArrowLeft className="h-5 w-5" /></Button>
         <div className="flex-1 min-w-0 flex items-center gap-2 rounded-full bg-secondary px-3 py-2"><Globe className="h-4 w-4 shrink-0 text-sky-500" /><span className="truncate text-sm">{parsed?.hostname || 'Unsupported link'}</span></div>
         {embeddable && <Button variant="ghost" size="icon" aria-label="Reload link" onClick={() => setVersion(v => v + 1)}><RotateCw className="h-4 w-4" /></Button>}
@@ -36,7 +36,7 @@ export function InAppBrowser({ open, onClose, url }: { open: boolean; onClose: (
           {safeUrl && <Button onClick={() => window.open(safeUrl, '_blank', 'noopener,noreferrer')}><ExternalLink className="h-4 w-4 mr-2" />Open in browser</Button>}
         </div>}
       </div>
-      {embeddable && <div className="border-t border-border bg-card p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] flex items-center gap-3"><p className="flex-1 text-xs text-muted-foreground">Blank page? This website may not allow embedded viewing. Your conversation stays open.</p><Button size="sm" variant="secondary" onClick={() => window.open(safeUrl!, '_blank', 'noopener,noreferrer')}>Open in browser</Button></div>}
+      {embeddable && <div className="border-t border-border bg-card p-3 pb-[max(.75rem,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))] flex items-center gap-3"><p className="flex-1 text-xs text-muted-foreground">Blank page? This website may not allow embedded viewing. Your conversation stays open.</p><Button size="sm" variant="secondary" onClick={() => window.open(safeUrl!, '_blank', 'noopener,noreferrer')}>Open in browser</Button></div>}
     </DialogContent>
   </Dialog>;
 }

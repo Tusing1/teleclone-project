@@ -50,7 +50,7 @@ export function NewChatDialog({ open, onClose, onSelectUser }: NewChatDialogProp
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search users..."
+              placeholder="Search existing connections…"
               value={search}
               onChange={(e) => handleSearch(e.target.value)}
               className="pl-9"
@@ -74,7 +74,7 @@ export function NewChatDialog({ open, onClose, onSelectUser }: NewChatDialogProp
             </div>
           ) : displayUsers.length === 0 ? (
             <div className="p-4 text-center text-muted-foreground">
-              {search.trim() ? 'No users found' : 'No users available'}
+              {search.trim() ? 'No connections found' : 'Tap Connect to share your profile link.'}
             </div>
           ) : (
             displayUsers.map(user => (

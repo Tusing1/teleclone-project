@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from 'react';
-import { Search, Edit, Menu, MoreVertical, Users, Radio, Trash2, RefreshCw, Home, Settings, Heart, Bookmark } from 'lucide-react';
+import { Search, Edit, Menu, MoreVertical, Users, Radio, Trash2, RefreshCw, Home, Settings, Link2, Bookmark } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Avatar } from './Avatar';
@@ -479,9 +479,9 @@ export function ConversationList({
             <span className="text-[10px] font-semibold">Home</span>
           </button>
 
-          <button type="button" onClick={() => onOpenFindFriends?.()} className="relative flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:text-foreground" aria-label="Find study buddies">
-            <Heart className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Buddies</span>
+          <button type="button" onClick={() => onOpenFindFriends?.()} className="relative flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:text-foreground" aria-label={pendingLikesCount?'Friend requests':'Share my profile'}>
+            <Link2 className="h-5 w-5" />
+            <span className="text-[10px] font-medium">{pendingLikesCount?'Requests':'Connect'}</span>
             {pendingLikesCount > 0 && (
               <span className="absolute right-2 top-0 min-w-4 rounded-full bg-pink-500 px-1 text-[9px] font-bold text-white">{pendingLikesCount}</span>
             )}

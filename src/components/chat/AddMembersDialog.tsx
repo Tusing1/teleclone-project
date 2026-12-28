@@ -84,7 +84,7 @@ export function AddMembersDialog({
 
     // Fetch profiles excluding already existing participants
     const { data: profiles } = await supabase
-      .from('profiles')
+      .from('study_directory')
       .select('*')
       .in('user_id', contactUserIds)
       .not('user_id', 'in', `(${existingParticipantIds.join(',')})`)

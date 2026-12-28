@@ -81,3 +81,25 @@ test('Saved helper fails closed when the RPC is missing and never invokes the cl
   const { getSavedMessages } = compile('../src/lib/savedMessages.ts', { '@/integrations/supabase/client': { supabase } });
   await assert.rejects(getSavedMessages('ward'), /safe backend update/); assert.equal(called, false);
 });
+test('wrapped key moves between installations of one account without replacing existing keys', async () => {
+  const h=harness();
+  const {backupKey,restoreKey}=compile('../src/lib/chatKeyBackup.ts',{'./encryption':h.crypto,'./encryptionSession':h.session});
+  await h.session.loadEncryption('a',true);
+  await h.session.loadEncryption('b',true);
+  const before=await h.session.encryptForAccount('b','a','hello');
+  const {code,backup}=await backupKey('a');
+  const wrong=await backupKey('b');
+  await assert.rejects(restoreKey('a',backup,code),/already/);
+  h.local.clear();
+  await assert.rejects(restoreKey('b',backup,code));
+  await assert.rejects(restoreKey('a',backup,wrong.code));
+  await assert.rejects(restoreKey('a',backup.slice(0,40)+'!'+backup.slice(41),code));
+  assert.equal(h.local.size,0);
+  const published=h.remote.get('a');
+  h.remote.set('a',h.remote.get('b'));
+  await assert.rejects(restoreKey('a',backup,code),/match/);
+  h.remote.set('a',published);
+  await restoreKey('a',backup,code);
+  assert.equal(await h.session.decryptForAccount('a',before.encryptedContent,before.metadata),'hello');
+  assert.equal(h.insertCount(),2);
+});

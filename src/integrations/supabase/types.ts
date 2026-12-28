@@ -1103,9 +1103,14 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      study_directory: {
+        Row: Omit<Database["public"]["Tables"]["profiles"]["Row"],"phone_number" | "referred_by">
+        Relationships: []
+      }
     }
     Functions: {
+      manage_profile_link: { Args: {action:string}; Returns: string|null }
+      open_profile_link: { Args: {link_code:string;request_connection?:boolean}; Returns: Json }
       claim_android_delivery: {
         Args: { delivery: string; proof: string }
         Returns: Json

@@ -1,5 +1,7 @@
+import { useLocalMedia } from '@/hooks/useLocalMedia';
 import { useState, useMemo } from 'react';
 import { MessageWithSender } from '@/types/chat';
+import { SafetyActions } from './Safety';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import { Check, CheckCheck, Download, FileIcon, Forward, MoreVertical, MessageCircle, Reply, Copy, Pin, Pencil, Trash2, Play } from 'lucide-react';
@@ -88,6 +90,7 @@ export function MessageBubble({
     return /\.(mp4|mov|avi|mkv|m4v)$/i.test(url);
   };
 
+  const previewSource=useLocalMedia(message.message_type==='image'||isVideoFile(message.file_url,message.message_type)?message.file_url:null);
   const isAudioFile = (url: string | null, messageType?: string) => {
     if (!url) return false;
     if (messageType === 'audio' || messageType === 'voice') return true;
@@ -109,7 +112,7 @@ export function MessageBubble({
       return (
         <button type="button" aria-label="Open image" className="block w-full" onClick={() => setMediaOpen(true)}>
           <img
-            src={message.file_url}
+            src={previewSource}
             alt="Shared image"
             className="block w-full max-h-96 object-contain"
           />
@@ -139,7 +142,7 @@ export function MessageBubble({
           onClick={() => setMediaOpen(true)}
         >
           <video
-            src={message.file_url}
+            src={previewSource}
             className="max-w-full max-h-64 object-cover"
             preload="metadata"
           />
@@ -361,6 +364,7 @@ export function MessageBubble({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="rounded-2xl border-white/10 bg-popover/95 p-1.5 shadow-2xl backdrop-blur-xl">
+            {user && <SafetyActions owner={user.id} sender={message.sender_id} message={message.id} />}
             {onReply && (
               <DropdownMenuItem onClick={() => onReply(message)}>
                 <Reply className="h-4 w-4 mr-2" />

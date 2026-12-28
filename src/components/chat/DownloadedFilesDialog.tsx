@@ -2,16 +2,16 @@ import { useEffect, useState } from 'react';
 import { HardDrive, Loader2, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { FilePreview } from './FilePreview';
-import { CachedFile, FILES_CHANGED, useFileCache } from '@/hooks/useFileCache';
+import { FileInfo, FILES_CHANGED, useFileCache } from '@/hooks/useFileCache';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 
 export function DownloadedFilesDialog({ onClose }: { onClose: () => void }) {
   const { getDownloadedFiles, clearFileCache } = useFileCache();
-  const [removing, setRemoving] = useState<CachedFile | null>(null);
+  const [removing, setRemoving] = useState<FileInfo | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [files, setFiles] = useState<CachedFile[]>([]);
+  const [files, setFiles] = useState<FileInfo[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -33,6 +33,6 @@ export function DownloadedFilesDialog({ onClose }: { onClose: () => void }) {
     }}>{deleting ? 'Removing…' : 'Remove device copy'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </DialogContent></Dialog>;
 }
-function DownloadedFile({ file }: { file: CachedFile }) {
+function DownloadedFile({ file }: { file: FileInfo }) {
   return <FilePreview url={file.url} fileName={file.name} fileSize={file.size} variant="compact" />;
 }

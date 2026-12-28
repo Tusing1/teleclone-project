@@ -46,7 +46,7 @@ export function useFindFriends(full = true) {
 
       // Get all users except current user and already liked users
       let query = supabase
-        .from('profiles')
+        .from('study_directory')
         .select('*')
         .neq('user_id', user.id)
         .order('created_at', { ascending: false });
@@ -84,7 +84,7 @@ export function useFindFriends(full = true) {
         );
 
         const { data: profiles, error: profilesError } = await supabase
-          .from('profiles')
+          .from('study_directory')
           .select('*')
           .in('user_id', otherUserIds);
         if (profilesError) throw profilesError;
@@ -166,7 +166,7 @@ export function useFindFriends(full = true) {
         if (!pendingLikes.length) { setLikedByUsers([]); return; }
 
         const { data: profiles, error: profileError } = await supabase
-          .from('profiles')
+          .from('study_directory')
           .select('*')
           .in('user_id', pendingLikes.map(s => s.swiper_id));
         if (profileError) throw profileError;

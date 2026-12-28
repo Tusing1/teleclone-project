@@ -25,7 +25,7 @@ test('cache cleanup preserves downloads, evicts oldest automatic files and count
 test('simultaneous saves cannot overspend storage and account caches stay isolated', async () => {
   const values = new Map(); let account = 'cache-a';
   const idb = { get: async key => values.get(key), set: async (key, value) => { values.set(key, value); }, del: async key => { values.delete(key); }, keys: async () => Array.from(values.keys()) };
-  const { useFileCache } = compile('../src/hooks/useFileCache.tsx', { react: { useCallback: fn => fn }, './useAuth': { useAuth: () => ({ user: { id: account } }) }, 'idb-keyval': idb, '@/lib/storageBudget': budget }, { window: { dispatchEvent() {} }, Event, navigator: {} });
+  const { useFileCache } = compile('../src/hooks/useFileCache.tsx', { react: { useCallback: fn => fn }, './useAuth': { useAuth: () => ({ user: { id: account } }) }, '@/lib/offlineFiles': {}, 'idb-keyval': idb, '@/lib/storageBudget': budget }, { window: { dispatchEvent() {} }, Event, navigator: {} });
   const cache = useFileCache(); const blob = { size: .7 * budget.GIB, type: 'audio/webm' };
   const results = await Promise.allSettled([cache.cacheFile('one', blob, 'One', true), cache.cacheFile('two', blob, 'Two', true)]);
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);

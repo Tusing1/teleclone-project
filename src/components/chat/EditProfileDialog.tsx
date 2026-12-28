@@ -103,7 +103,7 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${user.id}-${Date.now()}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
+      const filePath = `${user.id}/avatars/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('chat-media')
@@ -179,7 +179,7 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
       if (error) throw error;
 
       toast.success('Profile updated!');
-      if ((studies.course || studies.qualification) && !Object.prototype.hasOwnProperty.call(profile || {}, 'study_details')) toast.info('Study details saved to your account. Public buddy matching needs the study-profile database update.');
+      if ((studies.course || studies.qualification) && !Object.prototype.hasOwnProperty.call(profile || {}, 'study_details')) toast.info('Study details saved to your account.');
       onClose();
 
       // Reload to reflect changes
@@ -282,22 +282,12 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="phoneNumber" className="flex items-center gap-2">
-                <Phone className="h-4 w-4" />
-                Phone Number
-              </Label>
-              <Input
-                id="phoneNumber"
-                type="tel"
-                placeholder="+1 234 567 8900"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                Your phone number helps friends find you
-              </p>
-            </div>
+            {profile?.phone_number && <div className="space-y-2">
+              <p className="text-sm">Phone discovery is off. Your saved number is private.</p>
+              <Button type="button" variant="outline" onClick={()=>setPhoneNumber(phoneNumber?'':profile.phone_number || '')}>
+                <Phone className="h-4 w-4"/>{phoneNumber?'Remove my saved number':'Undo removal'}
+              </Button>
+            </div>}
 
             <div className="space-y-2">
               <Label htmlFor="bio">Bio</Label>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { android, device } from '@/lib/android';
 import { holdCallActivity } from '@/lib/callActivity';
 import { AudioWaveform, ChevronDown, Circle, Hand, Loader2, Mic, MicOff, PhoneOff, Settings2, Square, Volume2, VolumeX } from 'lucide-react';
 import { Avatar } from './Avatar';
@@ -99,6 +100,15 @@ export function AudioSessionView(props: AudioSessionProps) {
     catch (error) { toast.error(error instanceof Error ? error.message : 'That action failed. Please try again.'); }
     finally { actionLock.current = false; setPending(null); }
   }
+  useEffect(() => {
+    if (!android || props.silent || !localStream) return;
+    const track = localStream.getAudioTracks().find(t=>t.readyState==='live');
+    if (!track) return;
+    const stop = () => void device.audio({active:false}).catch(()=>{});
+    void device.audio({active:true}).catch(()=>toast('Keep StudyGram open during this call.'));
+    track.addEventListener('ended', stop);
+    return () => { track.removeEventListener('ended', stop); stop(); };
+  },[localStream,props.silent]);
   const leave = () => run('leave', async () => { await onLeave(); if (!props.silent) playEndTone(); });
   const control = (label: string, icon: React.ReactNode, action: Action, active = false) => <button type="button" className={cn('sg-call-control', active && 'sg-call-control-active')} disabled={!!pending} aria-pressed={active} onClick={() => void run(label, action)}><span>{pending === label ? <Loader2 className="animate-spin" size={22} /> : icon}</span><small>{label}</small></button>;
   return createPortal(<>

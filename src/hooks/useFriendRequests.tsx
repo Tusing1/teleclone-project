@@ -4,6 +4,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { Profile } from '@/types/chat';
 
+const requestListeners=new Set<()=>void>();
+
 interface FriendRequest {
   id: string;
   sender_id: string;
@@ -41,7 +43,7 @@ export function useFriendRequests() {
       if (incoming && incoming.length > 0) {
         const senderIds = incoming.map(r => r.sender_id);
         const { data: profiles } = await supabase
-          .from('profiles')
+          .from('study_directory')
           .select('*')
           .in('user_id', senderIds);
 
@@ -76,69 +78,15 @@ export function useFriendRequests() {
   }, [user]);
 
   useEffect(() => {
-    fetchRequests();
+    const refresh=()=>void fetchRequests();
+    refresh();
+    window.addEventListener('focus',refresh);
+    requestListeners.add(refresh);
+    return ()=>{
+      window.removeEventListener('focus',refresh);
+      requestListeners.delete(refresh);
+    };
   }, [fetchRequests]);
-
-  const sendRequest = async (receiverId: string, message?: string): Promise<boolean> => {
-    if (!user) return false;
-
-    try {
-      // Check if request already exists
-      const { data: existing } = await supabase
-        .from('friend_requests')
-        .select('id, status')
-        .or(`and(sender_id.eq.${user.id},receiver_id.eq.${receiverId}),and(sender_id.eq.${receiverId},receiver_id.eq.${user.id})`)
-        .single();
-
-      if (existing) {
-        if (existing.status === 'pending') {
-          toast.info('Request already sent');
-        } else if (existing.status === 'accepted') {
-          toast.info('You are already friends');
-        }
-        return false;
-      }
-
-      // Check if already have a conversation
-      const { data: convs } = await supabase
-        .from('conversation_participants')
-        .select('conversation_id')
-        .eq('user_id', user.id);
-
-      if (convs) {
-        for (const conv of convs) {
-          const { data: participants } = await supabase
-            .from('conversation_participants')
-            .select('user_id')
-            .eq('conversation_id', conv.conversation_id);
-
-          const hasReceiver = participants?.some(p => p.user_id === receiverId);
-          if (hasReceiver && participants?.length === 2) {
-            toast.info('You already have a conversation with this user');
-            return false;
-          }
-        }
-      }
-
-      const { error } = await supabase
-        .from('friend_requests')
-        .insert({
-          sender_id: user.id,
-          receiver_id: receiverId,
-          message: message || null
-        });
-
-      if (error) throw error;
-
-      toast.success('Friend request sent!');
-      await fetchRequests();
-      return true;
-    } catch (error) {
-      console.error('Error sending friend request:', error);
-      toast.error('Failed to send request');
-      return false;
-    }
-  };
 
   const acceptRequest = async (requestId: string): Promise<string | null> => {
     if (!user) return null;
@@ -200,7 +148,7 @@ export function useFriendRequests() {
       }
 
       toast.success('Friend request accepted!');
-      await fetchRequests();
+      requestListeners.forEach(refresh=>refresh());
       return conversationId;
     } catch (error) {
       console.error('Error accepting request:', error);
@@ -221,7 +169,7 @@ export function useFriendRequests() {
       if (error) throw error;
 
       toast.success('Request declined');
-      await fetchRequests();
+      requestListeners.forEach(refresh=>refresh());
       return true;
     } catch (error) {
       console.error('Error rejecting request:', error);
@@ -249,7 +197,6 @@ export function useFriendRequests() {
     sentRequests,
     loading,
     pendingCount: incomingRequests.length,
-    sendRequest,
     acceptRequest,
     rejectRequest,
     getRequestStatus,

@@ -99,7 +99,7 @@ export function CallsInboxDialog({ open, onClose, onOpenConversation }: CallsInb
       const otherUserIds = [...new Set(participants?.map(p => p.user_id) || [])];
       
       const { data: profiles } = await supabase
-        .from('profiles')
+        .from('study_directory')
         .select('user_id, username, full_name, avatar_url')
         .in('user_id', otherUserIds);
 

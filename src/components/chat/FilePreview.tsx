@@ -16,16 +16,17 @@ export function FilePreview({ url, fileName, fileSize, className, variant = 'ful
   useEffect(() => {
     let active = true; let objectUrl: string | undefined;
     setThumbnailUrl(null);
+    if(!visible || !['image','video','pdf'].includes(kind))return;
     void getCachedFile(url).then(cached => {
       if (!active) return;
       if (cached) objectUrl = URL.createObjectURL(cached.blob);
       setThumbnailUrl(objectUrl || url);
     });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [url, getCachedFile]);
+  }, [url, getCachedFile, visible, kind]);
   useEffect(() => {
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+      setVisible(entries.some(entry=>entry.isIntersecting));
     });
     if (ref.current) observer.observe(ref.current);
     return () => observer.disconnect();

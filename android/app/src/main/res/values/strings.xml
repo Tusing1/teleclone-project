@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">StudyGram</string>
+    <string name="title_activity_main">StudyGram</string>
+    <string name="package_name">com.studygram.app</string>
+    <string name="custom_url_scheme">com.studygram.app</string>
+</resources>

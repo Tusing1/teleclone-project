@@ -1,3 +1,4 @@
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 
 type Theme = 'light' | 'dark';
@@ -34,6 +35,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    if (Capacitor.isNativePlatform()) {
+      void SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
     }
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);

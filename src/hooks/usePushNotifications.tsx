@@ -1,3 +1,4 @@
+import { isNative } from '@/lib/mobile';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
@@ -32,7 +33,7 @@ export function usePushNotifications() {
   const [loading, setLoading] = useState(false);
   const [supported, setSupported] = useState(() => {
     if (typeof window !== 'undefined') {
-      return 'serviceWorker' in navigator && 
+      return !isNative && 'serviceWorker' in navigator &&
              'PushManager' in window && 
              'Notification' in window;
     }
@@ -42,7 +43,7 @@ export function usePushNotifications() {
 
   useEffect(() => {
     // Re-check support after mount (for safety)
-    const isSupported = typeof window !== 'undefined' &&
+    const isSupported = !isNative && typeof window !== 'undefined' &&
                         'serviceWorker' in navigator && 
                         'PushManager' in window && 
                         'Notification' in window;
@@ -66,7 +67,7 @@ export function usePushNotifications() {
       }
     };
 
-    fetchVapidKey();
+    if (!isNative) fetchVapidKey();
   }, []);
 
   useEffect(() => {

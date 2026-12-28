@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Camera, Loader2, Phone } from 'lucide-react';
+import { validCode } from '@/lib/profileLinks';
+import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, Camera, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
 import { z } from 'zod';
 import { emptyStudyDetails, studyDetailsError } from '@/lib/studyDetails';
 import { StudyDetailsForm } from '@/components/chat/StudyDetailsForm';
@@ -16,7 +16,6 @@ const signUpSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
   username: z.string().min(3, 'Username must be at least 3 characters').regex(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores'),
   fullName: z.string().min(1, 'Please enter your name').optional(),
-  phoneNumber: z.string().optional(),
 });
 
 const signInSchema = z.object({
@@ -30,42 +29,27 @@ export default function Auth() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarFile,setAvatarFile]=useState<File>();
+  const uploadingAvatar=loading && !!avatarFile;
+  useEffect(()=>()=>{if(avatarUrl)URL.revokeObjectURL(avatarUrl);},[avatarUrl]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     username: '',
     fullName: '',
-    phoneNumber: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [referralCode, setReferralCode] = useState<string | null>(null);
 
   const { signIn, signUp, user } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { toast } = useToast();
-
-  // Capture referral code from URL
-  useEffect(() => {
-    const ref = searchParams.get('ref');
-    if (ref) {
-      setReferralCode(ref);
-      // Store in session for after signup
-      sessionStorage.setItem('referralCode', ref);
-    } else {
-      // Check if there's one stored
-      const storedRef = sessionStorage.getItem('referralCode');
-      if (storedRef) {
-        setReferralCode(storedRef);
-      }
-    }
-  }, [searchParams]);
 
   useEffect(() => {
     if (user) {
-      // Check for pending invite code
+      const pending=sessionStorage.getItem('pendingProfile');
+      sessionStorage.removeItem('pendingProfile');
+      if(pending && validCode(pending)){navigate('/profile#'+pending,{replace:true});return;}
       const pendingInviteCode = sessionStorage.getItem('pendingInviteCode');
       if (pendingInviteCode) {
         sessionStorage.removeItem('pendingInviteCode');
@@ -110,34 +94,8 @@ export default function Auth() {
       return;
     }
 
-    setUploadingAvatar(true);
-
-    try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `signup-${Date.now()}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('chat-media')
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('chat-media')
-        .getPublicUrl(filePath);
-
-      setAvatarUrl(publicUrl);
-    } catch (error) {
-      console.error('Error uploading avatar:', error);
-      toast({
-        title: 'Upload failed',
-        description: 'Failed to upload profile picture',
-        variant: 'destructive',
-      });
-    } finally {
-      setUploadingAvatar(false);
-    }
+    setAvatarFile(file);
+    setAvatarUrl(URL.createObjectURL(file));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -154,7 +112,7 @@ export default function Auth() {
           validated.email, 
           validated.password, 
           validated.username, 
-          validated.fullName, studies
+          validated.fullName, studies, avatarFile
         );
         
         if (error) {
@@ -172,14 +130,6 @@ export default function Auth() {
             });
           }
         } else {
-          // Process referral if there's a referral code
-          if (referralCode) {
-            sessionStorage.removeItem('referralCode');
-            // The referral will be processed after the user is created via the useReferrals hook
-            // Store it for processing after auth state updates
-            sessionStorage.setItem('pendingReferralCode', referralCode);
-          }
-          
           toast({
             title: 'Welcome!',
             description: 'Your account has been created successfully.',
@@ -216,11 +166,23 @@ export default function Auth() {
   const toggleMode = () => {
     setIsSignUp(!isSignUp);
     setErrors({});
-    setAvatarUrl(null);
+    setAvatarUrl(null); setAvatarFile(undefined);
   };
 
+  useEffect(() => {
+    if (!isSignUp) return;
+    const leaveSignUp = (event: Event) => {
+      event.preventDefault();
+      setIsSignUp(false);
+      setErrors({});
+      setAvatarUrl(null); setAvatarFile(undefined);
+    };
+    window.addEventListener('studygram-back', leaveSignUp);
+    return () => window.removeEventListener('studygram-back', leaveSignUp);
+  }, [isSignUp]);
+
   return (
-    <div className="h-full h-[100dvh] flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 p-4 overflow-auto">
+    <div className="auth-viewport h-full h-[100dvh] flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 p-4 overflow-auto">
       <div className="w-full max-w-md my-auto">
         {/* Logo */}
         <div className="text-center mb-8">
@@ -294,24 +256,6 @@ export default function Auth() {
                 )}
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="phoneNumber" className="flex items-center gap-2">
-                  <Phone className="h-4 w-4" />
-                  Phone Number (optional)
-                </Label>
-                <Input
-                  id="phoneNumber"
-                  name="phoneNumber"
-                  type="tel"
-                  placeholder="+1 234 567 8900"
-                  value={formData.phoneNumber}
-                  onChange={handleChange}
-                  className={errors.phoneNumber ? 'border-destructive' : ''}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Your phone number helps friends find you
-                </p>
-              </div>
             </>
           )}
 
@@ -357,6 +301,13 @@ export default function Auth() {
             )}
           </div>
 
+          {isSignUp && <div className="space-y-2 text-sm">
+            <details>
+              <summary className="cursor-pointer text-primary">Community rules and child safety</summary>
+              <p>Do not post abuse, threats, hate, spam, sexual exploitation or impersonation. Grooming and child sexual abuse material are forbidden. Violations can lead to removal. Report concerns from the message menu or email nursesrevision@gmail.com.</p>
+            </details>
+            <label className="flex gap-2 items-center"><input type="checkbox" required className="size-5 shrink-0"/>I agree to StudyGram’s community rules.</label>
+          </div>}
           <Button type="submit" className="w-full" disabled={loading || uploadingAvatar}>
             {loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign In'}
           </Button>
@@ -370,6 +321,7 @@ export default function Auth() {
               {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
             </button>
           </div>
+          <button type="button" className="w-full text-xs text-muted-foreground" onClick={()=>navigate('/privacy')}>Privacy, safety and account deletion</button>
         </form>
       </div>
     </div>

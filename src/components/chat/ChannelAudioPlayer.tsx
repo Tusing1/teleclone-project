@@ -62,16 +62,6 @@ export function ChannelAudioPlayer({
         const cached = await isFileCached(url);
         setIsCached(cached);
         
-        if (cached) {
-          const cachedFile = await getCachedFile(url);
-          if (cachedFile) {
-            setAudioUrl(url);
-            setIsLoading(false);
-            return;
-          }
-        }
-        
-        // Not cached, use original URL
         setAudioUrl(url);
         setIsLoading(false);
       } catch (error) {

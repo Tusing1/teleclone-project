@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/lib/mobile';
 import { useState, useEffect } from 'react';
 import { Link2, Plus, Copy, Trash2, Users, Clock, UserX } from 'lucide-react';
 import {
@@ -91,7 +92,7 @@ export function ChannelInviteLinksDialog({
       const userIds = data.map(u => u.user_id);
       if (userIds.length > 0) {
         const { data: profiles } = await supabase
-          .from('profiles')
+          .from('study_directory')
           .select('*')
           .in('user_id', userIds);
 
@@ -140,7 +141,7 @@ export function ChannelInviteLinksDialog({
   };
 
   const handleCopyLink = (code: string) => {
-    const link = `${window.location.origin}/invite/${code}`;
+    const link = `${publicOrigin()}/invite/${code}`;
     navigator.clipboard.writeText(link);
     toast.success('Link copied to clipboard');
   };

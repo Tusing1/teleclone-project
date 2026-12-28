@@ -1,30 +1,24 @@
+import { isNative } from '@/lib/mobile';
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useConversations } from '@/hooks/useConversations';
 import { useFriendRequests } from '@/hooks/useFriendRequests';
-import { useFindFriends } from '@/hooks/useFindFriends';
 import { useNotificationSound } from '@/hooks/useNotificationSound';
-import { useReferrals } from '@/hooks/useReferrals';
 import { ConversationList } from '@/components/chat/ConversationList';
 import { ChatView } from '@/components/chat/ChatView';
 import { DiscussionView } from '@/components/chat/DiscussionView';
 import { EmptyState } from '@/components/chat/EmptyState';
 const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then(module => ({ default: module.NewChatDialog })));
 import { Sidebar } from '@/components/chat/Sidebar';
-const ContactsDialog = lazy(() => import('@/components/chat/ContactsDialog').then(module => ({ default: module.ContactsDialog })));
-const InviteFriendsDialog = lazy(() => import('@/components/chat/InviteFriendsDialog').then(module => ({ default: module.InviteFriendsDialog })));
+const ProfileLinksDialog = lazy(() => import('@/components/chat/ProfileLinksDialog').then(module => ({ default: module.ProfileLinksDialog })));
 const CreateGroupDialog = lazy(() => import('@/components/chat/CreateGroupDialog').then(module => ({ default: module.CreateGroupDialog })));
 const CreateChannelDialog = lazy(() => import('@/components/chat/CreateChannelDialog').then(module => ({ default: module.CreateChannelDialog })));
 const ForwardMessageDialog = lazy(() => import('@/components/chat/ForwardMessageDialog').then(module => ({ default: module.ForwardMessageDialog })));
-const FindFriendsDialog = lazy(() => import('@/components/chat/FindFriendsDialog').then(module => ({ default: module.FindFriendsDialog })));
 const EditProfileDialog = lazy(() => import('@/components/chat/EditProfileDialog').then(module => ({ default: module.EditProfileDialog })));
 const CallsInboxDialog = lazy(() => import('@/components/chat/CallsInboxDialog').then(module => ({ default: module.CallsInboxDialog })));
 const InviteJoinDialog = lazy(() => import('@/components/chat/InviteJoinDialog').then(module => ({ default: module.InviteJoinDialog })));
-const GlobalSearchDialog = lazy(() => import('@/components/chat/GlobalSearchDialog').then(module => ({ default: module.GlobalSearchDialog })));
 const FriendRequestsDialog = lazy(() => import('@/components/chat/FriendRequestsDialog').then(module => ({ default: module.FriendRequestsDialog })));
-const MessageFriendsDialog = lazy(() => import('@/components/chat/MessageFriendsDialog').then(module => ({ default: module.MessageFriendsDialog })));
-const StudyBuddiesDialog = lazy(() => import('@/components/chat/StudyBuddiesDialog').then(module => ({ default: module.StudyBuddiesDialog })));
 const SettingsDialog = lazy(() => import('@/components/chat/SettingsDialog').then(module => ({ default: module.SettingsDialog })));
 const InAppBrowser = lazy(() => import('@/components/chat/InAppBrowser').then(module => ({ default: module.InAppBrowser })));
 import { InterestsOnboarding } from '@/components/chat/InterestsOnboarding';
@@ -47,8 +41,6 @@ export default function Index() {
   // Initialize notification sound listener
   useNotificationSound();
 
-  // Referrals hook for processing pending referral codes
-  const { processReferralCode } = useReferrals();
 
 
   const {
@@ -67,24 +59,17 @@ export default function Index() {
     fetchConversations: refetchConversations
   } = useConversations();
 
-  const { pendingCount: friendRequestsCount } = useFriendRequests();
-  const { likedByCount } = useFindFriends(false);
-  const totalLikesCount = friendRequestsCount + likedByCount;
+  const { pendingCount: friendRequestsCount, getRequestStatus } = useFriendRequests();
 
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewChat, setShowNewChat] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
-  const [showContacts, setShowContacts] = useState(false);
   const [showInviteFriends, setShowInviteFriends] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showCreateChannel, setShowCreateChannel] = useState(false);
-  const [showFindFriends, setShowFindFriends] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [showCallsInbox, setShowCallsInbox] = useState(false);
-  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [showFriendRequests, setShowFriendRequests] = useState(false);
-  const [showMessageFriends, setShowMessageFriends] = useState(false);
-  const [showStudyBuddies, setShowStudyBuddies] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showDownloaded, setShowDownloaded] = useState(false);
   const [showRecordings, setShowRecordings] = useState(false);
@@ -142,26 +127,13 @@ export default function Index() {
       if (data?.conversationId && /^[0-9a-f-]{36}$/i.test(data.conversationId)) {
         setSelectedConversationId(data.conversationId);
         setDiscussionContext(null); setShowRecordings(false);
-      } else if (data?.type === 'match') setShowFindFriends(true);
+      } else if (data?.type === 'match') setShowNewChat(true);
     };
     open({ conversationId: new URLSearchParams(location.search).get('conversation') || undefined });
     const listener = (event: MessageEvent) => { if (event.data?.type === 'NOTIFICATION_CLICK') open(event.data.payload); };
     navigator.serviceWorker?.addEventListener('message', listener);
     return () => navigator.serviceWorker?.removeEventListener('message', listener);
   }, [location.search]);
-
-  // Process pending referral code after signup
-  useEffect(() => {
-    const pendingRef = sessionStorage.getItem('pendingReferralCode');
-    if (pendingRef && user) {
-      sessionStorage.removeItem('pendingReferralCode');
-      processReferralCode(pendingRef).then((success) => {
-        if (success) {
-          toast.success('Welcome! You joined via a referral link.');
-        }
-      });
-    }
-  }, [user, processReferralCode]);
 
   // Handle mandatory interests onboarding
   useEffect(() => {
@@ -191,7 +163,12 @@ export default function Index() {
   }, []);
 
   const handleSelectUser = async (userId: string) => {
-    const conversationId = await createConversation(userId);
+    const conversationId = await createConversation(userId, () => {
+      const status=getRequestStatus(userId);
+      if (status==='pending_received') { setShowFriendRequests(true); return; }
+      if (status==='pending_sent') { toast.info('Your request is pending.'); return; }
+      toast.info('Connect before starting a new chat.', {action:{label:'Share profile',onClick:()=>setShowInviteFriends(true)}});
+    });
     if (conversationId) {
       setSelectedConversationId(conversationId);
     }
@@ -303,6 +280,23 @@ export default function Index() {
     c => c.type === 'channel' && c.linked_discussion_id === selectedConversation?.id
   ) : discussionContext?.parentChannel;
 
+  useEffect(() => {
+    if (!isNative) return;
+    const goBack = (event: Event) => {
+      if (browserUrl) setBrowserUrl(null);
+      else if (showSidebar) setShowSidebar(false);
+      else if (showDownloaded) setShowDownloaded(false);
+      else if (selectedConversationId) {
+        setSelectedConversationId(isDiscussionGroup ? parentChannel?.id ?? null : null);
+        setDiscussionContext(null);
+      } else if (showRecordings) setShowRecordings(false);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener('studygram-back', goBack);
+    return () => window.removeEventListener('studygram-back', goBack);
+  }, [browserUrl, showSidebar, showDownloaded, selectedConversationId, isDiscussionGroup, parentChannel, showRecordings]);
+
   if (authLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
@@ -323,7 +317,7 @@ export default function Index() {
       {/* E2EE Encryption Initializer */}
       <EncryptionInitializer />
       {/* PWA Update Prompt */}
-      <PWAUpdatePrompt />
+      {!isNative && <PWAUpdatePrompt />}
       {/* Main app shell */}
       <div className="flex w-full h-full relative z-10 ">
         {showDownloaded && <Suspense fallback={null}><DownloadedFilesDialog onClose={() => setShowDownloaded(false)} /></Suspense>}
@@ -331,7 +325,7 @@ export default function Index() {
         <Sidebar
           open={showSidebar}
           onClose={() => setShowSidebar(false)}
-          onOpenContacts={() => setShowContacts(true)}
+          onOpenContacts={() => setShowNewChat(true)}
           onOpenCreateGroup={() => setShowCreateGroup(true)}
           onOpenCreateChannel={() => setShowCreateChannel(true)}
           onOpenInviteFriends={() => setShowInviteFriends(true)}
@@ -365,13 +359,13 @@ export default function Index() {
             onDeleteConversation={handleDeleteConversation}
             getUserRole={getUserRole}
             onRefresh={refetchConversations}
-            onOpenFindFriends={() => setShowFindFriends(true)}
+            onOpenFindFriends={() => friendRequestsCount ? setShowFriendRequests(true) : setShowInviteFriends(true)}
             onOpenSavedMessages={handleOpenSavedMessages}
-            onOpenMessageFriends={() => setShowMessageFriends(true)}
+            onOpenMessageFriends={() => setShowNewChat(true)}
             onOpenEditProfile={() => setShowEditProfile(true)}
             onOpenSettings={() => setShowSettings(true)}
-            onOpenGlobalSearch={() => setShowGlobalSearch(true)}
-            pendingLikesCount={totalLikesCount}
+            onOpenGlobalSearch={() => setShowNewChat(true)}
+            pendingLikesCount={friendRequestsCount}
             loading={convLoading}
           />
         </div>
@@ -431,14 +425,7 @@ export default function Index() {
         />)}
 
 
-        {showContacts && (<ContactsDialog
-          open={showContacts}
-          onClose={() => setShowContacts(false)}
-          onSelectUser={handleSelectUser}
-          onOpenInvite={() => setShowInviteFriends(true)}
-        />)}
-
-        {showInviteFriends && (<InviteFriendsDialog
+        {showInviteFriends && (<ProfileLinksDialog
           open={showInviteFriends}
           onClose={() => setShowInviteFriends(false)}
         />)}
@@ -461,16 +448,6 @@ export default function Index() {
           message={forwardDialogMessage}
           conversations={conversations}
           onForward={handleForwardToConversation}
-        />)}
-
-        {showFindFriends && (<FindFriendsDialog
-          open={showFindFriends}
-          onEditProfile={() => setShowEditProfile(true)}
-          onClose={() => setShowFindFriends(false)}
-          onOpenConversation={(conversationId) => {
-            refetchConversations();
-            setSelectedConversationId(conversationId);
-          }}
         />)}
 
         {showEditProfile && (<EditProfileDialog
@@ -496,14 +473,6 @@ export default function Index() {
         />)}
 
 
-        {showGlobalSearch && (<GlobalSearchDialog
-          open={showGlobalSearch}
-          onClose={() => setShowGlobalSearch(false)}
-          onSelectUser={handleSelectUser}
-        />)}
-
-
-
         {showFriendRequests && (<FriendRequestsDialog
           open={showFriendRequests}
           onClose={() => setShowFriendRequests(false)}
@@ -513,21 +482,6 @@ export default function Index() {
             setShowFriendRequests(false);
           }}
         />)}
-
-        {showMessageFriends && (<MessageFriendsDialog
-          open={showMessageFriends}
-          onClose={() => setShowMessageFriends(false)}
-          onSelectConversation={(conversationId) => {
-            setSelectedConversationId(conversationId);
-          }}
-        />)}
-
-        {showStudyBuddies && (<StudyBuddiesDialog
-          open={showStudyBuddies}
-          onClose={() => setShowStudyBuddies(false)}
-          onSelectUser={handleSelectUser}
-        />)}
-
 
         {showSettings && (<SettingsDialog
           open={showSettings}

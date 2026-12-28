@@ -1,0 +1,44 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { supabase } from '@/integrations/supabase/client';
+
+export const android = Capacitor.getPlatform() === 'android';
+export const device = registerPlugin<{
+  shareProfile(options:{code:string}):Promise<void>;
+  status(): Promise<{configured:boolean; allowed:boolean; owner:string; renew:boolean}>;
+  token(options:{prompt:boolean}): Promise<{token:string}>;
+  activate(options:{owner:string}): Promise<void>;
+  disable(): Promise<void>;
+  audio(options:{active:boolean}): Promise<void>;
+  consume(): Promise<{owner?:string; chat?:string; call?:string}>;
+  addListener(event:'renew'|'open', cb:()=>void): Promise<PluginListenerHandle>;
+}>('StudyDevice');
+
+// Serialize token refresh, account changes and opt-out on this installation.
+let pending = Promise.resolve();
+export function alerts(owner:string | undefined, mode:'enable'|'disable'|'refresh') {
+  if (!android) return Promise.resolve();
+  const task = pending.then(async () => {
+    const status = await device.status();
+    if (status.owner && (status.owner !== owner || mode === 'disable' || !status.allowed)) {
+      const previous = localStorage.getItem('alertInstallation');
+      localStorage.removeItem('alertInstallation');
+      const disabling = device.disable();
+      if (owner === status.owner && previous) {
+        await supabase.from('android_devices').delete().eq('user_id', owner).eq('id',previous)
+          .abortSignal(AbortSignal.timeout(5000));
+      }
+      await disabling;
+      if (mode !== 'enable') return;
+    }
+    if (!owner || mode === 'disable' || (mode === 'refresh' && !status.owner)) return;
+    const id = localStorage.getItem('alertInstallation') || crypto.randomUUID();
+    const {token} = await device.token({prompt:mode === 'enable'});
+    const {error} = await supabase.from('android_devices').upsert({id,user_id:owner,token})
+      .abortSignal(AbortSignal.timeout(10000));
+    if (error) throw new Error('Could not register this phone. Try again when connected.');
+    localStorage.setItem('alertInstallation',id);
+    await device.activate({owner});
+  });
+  pending = task.catch(()=>{});
+  return task;
+}

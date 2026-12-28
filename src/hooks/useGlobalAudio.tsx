@@ -36,8 +36,9 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioState, setAudioState] = useState<AudioState | null>(null);
   const saveIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const { user } = useAuth();
-  const POSITION_STORAGE_KEY = `studygram-audio-positions:${user?.id || 'signed-out'}`;
+  const { user,offlineOwner } = useAuth();
+  const owner=user?.id||offlineOwner;
+  const POSITION_STORAGE_KEY = `studygram-audio-positions:${owner || 'signed-out'}`;
   const { getCachedFile } = useFileCache();
   const ownedUrl = useRef<string | null>(null);
   const generation = useRef(0);
@@ -49,7 +50,7 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
     ownedUrl.current = null; setAudioState(null);
     return () => { generation.current++; audioRef.current?.pause(); if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current); ownedUrl.current = null; };
-  }, [user?.id]);
+  }, [owner]);
 
   // Load saved positions from localStorage
   const getSavedPositions = useCallback((): Record<string, number> => {

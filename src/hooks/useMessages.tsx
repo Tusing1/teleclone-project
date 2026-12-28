@@ -72,7 +72,7 @@ export function useMessages(
     // Get sender profiles
     const senderIds = [...new Set(messagesData.map(m => m.sender_id))];
     const [{ data: profiles }, commentCounts] = await Promise.all([
-      senderIds.length ? supabase.from('profiles').select('*').in('user_id', senderIds) : Promise.resolve({ data: [] }),
+      senderIds.length ? supabase.from('study_directory').select('*').in('user_id', senderIds) : Promise.resolve({ data: [] }),
       fetchCommentCounts(messagesData.map(m => m.id))
     ]);
 
@@ -171,7 +171,7 @@ export function useMessages(
           
           // Get sender profile
           const { data: profile } = await supabase
-            .from('profiles')
+            .from('study_directory')
             .select('*')
             .eq('user_id', newMessage.sender_id)
             .single();

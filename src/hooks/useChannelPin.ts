@@ -25,7 +25,7 @@ export function useChannelPin(conversationId: string, enabled: boolean) {
       if (error || !data.pinned_message_id) { setPinned(null); return; }
       const { data: message } = await supabase.from('messages').select('*').eq('conversation_id', conversationId).eq('id', data.pinned_message_id).maybeSingle();
       if (!message) { if (active && ticket === revision) setPinned(null); return; }
-      const { data: sender } = await supabase.from('profiles').select('*').eq('user_id', message.sender_id).maybeSingle();
+      const { data: sender } = await supabase.from('study_directory').select('*').eq('user_id', message.sender_id).maybeSingle();
       if (active && ticket === revision) setPinned(sender ? { ...message, message_type: message.message_type as MessageWithSender['message_type'], sender: sender as Profile } : null);
     };
     void refresh();

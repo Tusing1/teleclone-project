@@ -1,3 +1,4 @@
+import { useLocalMedia } from '@/hooks/useLocalMedia';
 import { useState } from 'react';
 import { MessageWithSender, Profile } from '@/types/chat';
 import { LinkPreview, extractUrls } from './LinkPreview';
@@ -101,6 +102,7 @@ export function ChannelMessageBubble({
     return /\.(mp4|mov|avi|mkv|m4v)$/i.test(url);
   };
 
+  const previewSource=useLocalMedia(message.message_type==='image'||isVideoFile(message.file_url,message.message_type)?message.file_url:null);
   const isAudioFile = (url: string | null, messageType?: string) => {
     if (!url) return false;
     // Explicit audio types
@@ -125,7 +127,7 @@ export function ChannelMessageBubble({
       return (
         <button type="button" aria-label="Open image" className="block w-full relative overflow-hidden" onClick={() => setMediaOpen(true)}>
           <img
-            src={message.file_url}
+            src={previewSource}
             alt={message.file_name || 'Image'}
             className="block w-full max-h-96 object-contain cursor-pointer"
           />
@@ -155,7 +157,7 @@ export function ChannelMessageBubble({
           onClick={() => setMediaOpen(true)}
         >
           <video
-            src={message.file_url}
+            src={previewSource}
             className="w-full max-h-80 object-cover"
             preload="metadata"
           />

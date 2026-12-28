@@ -14,7 +14,7 @@ export function useUsers() {
       if (!user) return;
 
       const { data, error } = await supabase
-        .from('profiles')
+        .from('study_directory')
         .select('*')
         .neq('user_id', user.id)
         .order('username');
@@ -54,7 +54,7 @@ export function useUsers() {
     if (!user || !query.trim()) return [];
 
     const { data, error } = await supabase
-      .from('profiles')
+      .from('study_directory')
       .select('*')
       .neq('user_id', user.id)
       .or(`username.ilike.%${query}%,full_name.ilike.%${query}%`)

@@ -1,3 +1,4 @@
+import { isNative } from '@/lib/mobile';
 import { Bell, BellOff, Loader2, Smartphone, Check, X, Volume2 } from 'lucide-react';
 import {
   Dialog,
@@ -53,7 +54,7 @@ export function NotificationSettingsDialog({ open, onClose }: NotificationSettin
             Notification Settings
           </DialogTitle>
           <DialogDescription>
-            Get notified about new messages, matches, and calls
+            Get notified about new messages and calls
           </DialogDescription>
         </DialogHeader>
 
@@ -64,10 +65,9 @@ export function NotificationSettingsDialog({ open, onClose }: NotificationSettin
                 <BellOff className="h-8 w-8 text-muted-foreground" />
               </div>
               <div>
-                <h3 className="font-semibold">Not Supported</h3>
+                <h3 className="font-semibold">{isNative ? 'Notifications in this preview' : 'Not Supported'}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Push notifications are not supported in this browser.
-                  Try using Chrome, Firefox, or Edge.
+                  {isNative ? 'On Android, open Settings and enable Android notifications. On iOS, keep the app open for live updates.' : 'Push notifications are not supported in this browser. Try using Chrome, Firefox, or Edge.'}
                 </p>
               </div>
             </div>
@@ -125,8 +125,6 @@ export function NotificationSettingsDialog({ open, onClose }: NotificationSettin
                 <div className="space-y-2">
                   {[
                     { icon: '💬', text: 'New messages' },
-                    { icon: '💕', text: 'New matches in Find Friends' },
-                    { icon: '❤️', text: 'When someone likes you' },
                     { icon: '📞', text: 'Incoming calls' },
                     { icon: '📢', text: 'Channel updates' },
                   ].map((item, idx) => (

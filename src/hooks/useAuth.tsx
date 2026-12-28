@@ -1,3 +1,6 @@
+import { toast } from 'sonner';
+import { android, alerts } from '@/lib/android';
+import { publicOrigin } from '@/lib/mobile';
 import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { User, Session } from '@supabase/supabase-js';
@@ -6,11 +9,12 @@ import { Profile } from '@/types/chat';
 import type { StudyDetails } from '@/lib/studyDetails';
 
 interface AuthContextType {
+  offlineOwner?:string;
   user: User | null;
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
-  signUp: (email: string, password: string, username: string, fullName?: string, studyDetails?: StudyDetails) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, username: string, fullName?: string, studyDetails?: StudyDetails, avatar?:File) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -20,6 +24,23 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  // Offline access is local only. Never treat a saved ID as a live Supabase login.
+  const [connected,setConnected]=useState(navigator.onLine);
+  const marker='studygram:last-signed-in';
+  const [lastOwner,setLastOwner]=useState<string|undefined>(()=>{
+    if(!android)return;
+    try{return localStorage.getItem(marker)||undefined;}catch{return;}
+  });
+  const remember=(id?:string)=>{
+    if(!android)return;
+    setLastOwner(id);
+    try{if(id)localStorage.setItem(marker,id);else localStorage.removeItem(marker);}catch{}
+  };
+  useEffect(()=>{
+    const check=()=>setConnected(navigator.onLine);
+    window.addEventListener('online',check);window.addEventListener('offline',check);
+    return ()=>{window.removeEventListener('online',check);window.removeEventListener('offline',check);};
+  },[]);
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -29,6 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
+        if(event==='SIGNED_OUT')remember();
+        else if(session?.user)remember(session.user.id);
         setSession(session);
         setUser(session?.user ?? null);
         
@@ -74,10 +97,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const signUp = async (email: string, password: string, username: string, fullName?: string, studyDetails?: StudyDetails) => {
-    const redirectUrl = `${window.location.origin}/`;
+  const signUp = async (email: string, password: string, username: string, fullName?: string, studyDetails?: StudyDetails, avatar?:File) => {
+    const redirectUrl = `${publicOrigin()}/`;
     
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -90,6 +113,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
+    if(!error && avatar){
+      if(data.session && data.user){
+        try{
+          const suffix=({'image/jpeg':'jpg','image/webp':'webp','image/png':'png','image/gif':'gif'} as Record<string,string>)[avatar.type];
+          if(!suffix)throw new Error('Unsupported picture');
+          const path=`${data.user.id}/avatars/${crypto.randomUUID()}.${suffix}`;
+          const bucket=supabase.storage.from('chat-media');
+          const result=await bucket.upload(path,avatar);
+          if(result.error)throw result.error;
+          const updated=await supabase.from('profiles').update({avatar_url:bucket.getPublicUrl(path).data.publicUrl}).eq('user_id',data.user.id);
+          if(updated.error)throw updated.error;
+          await fetchProfile(data.user.id);
+        }catch{toast.info('Account created. Add your picture from Edit profile.');}
+      }else toast.info('Confirm your email and add your picture from Edit profile.');
+    }
     return { error: error as Error | null };
   };
 
@@ -103,6 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    remember();
+    await alerts(user?.id, 'disable').catch(()=>{});
     if (user) {
       await supabase
         .from('profiles')
@@ -113,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, loading, signUp, signIn, signOut, refreshProfile: async () => { if (user) await fetchProfile(user.id); } }}>
+    <AuthContext.Provider value={{ offlineOwner: !connected && !user ? lastOwner : undefined, user, session, profile, loading, signUp, signIn, signOut, refreshProfile: async () => { if (user) await fetchProfile(user.id); } }}>
       {children}
     </AuthContext.Provider>
   );

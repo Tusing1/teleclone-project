@@ -19,16 +19,17 @@ export function MediaViewer({ open, onClose, url, fileName }: { open: boolean; o
   const [error, setError] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const { saveOffline, getCachedFile } = useFileCache();
-  const [displayUrl, setDisplayUrl] = useState(url);
+  const [displayUrl, setDisplayUrl] = useState<string>();
   useEffect(() => {
     let active = true; let objectUrl: string | undefined;
-    setDisplayUrl(url);
-    void getCachedFile(url).then(cached => { if (active && cached) { objectUrl = URL.createObjectURL(cached.blob); setDisplayUrl(objectUrl); } });
+    setDisplayUrl(undefined);
+    if(!open || !['image','video','text'].includes(kind))return;
+    void getCachedFile(url).then(cached => { if (active && cached) { objectUrl = URL.createObjectURL(cached.blob); setDisplayUrl(objectUrl); }else if(active)setDisplayUrl(url); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [url, getCachedFile]);
+  }, [url, getCachedFile, open, kind]);
   useEffect(() => {
     setZoom(1); setControlsVisible(true); setText(null); setError(false);
-    if (!open || kind !== 'text') return;
+    if (!displayUrl || !open || kind !== 'text') return;
     const controller = new AbortController();
     fetch(displayUrl, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error('Unable to open file');

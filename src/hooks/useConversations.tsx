@@ -36,7 +36,7 @@ export function useConversations() {
       // Get profiles for all participants
       const participantUserIds = [...new Set(allParticipants?.map(p => p.user_id) || [])];
       const { data: profiles } = await supabase
-        .from('profiles')
+        .from('study_directory')
         .select('*')
         .in('user_id', participantUserIds);
 
@@ -132,7 +132,7 @@ export function useConversations() {
     };
   }, [user, fetchConversations]);
 
-  const createConversation = async (otherUserId: string) => {
+  const createConversation = async (otherUserId: string, onForbidden?:()=>void) => {
     if (!user) return null;
 
     // Check if a DIRECT conversation already exists between these two users
@@ -171,7 +171,8 @@ export function useConversations() {
       body: { participantId: otherUserId },
     });
     if (error || !data?.id) {
-      console.error('Error creating conversation:', error || 'No conversation returned');
+      if (error?.context?.status === 403) onForbidden?.();
+      else console.error('Error creating conversation:', error || 'No conversation returned');
       return null;
     }
     await fetchConversations();

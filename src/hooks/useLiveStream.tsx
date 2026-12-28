@@ -193,7 +193,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     if (participantsData) {
       const userIds = participantsData.map(p => p.user_id);
       const { data: profiles } = await supabase
-        .from('profiles')
+        .from('study_directory')
         .select('user_id, username, full_name, avatar_url')
         .in('user_id', userIds);
 
@@ -540,18 +540,18 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const newMutedState = !audioTrack.enabled;
       setIsMuted(newMutedState);
 
-      const { error } = await supabase
+      const { error } = await Promise.resolve(supabase
         .from('call_participants')
         .update({ is_muted: newMutedState })
         .eq('call_id', activeStream.id)
-        .eq('user_id', user.id);
+        .eq('user_id', user.id)).catch(() => ({ error: true }));
 
       if (error) {
-        audioTrack.enabled = !newMutedState;
-        setIsMuted(newMutedState);
-        throw new Error('Microphone changed locally, but could not sync. Please try again.');
+        audioTrack.enabled = false;
+        setIsMuted(true);
+        throw new Error('Your microphone is off. Its status could not sync. Please try again.');
       }
-      setIsMuted(newMutedState);
+      setIsMuted(!audioTrack.enabled);
     }
   };
 
@@ -862,20 +862,15 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     };
   }, [conversationId, fetchActiveStream, activeStream?.id]);
 
-  // Sync hardware mute state with database state
+  // A server update may silence a microphone. Only a local user gesture may enable it.
   useEffect(() => {
-    if (!user || !activeStream || !localStream) return;
-
-    const currentUserParticipant = participants.find(p => p.user_id === user.id);
-    if (currentUserParticipant) {
-      const audioTrack = localStream.getAudioTracks()[0];
-      if (audioTrack && audioTrack.enabled === currentUserParticipant.is_muted) {
-        console.log(`🎤 Hardware Sync: Database says ${currentUserParticipant.is_muted ? 'MUTED' : 'UNMUTED'}. Toggling hardware...`);
-        audioTrack.enabled = !currentUserParticipant.is_muted;
-        setIsMuted(currentUserParticipant.is_muted);
-      }
+    const self = participants.find(p => p.user_id === user?.id && p.call_id === activeStream?.id);
+    const track = localStream?.getAudioTracks()[0];
+    if (self?.is_muted && track?.enabled) {
+      track.enabled = false;
+      setIsMuted(true);
     }
-  }, [participants, user, activeStream?.id, localStream]);
+  }, [participants, user?.id, activeStream?.id, localStream]);
 
   // Thorough cleanup on unmount
   useEffect(() => {
@@ -889,24 +884,6 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       cleanup();
     };
   }, [cleanup]);
-
-  // Mute effect
-  useEffect(() => {
-    if (!user || !activeStream || !localStream) return;
-
-    const currentUserParticipant = participants.find(p => p.user_id === user.id);
-    if (currentUserParticipant) {
-      const audioTrack = localStream.getAudioTracks()[0];
-      if (audioTrack) {
-        const shouldBeEnabled = !currentUserParticipant.is_muted;
-        if (audioTrack.enabled !== shouldBeEnabled) {
-          console.log(`🎤 Hardware Sync: Participant state is ${currentUserParticipant.is_muted ? 'MUTED' : 'UNMUTED'}. Adjusting mic...`);
-          audioTrack.enabled = shouldBeEnabled;
-          setIsMuted(currentUserParticipant.is_muted);
-        }
-      }
-    }
-  }, [participants, user, activeStream?.id, localStream]);
 
   return {
     activeStream,

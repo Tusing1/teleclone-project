@@ -99,7 +99,7 @@ export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboa
                         Your Study Persona
                     </DialogTitle>
                     <DialogDescription className="text-lg text-slate-400">
-                        Select 3+ academic interests to find the perfect study buddies.
+                        Select at least three academic interests to share with your connections.
                     </DialogDescription>
                 </DialogHeader>
 

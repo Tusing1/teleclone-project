@@ -116,7 +116,9 @@ export function ChannelSettingsDialog({
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `channel-${channel.id}-${Date.now()}.${fileExt}`;
-      const filePath = `avatars/${fileName}`;
+      const {data:{user}}=await supabase.auth.getUser();
+      if(!user)throw new Error('Sign in before uploading a picture.');
+      const filePath = `${user.id}/avatars/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('chat-media')

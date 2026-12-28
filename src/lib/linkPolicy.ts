@@ -1,6 +1,6 @@
 import { safeWebUrl } from './messageLinks';
 
-export const STUDYGRAM_HOSTS = ['studdybuddyapp.com', 'www.studdybuddyapp.com'];
+export const STUDYGRAM_HOSTS = ['studygram-palace.lovable.app', 'studdybuddyapp.com', 'www.studdybuddyapp.com'];
 
 // Only known application routes are internal. Downloads and unknown paths stay links.
 export function internalAppPath(value: string, origin: string): string | null {
@@ -8,7 +8,7 @@ export function internalAppPath(value: string, origin: string): string | null {
   if (!safe) return null;
   const url = new URL(safe);
   if (url.origin !== origin && !(STUDYGRAM_HOSTS.includes(url.hostname) && !url.port)) return null;
-  if (!/^\/(?:auth|install|help|privacy)?\/?$/.test(url.pathname) && !/^\/invite\/[^/]+\/?$/.test(url.pathname)) return null;
+  if (!/^\/(?:auth|install|help|privacy|profile)?\/?$/.test(url.pathname) && !/^\/invite\/[^/]+\/?$/.test(url.pathname)) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

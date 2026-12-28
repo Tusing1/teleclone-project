@@ -1,5 +1,9 @@
+import { ChatKeyTransfer } from './ChatKeyTransfer';
+import { isNative } from '@/lib/mobile';
 import { useCallPreferences, updateCallPreference } from '@/hooks/useCallPreferences';
 import { useState, useEffect } from 'react';
+import { AndroidAlerts } from './AndroidEvents';
+import { SafetySettings } from './Safety';
 import { useAuth } from '@/hooks/useAuth';
 import { useFileCache, FILES_CHANGED } from '@/hooks/useFileCache';
 import { storageBudget, setStorageBudget, GIB, STORAGE_CHANGED } from '@/lib/storageBudget';
@@ -89,8 +93,8 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
               <option value={1}>1 GB</option><option value={5}>5 GB</option>
             </select>
             <p className="text-xs text-muted-foreground">{usedMB.toFixed(1)} MB used. Saved downloads have no app expiry. Automatic cache lasts up to six months; only automatic copies are replaced when space is needed.</p>
-            <p className="text-xs text-muted-foreground">This is a limit, not reserved storage. Your browser or phone may clear files; clearing site data removes downloads. Lowering the limit never deletes saved files.</p>
-            {quotaMB !== null && quotaMB < budget * 1024 && <p className="text-xs text-amber-600">Your browser currently allows less than this limit ({Math.round(quotaMB)} MB total site quota).</p>}
+            <p className="text-xs text-muted-foreground">Lowering the limit won’t remove saved downloads. {isNative ? 'Android keeps offline files in private app storage. Clearing app data or uninstalling removes them.' : 'Clearing browser data or running out of site storage can remove downloads.'}</p>
+            {!isNative && quotaMB !== null && quotaMB < budget * 1024 && <p className="text-xs text-amber-600">Your browser currently allows less than this limit ({Math.round(quotaMB)} MB total site quota).</p>}
             <Button variant="outline" className="w-full" onClick={onOpenDownloads}>View downloaded files</Button>
           </section>
           {/* Appearance */}
@@ -147,24 +151,25 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
             
             <button
               onClick={handleInstallApp}
-              disabled={isInstalled}
+              disabled={!isNative && isInstalled}
               className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-secondary/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
                 <Smartphone className="h-5 w-5 text-primary" />
               </div>
               <div className="flex-1 text-left">
-                <p className="font-medium">{isInstalled ? 'App Installed' : 'Install App'}</p>
+                <p className="font-medium">{isNative ? 'Check call audio' : isInstalled ? 'App Installed' : 'Install App'}</p>
                 <p className="text-xs text-muted-foreground">
-                  {isInstalled ? 'The app is already installed on your device' : 'Add to your home screen for quick access'}
+                  {isNative ? 'Test your microphone and call sounds' : isInstalled ? 'The app is already installed on your device' : 'Add to your home screen for quick access'}
                 </p>
               </div>
-              {!isInstalled && <Download className="h-5 w-5 text-muted-foreground" />}
+              {!isNative && !isInstalled && <Download className="h-5 w-5 text-muted-foreground" />}
             </button>
           </div>
 
           <Separator />
 
+          {user && <><AndroidAlerts owner={user.id} /><ChatKeyTransfer key={user.id} owner={user.id} /><SafetySettings key={"safety-"+user.id} owner={user.id} /><Separator /></>}
           {/* About */}
           <div className="space-y-4">
             <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wider">About</h3>
