@@ -26,7 +26,7 @@ export const CallButton: React.FC<CallButtonProps> = ({
         title="Join live audio session"
         onClick={onJoinCall}
         disabled={pending}
-        className="rounded-2xl bg-emerald-400/15 text-emerald-500 hover:bg-emerald-400/25"
+        className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25"
       >
         {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Phone className="h-5 w-5" />}
       </Button>
@@ -38,7 +38,7 @@ export const CallButton: React.FC<CallButtonProps> = ({
   }
 
   return (
-    <Button variant="ghost" size="icon" disabled={pending} onClick={onStartCall} title="Start voice call" aria-label="Start voice call" className="rounded-2xl">
+    <Button variant="ghost" size="icon" disabled={pending} onClick={onStartCall} title="Start voice call" aria-label="Start voice call" className="rounded-full text-primary">
       {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Phone className="h-5 w-5" />}
     </Button>
   );

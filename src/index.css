@@ -48,125 +48,107 @@
 @media (max-width: 360px) { .sg-call-member { gap: 9px; padding: 12px; } .sg-call-member .sg-call-wave { display: none; } .sg-call-member > button { padding: 0 9px; font-size: 10px; } .sg-call-main { padding-left: 12px; padding-right: 12px; } .sg-call-hero h1 { font-size: 28px; } }
 @media (prefers-reduced-motion: reduce) { .sg-call-shell { animation: none; } .sg-call-shell *, .sg-call-shell *::before { transition: none !important; animation: none !important; } }
 
-/* StudyGram — campus after hours */
-
+/* StudyGram surfaces and controls share one palette throughout the app. */
 @layer base {
   :root {
-    /* Light counterpart to the shared violet identity. */
-    --background: 0 0% 100%;
-    --foreground: 210 11% 15%;
-
+    color-scheme: light;
+    --background: 226 33% 97%;
+    --foreground: 226 34% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 210 11% 15%;
-
+    --card-foreground: 226 34% 15%;
     --popover: 0 0% 100%;
-    --popover-foreground: 210 11% 15%;
-
-    /* StudyGram Blue */
-    --primary: 255 75% 59%;
+    --popover-foreground: 226 34% 15%;
+    --primary: 248 72% 55%;
     --primary-foreground: 0 0% 100%;
-
-    --secondary: 210 20% 96%;
-    --secondary-foreground: 210 11% 15%;
-
-    --muted: 210 20% 96%;
-    --muted-foreground: 210 11% 50%;
-
-    --accent: 255 75% 59%;
-    --accent-foreground: 0 0% 100%;
-
-    --destructive: 0 84% 60%;
+    --secondary: 226 31% 95%;
+    --secondary-foreground: 226 30% 22%;
+    --muted: 226 31% 95%;
+    --muted-foreground: 223 15% 41%;
+    --accent: 244 82% 96%;
+    --accent-foreground: 248 63% 40%;
+    --destructive: 348 77% 43%;
     --destructive-foreground: 0 0% 100%;
+    --border: 224 25% 90%;
+    --input: 225 22% 84%;
+    --ring: 248 72% 55%;
+    --radius: 0.875rem;
+    --study-cyan: 190 85% 38%;
+    --study-mint: 162 77% 34%;
+    --study-coral: 346 79% 50%;
+    --study-violet: 251 76% 58%;
+    --study-amber: 36 88% 40%;
 
-    --border: 210 20% 90%;
-    --input: 210 20% 90%;
-    --ring: 255 75% 59%;
-
-    --radius: 1rem;
-
-    /* Shared feature accents: use these sparingly on top of the same surfaces. */
-    --study-cyan: 190 95% 55%;
-    --study-mint: 160 70% 48%;
-    --study-coral: 346 88% 66%;
-    --study-violet: 260 85% 70%;
-    --study-amber: 38 95% 60%;
-
-    /* Chat specific */
-    --chat-bg: 213 40% 95%;
-    --message-out: 255 65% 51%;
+    --chat-bg: 229 47% 94%;
+    --message-out: 248 67% 53%;
     --message-out-foreground: 0 0% 100%;
     --message-in: 0 0% 100%;
-    --message-in-foreground: 210 11% 15%;
-    --online: 142 70% 45%;
-    --typing: 255 75% 59%;
+    --message-in-foreground: 226 34% 15%;
+    --online: 163 78% 39%;
+    --typing: 248 72% 55%;
 
-    /* Sidebar */
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 210 11% 15%;
-    --sidebar-primary: 255 75% 59%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 100% 96%;
-    --sidebar-accent-foreground: 210 11% 15%;
-    --sidebar-border: 210 20% 90%;
-    --sidebar-ring: 255 75% 59%;
+    --sidebar-background: var(--card);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
   }
 
   .dark {
-    --background: 240 20% 7%;
-    --foreground: 220 25% 96%;
-
-    --card: 240 15% 11%;
-    --card-foreground: 220 25% 96%;
-
-    --popover: 240 15% 11%;
-    --popover-foreground: 220 25% 96%;
-
-    --primary: 255 95% 76%;
-    --primary-foreground: 240 20% 7%;
-
-    --secondary: 240 12% 16%;
-    --secondary-foreground: 220 25% 96%;
-
-    --muted: 240 12% 16%;
-    --muted-foreground: 220 14% 66%;
-
-    --accent: 255 95% 76%;
-    --accent-foreground: 240 20% 7%;
-
-    --destructive: 0 62% 50%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 240 12% 22%;
-    --input: 240 12% 22%;
-    --ring: 255 95% 76%;
-
-    /* Chat specific dark */
-    --chat-bg: 230 24% 9%;
-    --message-out: 255 65% 51%;
+    color-scheme: dark;
+    --background: 225 34% 8%;
+    --foreground: 223 42% 96%;
+    --card: 224 31% 12%;
+    --card-foreground: 223 42% 96%;
+    --popover: 225 29% 15%;
+    --popover-foreground: 223 42% 96%;
+    --primary: 248 94% 79%;
+    --primary-foreground: 237 40% 13%;
+    --secondary: 225 25% 18%;
+    --secondary-foreground: 223 42% 96%;
+    --muted: 225 25% 18%;
+    --muted-foreground: 221 21% 70%;
+    --accent: 239 32% 24%;
+    --accent-foreground: 245 97% 90%;
+    --destructive: 347 100% 74%;
+    --destructive-foreground: 346 66% 12%;
+    --border: 224 23% 22%;
+    --input: 224 21% 31%;
+    --ring: 248 94% 79%;
+    --chat-bg: 226 35% 9%;
+    --message-out: 248 61% 51%;
     --message-out-foreground: 0 0% 100%;
-    --message-in: 240 12% 16%;
-    --message-in-foreground: 220 25% 96%;
-
-    /* Sidebar dark */
-    --sidebar-background: 228 24% 10%;
-    --sidebar-foreground: 220 25% 96%;
-    --sidebar-primary: 255 95% 76%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 228 20% 16%;
-    --sidebar-accent-foreground: 220 25% 96%;
-    --sidebar-border: 228 18% 21%;
-    --sidebar-ring: 255 95% 76%;
+    --message-in: 224 26% 18%;
+    --message-in-foreground: 223 42% 96%;
+    --study-cyan: 190 90% 65%;
+    --study-mint: 162 68% 62%;
+    --study-coral: 346 89% 74%;
+    --study-violet: 251 90% 80%;
+    --study-amber: 36 93% 68%;
+    --online: 162 72% 52%;
+    --typing: 248 94% 79%;
   }
-}
 
-@layer base {
   * {
     @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.38) transparent;
+  }
+
+  *::-webkit-scrollbar { height: 5px; width: 5px; }
+  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background-color: hsl(var(--muted-foreground) / .38);
   }
 
   html, body {
     @apply bg-background text-foreground;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-kerning: normal;
+    -webkit-font-smoothing: antialiased;
     height: 100%;
     height: 100dvh;
     overflow: hidden;
@@ -176,65 +158,41 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  ::selection {
-    background: hsl(var(--primary) / 0.3);
+  :where(button, a, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
   }
-
-  #root {
-    height: 100%;
-    height: 100dvh;
-    overflow: hidden;
-  }
+  :where(button, [role="button"]) { touch-action: manipulation; }
+  :where(input, textarea, [contenteditable="true"]) { user-select: text; }
+  ::selection { background: hsl(var(--primary) / .24); }
+  #root { height: 100%; height: 100dvh; overflow: hidden; }
 }
 
 @layer utilities {
   .study-surface {
-    background: hsl(var(--card) / 0.92);
-    border: 1px solid hsl(var(--border) / 0.75);
-    box-shadow: 0 18px 45px hsl(230 35% 3% / 0.22);
-    backdrop-filter: blur(24px);
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    box-shadow: 0 8px 30px hsl(226 40% 8% / .08);
   }
 
   .study-card {
-    border-radius: 1.25rem;
-    background: hsl(var(--card) / 0.72);
-    border: 1px solid hsl(var(--border) / 0.7);
+    border-radius: 1rem;
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
   }
 
   .study-section-label {
     color: hsl(var(--muted-foreground));
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    font-size: .8125rem;
+    font-weight: 600;
   }
 
   .study-control {
-    border-radius: 0.9rem;
-    transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
+    border-radius: .75rem;
+    transition: background-color 140ms ease, border-color 140ms ease;
   }
 
-  .study-control:active {
-    transform: scale(0.98);
-  }
-
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
-  }
-  
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-  }
-  
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 3px;
-  }
+  .scrollbar-thin { scrollbar-width: thin; }
 
   /* Safe area insets for notched devices */
   .auth-viewport.p-4 {
@@ -260,28 +218,77 @@
 }
 @layer components {
   .sg-icon-button {
-    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-border/60 bg-secondary/70 text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary;
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:bg-secondary active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary;
   }
+  .sg-icon-button svg { width: 1.25rem; height: 1.25rem; }
+  .sg-inbox { container: inbox / inline-size; }
+  .sg-filters {
+    @apply flex min-h-11 items-stretch px-1;
+  }
+  .sg-filters button {
+    @apply relative inline-flex min-h-11 min-w-11 flex-auto items-center justify-center gap-1.5 rounded-lg px-1 text-[0.8125rem] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:-outline-offset-2;
+  }
+  .sg-filters button[aria-pressed="true"] { @apply text-primary; }
+  .sg-filters button[aria-pressed="true"]::after {
+    content: "";
+    @apply absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-primary;
+  }
+  .sg-filter-icon { display: none; }
+  .sg-count {
+    @apply inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[0.6875rem] font-semibold tabular-nums leading-none text-primary-foreground;
+  }
+  .sg-filters .sg-count, .sg-dock .sg-count {
+    @apply h-4 min-w-4 px-1 text-[0.625rem];
+  }
+  .sg-chat-row {
+    @apply relative flex items-center text-left transition-colors hover:bg-secondary/70 active:bg-accent;
+  }
+  .sg-chat-row:not(:last-child)::after {
+    content: "";
+    @apply pointer-events-none absolute bottom-0 left-[4.875rem] right-0 h-px bg-border/80;
+  }
+  .sg-inbox-extras > :first-child { @apply mt-3; }
   .sg-dock {
-    @apply rounded-[1.75rem] border border-border bg-card/95 shadow-2xl backdrop-blur-xl;
+    @apply grid shrink-0 grid-cols-5 items-center border-t border-border bg-card px-1 py-1;
+  }
+  .sg-dock > button {
+    @apply flex min-h-[3.25rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[0.6875rem] font-medium leading-tight text-muted-foreground transition-colors hover:bg-secondary active:bg-accent focus-visible:-outline-offset-2;
+  }
+  .sg-dock svg { @apply size-[1.375rem]; }
+  .sg-dock > button[aria-current] { @apply font-semibold text-primary; }
+  .sg-dock > button.sg-compose {
+    @apply size-12 min-h-12 justify-self-center rounded-full bg-primary text-primary-foreground shadow-md shadow-primary/25 hover:bg-primary/90 active:bg-primary/80;
   }
   .sg-sidebar-row {
-    @apply mx-3 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary;
+    @apply flex min-h-12 w-full items-center gap-4 rounded-xl px-3 py-2 text-left text-[0.9375rem] font-medium text-foreground transition-colors hover:bg-secondary active:bg-accent;
   }
-  .sg-sidebar-row svg {
-    @apply h-10 w-10 rounded-xl bg-secondary p-2.5 text-primary;
-  }
-  .sg-buddy-screen {
-    background: radial-gradient(ellipse at 50% 0%, hsl(var(--primary) / .13), transparent 50%), hsl(var(--background));
-  }
-  .sg-buddy-screen button, .sg-buddy-screen p, .sg-buddy-screen span {
-    letter-spacing: normal;
-  }
-  .sg-buddy-screen h3 {
-    font-style: normal;
-    letter-spacing: -.035em;
-  }
+  .sg-sidebar-row svg { @apply size-[1.3125rem] shrink-0 text-muted-foreground; }
+  .sg-sidebar-row.text-destructive svg { color: inherit; }
+  .sg-buddy-screen { @apply bg-background; }
 }
+
+/* Retain native touch, trackpad, keyboard and Shift+wheel scrolling. */
+:is(.overflow-x-auto, .overflow-x-scroll):not(.overflow-y-auto, .overflow-y-scroll) {
+  scrollbar-width: none;
+}
+:is(.overflow-x-auto, .overflow-x-scroll)::-webkit-scrollbar:horizontal {
+  height: 0;
+  display: none;
+}
+
+/* Size against the inbox itself, including a narrow desktop split view. */
+@container inbox (max-width: 22rem) {
+  .sg-filters button { padding-inline: 2px; font-size: .75rem; gap: 4px; }
+  .sg-dock > button { font-size: .625rem; }
+}
+@container inbox (max-width: 19rem) {
+  .sg-filter-icon { display: inline-block; }
+  .sg-filter-label, .sg-dock-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sg-filters .sg-count { position: absolute; right: 1px; top: 2px; }
+  .sg-filters button { min-width: 0; flex: 1 1 0; }
+  .sg-dock > button.sg-compose { width: min(100%, 2.75rem); height: auto; aspect-ratio: 1; min-height: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;

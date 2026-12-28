@@ -182,19 +182,19 @@ export default function Auth() {
   }, [isSignUp]);
 
   return (
-    <div className="auth-viewport h-full h-[100dvh] flex items-center justify-center bg-gradient-to-br from-primary/20 via-background to-primary/10 p-4 overflow-auto">
-      <div className="w-full max-w-md my-auto">
+    <div className="auth-viewport h-full h-[100dvh] flex items-center justify-center sg-paper p-4 overflow-auto">
+      <div className="w-full max-w-[410px] my-auto rounded-3xl bg-card p-5 sm:p-8 shadow-[0_8px_50px_hsl(226_30%_20%/.09)]">
         {/* Logo */}
-        <div className="text-center mb-8">
-          <BrandMark className="mx-auto mb-4 h-20 w-20" />
-          <h1 className="text-3xl font-bold text-foreground">StudyGram</h1>
+        <div className="text-center mb-6">
+          <BrandMark className="mx-auto mb-4 size-[68px]" />
+          <h1 className="text-[26px] font-bold leading-tight tracking-tight text-foreground">StudyGram</h1>
           <p className="text-muted-foreground mt-2">
-            {isSignUp ? 'Create your account' : 'Welcome back'}
+            {isSignUp ? 'Create your account' : 'Sign in to your chats'}
           </p>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="bg-card rounded-2xl shadow-xl p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {isSignUp && (
             <>
               {/* Avatar upload */}
@@ -291,7 +291,7 @@ export default function Auth() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label={showPassword?'Hide password':'Show password'} className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-muted-foreground hover:text-foreground"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -308,8 +308,8 @@ export default function Auth() {
             </details>
             <label className="flex gap-2 items-center"><input type="checkbox" required className="size-5 shrink-0"/>I agree to StudyGram’s community rules.</label>
           </div>}
-          <Button type="submit" className="w-full" disabled={loading || uploadingAvatar}>
-            {loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign In'}
+          <Button type="submit" className="h-12 w-full rounded-xl text-base" disabled={loading || uploadingAvatar}>
+            {loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign in'}
           </Button>
 
           <div className="text-center">

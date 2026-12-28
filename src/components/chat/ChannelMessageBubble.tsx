@@ -282,15 +282,15 @@ export function ChannelMessageBubble({
     <div {...bind(() => setMenuOpen(true))} className="flex items-start gap-2 group">
       {mediaOpen && message.file_url && <MediaViewer open onClose={() => setMediaOpen(false)} url={message.file_url} fileName={message.file_name || 'Shared image.jpg'} />}
       {/* Main message bubble */}
-      <div className="max-w-[85%] md:max-w-[70%] relative flex-1">
+      <div className="max-w-[calc(100%-2.75rem)] md:max-w-[34rem] min-w-0 relative flex-1">
         {/* More options button - 3 dots */}
-        <div className="absolute -right-10 top-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+        <div className="absolute -right-10 top-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 rounded-full bg-secondary hover:bg-secondary/80 text-muted-foreground"
+                aria-label="Post options" className="size-9 rounded-full bg-card hover:bg-secondary text-muted-foreground"
               >
                 <MoreVertical className="h-4 w-4" />
               </Button>
@@ -327,7 +327,7 @@ export function ChannelMessageBubble({
           </DropdownMenu>
         </div>
 
-        <div className="bg-card rounded-[1.35rem] overflow-hidden shadow-sm">
+        <div className="bg-message-in text-message-in-foreground rounded-2xl overflow-hidden shadow-sm">
           {/* File/Image Content */}
           {message.file_url && (
             <div className={message.message_type === 'image' || isImageFile(message.file_url) ? '' : 'p-2 pb-0'}>
@@ -337,7 +337,7 @@ export function ChannelMessageBubble({
 
           {/* Text Content */}
           {message.content && (
-            <div className="px-3 py-1.5">
+            <div className="px-3 py-2.5">
               {renderContent()}
               {!message.file_url && extractUrls(message.content || '').slice(0, 2).map(url => <LinkPreview key={url} url={url} onOpenBrowser={onOpenBrowser} className="mt-2" />)}
             </div>
@@ -432,7 +432,7 @@ export function ChannelMessageBubble({
           variant="ghost"
           size="icon"
           onClick={onForward}
-          className="h-10 w-10 rounded-full bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-white shrink-0 self-center"
+          className="h-10 w-10 rounded-full bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground shrink-0 self-center"
         >
           <Share2 className="w-5 h-5" />
         </Button>

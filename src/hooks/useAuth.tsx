@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
 import { android, alerts } from '@/lib/android';
+import { disconnectDevice } from '@/lib/encryptionSession';
 import { publicOrigin } from '@/lib/mobile';
 import { useState, useEffect, useRef, createContext, useContext, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -136,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     remember();
-    await alerts(user?.id, 'disable').catch(()=>{});
+    await Promise.allSettled([alerts(user?.id,'disable'),user && disconnectDevice(user.id)]);
     if (user) {
       await supabase
         .from('profiles')

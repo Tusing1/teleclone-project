@@ -76,7 +76,7 @@ export function ChannelAudioPlayer({
     return () => {
       // The shared provider owns cached playback URLs.
     };
-  }, [url]);
+  }, [url, isFileCached]);
 
   // Load duration from a temporary audio element if not playing
   useEffect(() => {
@@ -202,64 +202,37 @@ export function ChannelAudioPlayer({
   }
 
   return (
-    <div className={cn('rounded-lg bg-secondary/60 overflow-hidden', className)}>
-      <div className="p-2.5 flex items-start gap-2.5">
-        {/* Play/Pause button with download indicator */}
+    <div className={cn('rounded-2xl bg-secondary text-foreground overflow-hidden', className)}>
+      <div className="px-3 pt-3 flex items-start gap-2.5">
+        {/* Playback */}
         <div className="relative shrink-0">
           <Button
             size="icon"
             variant="ghost"
             aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
             className={cn(
-              "h-10 w-10 rounded-full",
-              isPlaying ? "bg-emerald-500 hover:bg-emerald-500/90" : "bg-primary hover:bg-primary/90"
+              "size-11 rounded-full text-primary-foreground hover:text-primary-foreground",
+              isPlaying ? "bg-teal-700 hover:bg-teal-800 text-white hover:text-white" : "bg-primary hover:bg-primary/90"
             )}
             onClick={togglePlay}
           >
             {isPlaying ? (
-              <Pause className="h-4 w-4 text-white" fill="white" />
+              <Pause className="size-[18px]" fill="currentColor" />
             ) : (
-              <Play className="h-4 w-4 text-white ml-0.5" fill="white" />
+              <Play className="size-[18px] ml-0.5" fill="currentColor" />
             )}
           </Button>
-          {/* Download indicator */}
-          {!savedOffline && <button
-            aria-label="Save audio offline"
-            onClick={handleDownload}
-            disabled={isDownloading}
-            className={cn(
-              "absolute -bottom-0.5 -right-0.5 rounded-full flex items-center justify-center border border-card transition-all",
-              isDownloading ? "w-5 h-5" : "w-4 h-4",
-              isCached ? "bg-emerald-500" : "bg-primary"
-            )}
-          >
-            {isDownloading ? (
-              <svg className="w-full h-full -rotate-90" viewBox="0 0 20 20">
-                <circle cx="10" cy="10" r="8" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="2" />
-                <circle cx="10" cy="10" r="8" fill="none" stroke="white" strokeWidth="2" 
-                  strokeDasharray={`${2 * Math.PI * 8}`}
-                  strokeDashoffset={`${2 * Math.PI * 8 * (1 - downloadProgress / 100)}`}
-                  strokeLinecap="round"
-                  className="transition-all duration-200"
-                />
-              </svg>
-            ) : isCached ? (
-              <Check className="h-2 w-2 text-white" />
-            ) : (
-              <ArrowDownToLine className="h-2 w-2 text-white" />
-            )}
-          </button>}
         </div>
         
         {/* Title and info */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-1">
             <div className="min-w-0 flex-1">
               <h3 className="text-sm font-medium text-foreground truncate">
                 {title || fileName || 'Audio recording'}
               </h3>
               {channelName && (
-                <p className="text-xs text-muted-foreground mt-0.5">{channelName}</p>
+                <p className="truncate text-xs text-muted-foreground mt-0.5">{channelName}</p>
               )}
             </div>
             
@@ -270,13 +243,13 @@ export function ChannelAudioPlayer({
                   variant="ghost"
                   size="icon"
                   aria-label="Audio options"
-                  className="h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground"
+                  className="-mt-1 -mr-2 size-10 shrink-0 text-muted-foreground hover:text-foreground"
                 >
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48 bg-card border-border">
-                {!savedOffline && <DropdownMenuItem onClick={handleDownload} className="text-foreground focus:bg-secondary focus:text-foreground">
+                {!savedOffline && <DropdownMenuItem disabled={isDownloading} onClick={handleDownload} className="text-foreground focus:bg-secondary focus:text-foreground">
                   <Download className="h-4 w-4 mr-2" />
                   Save offline
                 </DropdownMenuItem>}
@@ -286,7 +259,7 @@ export function ChannelAudioPlayer({
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator className="bg-secondary" />
-                <div className="px-2 py-1.5 text-xs text-muted-foreground">Playback Speed</div>
+                <div className="px-2 py-1.5 text-xs text-muted-foreground">Playback speed</div>
                 {PLAYBACK_SPEEDS.map((speed) => (
                   <DropdownMenuItem 
                     key={speed}
@@ -304,7 +277,7 @@ export function ChannelAudioPlayer({
           </div>
           
           {/* Time display */}
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs tabular-nums text-muted-foreground">
             <span>{formatTime(currentTime)}</span>
             <span>/</span>
             <span>{formatTime(duration)}</span>
@@ -322,17 +295,31 @@ export function ChannelAudioPlayer({
         </div>
       </div>
       
+      <div className="mx-3 mt-1">
+        {savedOffline ? (
+          <span className="inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Check className="size-4 text-primary" />Saved offline
+          </span>
+        ) : (
+          <button type="button" onClick={handleDownload} aria-label="Save audio offline"
+            disabled={isDownloading} aria-busy={isDownloading}
+            className="-ml-2 inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-primary hover:bg-accent">
+            {isDownloading ? <Loader2 className="size-4 animate-spin" /> : <ArrowDownToLine className="size-4" />}
+            {isDownloading ? 'Saving ' + Math.round(downloadProgress) + '%' : 'Save offline'}
+          </button>
+        )}
+      </div>
       {/* Progress bar with controls */}
-      <div className="px-2.5 pb-2.5">
+      <div className="px-1.5 pb-1.5">
         <div className="flex items-center gap-1.5">
           <Button
             size="icon"
             variant="ghost"
-            className="h-5 w-5 text-muted-foreground hover:text-foreground shrink-0"
-            onClick={skipBackward}
+            className="size-11 text-muted-foreground hover:text-foreground shrink-0"
+            aria-label="Back 10 seconds" onClick={skipBackward}
             disabled={!isThisAudio}
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="size-[18px]" />
           </Button>
           
           <Slider
@@ -340,17 +327,17 @@ export function ChannelAudioPlayer({
             max={duration || 100}
             step={0.1}
             onValueChange={handleSeek}
-            className="cursor-pointer flex-1"
+            aria-label="Playback position" className="h-10 min-w-0 cursor-pointer flex-1"
           />
           
           <Button
             size="icon"
             variant="ghost"
-            className="h-5 w-5 text-muted-foreground hover:text-foreground shrink-0"
-            onClick={skipForward}
+            className="size-11 text-muted-foreground hover:text-foreground shrink-0"
+            aria-label="Forward 10 seconds" onClick={skipForward}
             disabled={!isThisAudio}
           >
-            <RotateCw className="h-3 w-3" />
+            <RotateCw className="size-[18px]" />
           </Button>
         </div>
       </div>

@@ -51,14 +51,14 @@ export function ForwardMessageDialog({
   const getConversationIcon = (conversation: ConversationWithDetails) => {
     if (conversation.type === 'channel') {
       return (
-        <div className="w-10 h-10 rounded-full bg-violet-500 flex items-center justify-center">
+        <div className="w-10 h-10 rounded-full bg-violet-700 flex items-center justify-center">
           <Radio className="w-5 h-5 text-white" />
         </div>
       );
     }
     if (conversation.type === 'group') {
       return (
-        <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center">
+        <div className="w-10 h-10 rounded-full bg-teal-700 flex items-center justify-center">
           <Users className="w-5 h-5 text-white" />
         </div>
       );
@@ -93,7 +93,7 @@ export function ForwardMessageDialog({
 
         {/* Preview of what's being forwarded */}
         {message && (
-          <div className="p-3 bg-muted rounded-lg text-sm mb-2">
+          <div className="p-3 bg-secondary rounded-xl text-sm">
             {message.file_name && (
               <p className="font-medium truncate">{message.file_name}</p>
             )}
@@ -107,7 +107,7 @@ export function ForwardMessageDialog({
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search chats..."
+            aria-label="Search chats" placeholder="Search chats"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -126,7 +126,7 @@ export function ForwardMessageDialog({
                   onClick={() => handleForward(conversation.id)}
                   disabled={sending}
                   className={cn(
-                    'w-full flex items-center gap-3 p-2 rounded-lg hover:bg-accent transition-colors text-left',
+                    'w-full flex items-center gap-3 py-2.5 px-2 rounded-xl hover:bg-accent transition-colors text-left',
                     sending && 'opacity-50 cursor-not-allowed'
                   )}
                 >

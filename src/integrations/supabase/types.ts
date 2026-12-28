@@ -1123,6 +1123,8 @@ export type Database = {
       }
     }
     Functions: {
+      study_chat_keys: { Args: {p_peer:string}; Returns:{user_id:string;public_key:string;devices:string[]}[] }
+      study_chat_device: { Args:{p_primary:string;p_device:string;p_remove?:boolean}; Returns:boolean }
       study_inbox: { Args: Record<never, never>; Returns: Json }
       study_inbox_change: { Args: { chats: string[]; operation: string }; Returns: undefined }
       study_direct_chat: { Args: { peer: string; request_id?: string }; Returns: string }

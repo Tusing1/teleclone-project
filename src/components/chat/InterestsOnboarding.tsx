@@ -8,7 +8,6 @@ import {
     DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -90,58 +89,58 @@ export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboa
 
     return (
         <Dialog open={open} onOpenChange={() => { }}>
-            <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto [&>button]:hidden bg-slate-950 border-slate-900 text-white">
-                <DialogHeader className="text-center">
-                    <div className="mx-auto w-16 h-16 bg-primary/20 rounded-2xl flex items-center justify-center mb-6 rotate-3">
-                        <Sparkles className="h-8 w-8 text-primary animate-pulse" />
+            <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto [&>button]:hidden">
+                <DialogHeader className="text-center pr-0">
+                    <div className="mx-auto size-12 bg-accent rounded-full flex items-center justify-center mb-2">
+                        <Sparkles className="size-6 text-primary" />
                     </div>
-                    <DialogTitle className="text-3xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
-                        Your Study Persona
+                    <DialogTitle className="text-xl font-semibold text-foreground">
+                        What do you study?
                     </DialogTitle>
-                    <DialogDescription className="text-lg text-slate-400">
-                        Select at least three academic interests to share with your connections.
+                    <DialogDescription className="text-sm text-muted-foreground">
+                        Choose 3 to 10 interests to share with your connections.
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-6 py-6">
+                <div className="space-y-4">
                     {loading ? (
                         <div className="flex flex-col items-center justify-center py-20 gap-4">
                             <Loader2 className="h-10 w-10 animate-spin text-primary" />
-                            <p className="text-slate-400 animate-pulse">Designing your campus life...</p>
+                            <p className="text-muted-foreground">Loading interests…</p>
                         </div>
                     ) : availableInterests.length === 0 ? (
-                        <div className="text-center py-12 px-6 bg-slate-900/50 rounded-2xl border border-slate-800">
-                            <p className="text-slate-400 mb-4">No academic categories found.</p>
-                            <p className="text-xs text-slate-500 italic">Please ensure your administrator has updated the interest categories table.</p>
+                        <div className="text-center py-8 px-5 bg-secondary rounded-2xl">
+                            <p className="text-muted-foreground mb-4">No academic categories found.</p>
+                            <p className="text-sm text-muted-foreground">Check your connection and reopen StudyGram.</p>
                         </div>
                     ) : (
                         <>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                                 {availableInterests.map((interest) => {
                                     const isSelected = interests.includes(interest.name);
                                     return (
                                         <button
-                                            key={interest.id}
+                                            key={interest.id} aria-pressed={isSelected}
                                             onClick={() => toggleInterest(interest.name)}
                                             className={cn(
-                                                "relative flex flex-col items-center gap-3 p-5 rounded-3xl border-2 transition-all duration-300 group overflow-hidden",
+                                                "relative flex flex-col items-center justify-center gap-2 px-2 py-3 rounded-xl border transition-colors",
                                                 isSelected
-                                                    ? "bg-primary/10 border-primary shadow-[0_0_20px_rgba(var(--primary),0.2)] hover:bg-primary/20"
-                                                    : "bg-slate-900 border-transparent hover:border-slate-700 hover:bg-slate-800"
+                                                    ? "bg-accent border-primary"
+                                                    : "bg-card border-border hover:bg-secondary"
                                             )}
                                         >
-                                            <span className="text-4xl transition-all duration-300 group-hover:scale-125 group-hover:rotate-6">
+                                            <span className="text-2xl">
                                                 {interest.emoji}
                                             </span>
                                             <span className={cn(
-                                                "text-sm font-semibold tracking-wide transition-colors text-center",
-                                                isSelected ? "text-primary" : "text-slate-300"
+                                                "text-sm font-medium leading-snug break-words max-w-full text-center",
+                                                isSelected ? "text-primary" : "text-foreground"
                                             )}>
                                                 {interest.name}
                                             </span>
                                             {isSelected && (
-                                                <div className="absolute top-3 right-3 bg-primary rounded-full p-1 shadow-lg">
-                                                    <Check className="h-3 w-3 text-white" />
+                                                <div className="absolute top-1.5 right-1.5 bg-primary rounded-full p-1">
+                                                    <Check className="h-3 w-3 text-primary-foreground" />
                                                 </div>
                                             )}
                                         </button>
@@ -149,18 +148,18 @@ export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboa
                                 })}
                             </div>
 
-                            <div className="pt-8 border-t border-slate-800 sticky bottom-0 bg-slate-950/90 backdrop-blur-md pb-4 z-20">
-                                <div className="flex items-center justify-between mb-6 px-2">
+                            <div className="pt-3 border-t sticky -bottom-5 bg-card pb-4 z-20">
+                                <div className="flex items-center justify-between mb-3 gap-2">
                                     <div className="flex flex-col">
-                                        <span className="text-sm font-bold text-white">
+                                        <span className="text-sm font-semibold text-foreground">
                                             Progress
                                         </span>
-                                        <span className="text-xs text-slate-400">
+                                        <span className="text-xs text-muted-foreground">
                                             {interests.length}/10 selected
                                         </span>
                                     </div>
                                     {interests.length < 3 && (
-                                        <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20">
+                                        <Badge variant="outline" className="bg-accent text-primary border-transparent">
                                             Select {3 - interests.length} more
                                         </Badge>
                                     )}
@@ -169,16 +168,16 @@ export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboa
                                     onClick={handleSave}
                                     disabled={saving || interests.length < 3}
                                     className={cn(
-                                        "w-full h-14 text-lg font-bold rounded-2xl transition-all duration-300",
+                                        "w-full text-base font-semibold",
                                         interests.length >= 3
-                                            ? "bg-primary hover:bg-primary/90 shadow-[0_0_30px_rgba(var(--primary),0.4)]"
-                                            : "bg-slate-800 text-slate-500"
+                                            ? "bg-primary hover:bg-primary/90"
+                                            : "bg-secondary text-muted-foreground"
                                     )}
                                 >
                                     {saving ? (
                                         <>
                                             <Loader2 className="h-6 w-6 mr-3 animate-spin" />
-                                            Saving Persona...
+                                            Saving…
                                         </>
                                     ) : (
                                         'Enter StudyGram'

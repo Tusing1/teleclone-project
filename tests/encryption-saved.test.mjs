@@ -9,12 +9,22 @@ function compile(file, imports, globals = {}) {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { module, exports: module.exports, require: name => imports[name], crypto: webcrypto, TextEncoder, TextDecoder, btoa, atob, console, ...globals });
   return module.exports;
 }
-function harness() {
-  const local = new Map(), remote = new Map(); let inserts = 0;
+function harness(remote=new Map(),devices=new Map()) {
+  const local = new Map(); let inserts = 0;
   const crypto = compile('../src/lib/encryption.ts', { 'idb-keyval': { get: async id => local.get(id), set: async (id, key) => local.set(id, key), del: async id => local.delete(id) } });
-  const supabase = { from: () => ({ select: () => ({ eq: (_, id) => ({ maybeSingle: async () => ({ data: remote.has(id) ? { public_key: remote.get(id) } : null, error: null }) }) }), insert: async row => { inserts++; if (remote.has(row.user_id)) return { error: { code: '23505' } }; remote.set(row.user_id, row.public_key); return { error: null }; } }) };
+  const supabase = {
+    async rpc(name,args) {
+      if (name==='study_chat_keys') return {data:[...remote].map(([user_id,public_key])=>({user_id,public_key,devices:devices.get(user_id)||[]}))};
+      assert.equal(name,'study_chat_device');
+      const owner=[...remote.keys()].find(id=>remote.get(id)===args.p_primary);
+      if (!owner || devices.get('offline')) return {error:{code:'42501'}};
+      const keys = new Set(devices.get(owner));
+      keys.add(args.p_device); devices.set(owner,[...keys]);
+      return {data:true};
+    },
+    from: () => ({ select: () => ({ eq: (_, id) => ({ maybeSingle: async () => ({ data: remote.has(id) ? { public_key: remote.get(id) } : null, error: null }) }) }), insert: async row => { inserts++; if (remote.has(row.user_id)) return { error: { code: '23505' } }; remote.set(row.user_id, row.public_key); return { error: null }; } }) };
   const session = compile('../src/lib/encryptionSession.ts', { '@/integrations/supabase/client': { supabase }, './encryption': crypto });
-  return { crypto, session, local, remote, insertCount: () => inserts };
+  return { crypto, session, local, remote, devices, insertCount: () => inserts };
 }
 test('the first send waits for key setup even during a read-only startup check', async () => {
   const h = harness();
@@ -43,11 +53,11 @@ test('real WebCrypto hi decrypts for receiver and sender, with multiple independ
 });
 test('new device cannot replace an existing published key or silently send plaintext', async () => {
   const h = harness(); await h.session.loadEncryption('ward', true);
-  const published = h.remote.get('ward'); h.local.clear();
+  const published = h.remote.get('ward'); h.local.clear(); h.devices.set('offline',true);
   assert.equal(await h.session.loadEncryption('ward', true), false);
   assert.equal(h.remote.get('ward'), published); assert.equal(h.insertCount(), 1);
-  assert.match(h.session.encryptionSnapshot('ward').error, /original device key/);
-  await assert.rejects(h.session.encryptForAccount('ward', 'nurses', 'hi'), /original device key/);
+  assert.match(h.session.encryptionSnapshot('ward').error, /connect this device/);
+  await assert.rejects(h.session.encryptForAccount('ward', 'nurses', 'hi'), /connect this device/);
 });
 test('mismatched local key is preserved for history; setup cannot overwrite remote', async () => {
   const h = harness(); await h.session.loadEncryption('ward', true);
@@ -56,6 +66,30 @@ test('mismatched local key is preserved for history; setup cannot overwrite remo
   assert.equal(await h.session.loadEncryption('ward', true), false);
   assert.equal(h.local.get('e2ee_private_key_ward'), oldLocal); assert.equal(h.insertCount(), 1);
   await assert.rejects(h.session.encryptForAccount('ward', 'nurses', 'hi'), /differs/);
+});
+test('new installations join automatically and send both ways without replacing keys or exposing old text',async()=>{
+  const first=harness(),second=harness(first.remote,first.devices),third=harness(first.remote,first.devices);
+  for (const id of ['a','b','c']) assert.ok(await first.session.loadEncryption(id,true));
+  const old=await first.session.encryptForAccount('a','b','old');
+  const original=first.remote.get('a');
+  assert.ok(await second.session.loadEncryption('a',true));
+  assert.ok(await third.session.loadEncryption('b',true));
+  assert.equal(first.remote.get('a'),original);
+  assert.equal(await second.session.decryptForAccount('a',old.encryptedContent,old.metadata,true,'b'),null);
+  for(const [sender,a,b] of [[second,'a','b'],[third,'b','a'],[first,'a','b']]){
+    const {encryptedContent,metadata}=await sender.session.encryptForAccount(a,b,'a private study note');
+    assert.doesNotMatch(JSON.stringify(metadata),/a private study note|"d":/);
+    for(const [phone,id] of [[first,'a'],[first,'b'],[second,'a'],[third,'b']]){
+      assert.equal(await phone.session.decryptForAccount(id,encryptedContent,metadata,id===a,id===a?b:a),'a private study note');
+    }
+    assert.equal(await first.session.decryptForAccount('c',encryptedContent,metadata),null);
+  }
+  const wrap=h=>compile('../src/lib/chatKeyBackup.ts',{'./encryption':h.crypto,'./encryptionSession':h.session});
+  const {backup,code}=await wrap(first).backupKey('a');
+  const installed=second.local.get('e2ee_private_key_a');
+  await wrap(second).restoreKey('a',backup,code);
+  assert.equal(second.local.get('e2ee_private_key_a'),installed);
+  assert.equal(await second.session.decryptForAccount('a',old.encryptedContent,old.metadata,true,'b'),'old');
 });
 test('hook consumers share initialization; concurrent setup creates only one pair', async () => {
   const h = harness(); let updates = 0;

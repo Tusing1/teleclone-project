@@ -1,5 +1,5 @@
 import { publicOrigin } from '@/lib/mobile';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link2, Plus, Copy, Trash2, Users, Clock, UserX } from 'lucide-react';
 import {
   Dialog,
@@ -60,13 +60,7 @@ export function ChannelInviteLinksDialog({
   const [maxUses, setMaxUses] = useState<string>('');
   const [expiresInHours, setExpiresInHours] = useState<string>('');
 
-  useEffect(() => {
-    if (open) {
-      fetchLinks();
-    }
-  }, [open, conversationId]);
-
-  const fetchLinks = async () => {
+  const fetchLinks = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from('channel_invite_links')
@@ -78,7 +72,11 @@ export function ChannelInviteLinksDialog({
       setLinks(data as unknown as InviteLink[]);
     }
     setLoading(false);
-  };
+  }, [conversationId]);
+
+  useEffect(() => {
+    if (open) void fetchLinks();
+  }, [open, fetchLinks]);
 
   const fetchLinkUses = async (linkId: string) => {
     const { data, error } = await supabase
@@ -193,48 +191,48 @@ export function ChannelInviteLinksDialog({
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg bg-slate-800 border-slate-700 text-slate-100">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-slate-100">
+          <DialogTitle className="flex items-center gap-2 text-foreground">
             <Link2 className="h-5 w-5" />
             Invite Links
           </DialogTitle>
-          <DialogDescription className="text-slate-400">
+          <DialogDescription className="text-muted-foreground">
             Create and manage invite links for your channel.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Create new link */}
-          <div className="space-y-3 p-3 rounded-lg bg-slate-700/50">
-            <Label className="text-slate-200">Create New Link</Label>
-            <div className="flex gap-2">
-              <div className="flex-1">
+          <div className="space-y-3 p-3 rounded-2xl bg-secondary/75">
+            <Label className="text-foreground">Create an invite link</Label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="min-w-0">
                 <Input
                   type="number"
-                  placeholder="Max uses (empty = unlimited)"
+                  aria-label="Maximum uses" placeholder="Max uses (optional)"
                   value={maxUses}
                   onChange={(e) => setMaxUses(e.target.value)}
-                  className="bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400"
+                  className="bg-card"
                 />
               </div>
               <div className="flex-1">
                 <Input
                   type="number"
-                  placeholder="Expires in hours (empty = never)"
+                  aria-label="Hours until expiry" placeholder="Expiry in hours (optional)"
                   value={expiresInHours}
                   onChange={(e) => setExpiresInHours(e.target.value)}
-                  className="bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400"
+                  className="bg-card"
                 />
               </div>
             </div>
             <div>
               <Input
-                placeholder="Link Name (e.g. 'Twitter Campaign', 'Friend')"
+                aria-label="Link name" placeholder="Link name (optional)"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={30}
-                className="bg-slate-700 border-slate-600 text-slate-100 placeholder:text-slate-400"
+                className="bg-card"
               />
             </div>
             <Button
@@ -247,14 +245,14 @@ export function ChannelInviteLinksDialog({
             </Button>
           </div>
 
-          <Separator className="bg-slate-600" />
+          <Separator className="bg-border" />
 
           {/* Links list */}
           <ScrollArea className="h-[300px]">
             {loading ? (
-              <div className="text-center py-4 text-slate-400">Loading...</div>
+              <div className="text-center py-4 text-muted-foreground">Loading…</div>
             ) : links.length === 0 ? (
-              <div className="text-center py-8 text-slate-400">
+              <div className="text-center py-8 text-muted-foreground">
                 No invite links yet
               </div>
             ) : selectedLink ? (
@@ -266,17 +264,17 @@ export function ChannelInviteLinksDialog({
                     setSelectedLink(null);
                     setLinkUses([]);
                   }}
-                  className="text-slate-300 hover:text-slate-100"
+                  className="text-foreground hover:text-foreground"
                 >
                   ← Back to links
                 </Button>
-                <div className="p-3 rounded-lg bg-slate-700/50">
-                  <p className="text-sm font-medium text-slate-200">
+                <div className="p-3 rounded-2xl bg-secondary/75">
+                  <p className="text-sm font-medium text-foreground">
                     Users who joined via this link ({linkUses.length})
                   </p>
                 </div>
                 {linkUses.length === 0 ? (
-                  <div className="text-center py-4 text-slate-400">
+                  <div className="text-center py-4 text-muted-foreground">
                     No one has used this link yet
                   </div>
                 ) : (
@@ -284,7 +282,7 @@ export function ChannelInviteLinksDialog({
                     {linkUses.map((use) => (
                       <div
                         key={use.id}
-                        className="flex items-center justify-between p-2 rounded-lg bg-slate-700/30"
+                        className="flex items-center justify-between p-2 rounded-xl bg-secondary/75"
                       >
                         <div className="flex items-center gap-2">
                           <Avatar
@@ -293,10 +291,10 @@ export function ChannelInviteLinksDialog({
                             size="sm"
                           />
                           <div>
-                            <p className="text-sm font-medium text-slate-200">
+                            <p className="text-sm font-medium text-foreground">
                               {use.profile?.full_name || use.profile?.username}
                             </p>
-                            <p className="text-xs text-slate-400">
+                            <p className="text-xs text-muted-foreground">
                               Joined {new Date(use.joined_at).toLocaleDateString()}
                             </p>
                           </div>
@@ -304,8 +302,8 @@ export function ChannelInviteLinksDialog({
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleRemoveUserFromLink(use.user_id)}
-                          className="text-red-400 hover:text-red-300 hover:bg-red-500/20"
+                          aria-label="Remove member" onClick={() => handleRemoveUserFromLink(use.user_id)}
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
                         >
                           <UserX className="h-4 w-4" />
                         </Button>
@@ -319,27 +317,27 @@ export function ChannelInviteLinksDialog({
                 {links.map((link) => (
                   <div
                     key={link.id}
-                    className="flex items-center justify-between p-3 rounded-lg bg-slate-700/30"
+                    className="flex flex-wrap items-center justify-between gap-1 p-3 rounded-xl bg-secondary/75"
                   >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1 basis-32">
+                      <div className="flex flex-wrap items-center gap-2">
                         {link.name ? (
                           <div className="flex flex-col">
-                            <span className="font-medium text-slate-200">{link.name}</span>
-                            <span className="text-xs font-mono text-slate-500">...{link.code.slice(-8)}</span>
+                            <span className="font-medium text-foreground break-all">{link.name}</span>
+                            <span className="text-xs font-mono text-muted-foreground">...{link.code.slice(-8)}</span>
                           </div>
                         ) : (
-                          <p className={`text-sm font-mono ${link.is_active ? 'text-slate-200' : 'text-slate-500'}`}>
+                          <p className={`text-sm font-mono ${link.is_active ? 'text-foreground' : 'text-muted-foreground'}`}>
                             ...{link.code.slice(-8)}
                           </p>
                         )}
                         {!link.is_active && (
-                          <span className="text-xs px-2 py-0.5 rounded bg-slate-600 text-slate-400">
+                          <span className="text-xs px-2 py-0.5 rounded bg-border text-muted-foreground">
                             Disabled
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mt-1">
                         <span className="flex items-center gap-1">
                           <Users className="h-3 w-3" />
                           {link.uses_count}{link.max_uses ? `/${link.max_uses}` : ''} uses
@@ -350,28 +348,28 @@ export function ChannelInviteLinksDialog({
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="ml-auto flex items-center gap-1">
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleViewUses(link)}
-                        className="h-8 w-8 text-slate-400 hover:text-slate-200"
+                        aria-label="View uses" onClick={() => handleViewUses(link)}
+                        className="size-11 shrink-0 text-muted-foreground hover:text-foreground"
                       >
                         <Users className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleCopyLink(link.code)}
-                        className="h-8 w-8 text-slate-400 hover:text-slate-200"
+                        aria-label="Copy link" onClick={() => handleCopyLink(link.code)}
+                        className="size-11 shrink-0 text-muted-foreground hover:text-foreground"
                       >
                         <Copy className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleDeleteLink(link.id)}
-                        className="h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-500/20"
+                        aria-label="Delete link" onClick={() => handleDeleteLink(link.id)}
+                        className="size-11 shrink-0 text-destructive hover:text-destructive hover:bg-destructive/10"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

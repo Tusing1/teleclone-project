@@ -58,7 +58,6 @@ export function MessageBubble({
   const [mediaOpen, setMediaOpen] = useState(false);
   const isOwn = message.sender_id === user?.id;
   const visualMedia = !!message.file_url && (message.message_type === 'image' || /\.(mp4|mov|m4v)(\?|$)/i.test(message.file_url));
-  const [showMenu, setShowMenu] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Extract URLs from message content for link previews
@@ -173,38 +172,29 @@ export function MessageBubble({
     return null;
   };
 
+  const stamp = <time dateTime={message.created_at} className={cn('sg-message-stamp', !isOwn && 'text-muted-foreground')}>
+    {formatTime(message.created_at)}
+    {isOwn && (message.is_read ? <CheckCheck aria-label="Read" className="size-3.5"/> : <Check aria-label="Sent" className="size-3.5"/>)}
+  </time>;
+  const inline = message.message_type === 'text' && !!message.content && urls.length===0 && !message.file_url && !onOpenComments;
   return (
-    <div
-      className={cn(
-        'flex gap-1 px-3 py-1 animate-fade-in group',
-        isOwn ? 'justify-end' : 'justify-start'
-      )}
-      {...bind(() => setMenuOpen(true))}
-      onMouseEnter={() => setShowMenu(true)}
-      onMouseLeave={() => {
-        if (!menuOpen) setShowMenu(false);
-      }}
-    >
+    <div className={cn('sg-message-row flex items-center gap-1 group',isOwn?'justify-end':'justify-start')}
+      {...bind(()=>setMenuOpen(true))}>
       {mediaOpen && message.file_url && <MediaViewer open onClose={() => setMediaOpen(false)} url={message.file_url} fileName={message.file_name || 'Shared image.jpg'} />}
       {/* Action menu - placed on opposite side of bubble */}
       {isOwn && (
-        <DropdownMenu open={menuOpen} onOpenChange={(open) => {
-          setMenuOpen(open);
-          if (!open) setShowMenu(false);
-        }}>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className={cn(
-                "h-7 w-7 rounded-full transition-all self-center shrink-0 hover:bg-white/10",
-                showMenu || menuOpen ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
-              )}
+              aria-label="Message options"
+              className="sg-message-tools size-9 shrink-0 rounded-full hover:bg-card/80"
             >
               <MoreVertical className="h-3.5 w-3.5 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="rounded-2xl border-white/10 bg-popover/95 p-1.5 shadow-2xl backdrop-blur-xl">
+          <DropdownMenuContent align="start" className="w-48">
             {onReply && (
               <DropdownMenuItem onClick={() => onReply(message)}>
                 <Reply className="h-4 w-4 mr-2" />
@@ -246,17 +236,21 @@ export function MessageBubble({
 
       <div
         className={cn(
-          'min-w-0 max-w-[85%] relative',
+          'min-w-0 max-w-[min(84%,34rem)] relative',
           isOwn
             ? 'text-message-out-foreground'
             : 'text-message-in-foreground'
         )}
       >
-        <div className={cn('rounded-[1.35rem] overflow-hidden', visualMedia ? 'p-0 border-0' : 'px-3 py-1.5', isOwn ? 'bg-[hsl(var(--message-out))] text-white rounded-br-lg' : 'bg-secondary text-foreground rounded-bl-lg')}>
+        <div className={cn('sg-message overflow-hidden', visualMedia?'p-0':'px-3 py-[7px]',
+          isOwn?'sg-out bg-message-out text-message-out-foreground':'sg-in bg-message-in text-message-in-foreground')}>
+        {!isOwn && showAvatar && message.sender && <p className={cn('mb-0.5 truncate text-[13px] font-semibold text-primary',visualMedia && 'px-3 pt-2')}>
+          {message.sender.full_name || message.sender.username}
+        </p>}
         {renderFileContent()}
 
         {message.content && (
-          <div className={cn("text-sm whitespace-pre-wrap break-words leading-snug text-left", visualMedia && "px-3 py-1.5")}>
+          <div className={cn("sg-message-text text-left", visualMedia && "px-3 py-1.5")}>
             {splitMessageLinks(message.content).map(({ text: part, url }, i) => {
               if (url) {
                 return (
@@ -269,7 +263,7 @@ export function MessageBubble({
                         onOpenBrowser(url);
                       }
                     }}
-                    className="text-sky-600 dark:text-sky-400 underline underline-offset-2 break-all"
+                    className={cn('underline underline-offset-2 break-all',isOwn?'text-message-out-foreground':'text-primary')}
                     target={onOpenBrowser ? undefined : "_blank"}
                     rel="noopener noreferrer"
                   >
@@ -280,7 +274,7 @@ export function MessageBubble({
 
               // Simple Markdown-lite transformation for formatted messages
               // Handle bold: **text**
-              let text = part;
+              const text = part;
               const segments = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
 
               return segments.map((seg, idx) => {
@@ -300,6 +294,7 @@ export function MessageBubble({
                 return seg;
               });
             })}
+            {inline && stamp}
           </div>
         )}
 
@@ -331,42 +326,25 @@ export function MessageBubble({
             </span>
           </button>
         )}
-        </div>
-        <div className={cn(
-          'flex items-center justify-end gap-1 mt-0.5 px-1',
-          'text-muted-foreground'
-        )}>
-          <span className="text-[10px]">{formatTime(message.created_at)}</span>
-          {isOwn && (
-            message.is_read ? (
-              <CheckCheck className="w-3.5 h-3.5" />
-            ) : (
-              <Check className="w-3.5 h-3.5" />
-            )
-          )}
+        {!inline && <div className={cn('mt-0.5 flex justify-end',visualMedia && 'px-3 pb-1.5')}>{stamp}</div>}
         </div>
 
       </div>
 
       {/* Action menu for non-own messages - on the right */}
       {!isOwn && (
-        <DropdownMenu open={menuOpen} onOpenChange={(open) => {
-          setMenuOpen(open);
-          if (!open) setShowMenu(false);
-        }}>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              className={cn(
-                "h-7 w-7 rounded-full transition-all self-center shrink-0 hover:bg-white/10",
-                showMenu || menuOpen ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
-              )}
+              aria-label="Message options"
+              className="sg-message-tools size-9 shrink-0 rounded-full hover:bg-card/80"
             >
               <MoreVertical className="h-3.5 w-3.5 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="rounded-2xl border-white/10 bg-popover/95 p-1.5 shadow-2xl backdrop-blur-xl">
+          <DropdownMenuContent align="end" className="w-48">
             {user && <SafetyActions owner={user.id} sender={message.sender_id} message={message.id} />}
             {onReply && (
               <DropdownMenuItem onClick={() => onReply(message)}>

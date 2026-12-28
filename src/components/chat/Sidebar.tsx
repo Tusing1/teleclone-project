@@ -1,11 +1,9 @@
 import {
-  LogOut, Moon, Sun,
-  Users, UserPlus, Radio, Contact, Heart, Phone, Sparkles, Mic, HardDrive
+  Contact, Download, Link2, LogOut, Mic, Moon, Phone, Radio, Settings,
+  Sun, UserRoundPlus, Users, type LucideIcon,
 } from 'lucide-react';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
-import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Separator } from '@/components/ui/separator';
-import { Badge } from '@/components/ui/badge';
 import { Avatar } from './Avatar';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/hooks/useTheme';
@@ -44,149 +42,87 @@ export function Sidebar({
   const { pendingCount } = useFriendRequests();
   const darkMode = theme === 'dark';
 
-  const handleSignOut = async () => {
-    await signOut();
-    onClose();
-  };
+  const displayName = profile?.full_name?.trim() || profile?.username || 'My account';
+  const menus: { title: string; items: { icon: LucideIcon; label: string; action?: () => void; count?: number }[] }[] = [
+    {
+      title: 'Connections',
+      items: [
+        { icon: Contact, label: 'Contacts', action: onOpenContacts },
+        { icon: UserRoundPlus, label: 'Friend requests', action: onOpenFriendRequests, count: pendingCount },
+        { icon: Link2, label: 'Share my profile', action: onOpenInviteFriends },
+        { icon: Users, label: 'New group', action: onOpenCreateGroup },
+        { icon: Radio, label: 'New channel', action: onOpenCreateChannel },
+      ],
+    },
+    {
+      title: 'Study tools',
+      items: [
+        { icon: Phone, label: 'Voice sessions', action: onOpenCallsInbox },
+        { icon: Mic, label: 'Session recordings', action: onOpenRecordings },
+        { icon: Download, label: 'Downloaded', action: onOpenDownloaded },
+      ],
+    },
+  ];
 
-  const handleMenuClick = (action: () => void) => {
+  const openPanel = (action: () => void) => {
+    onClose();
     action();
-    onClose();
   };
-
-  const displayName = profile?.full_name || profile?.username || 'User';
 
   return (
-    <Sheet open={open} onOpenChange={() => onClose()}>
-      <SheetContent side="left" className="w-80 max-w-[88vw] border-r border-border bg-background p-0">
-        <div className="flex flex-col h-full">
-          {/* Header with user info */}
-          <div className="m-3 mt-6 rounded-[1.5rem] border border-primary/20 bg-primary/10 p-5 text-foreground">
+    <Sheet open={open} onOpenChange={visible => { if (!visible) onClose(); }}>
+      <SheetContent
+        side="left"
+        aria-describedby={undefined}
+        className="safe-top safe-bottom flex w-80 max-w-[90vw] flex-col gap-0 border-none bg-card p-0"
+      >
+        <SheetTitle className="sr-only">StudyGram menu</SheetTitle>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin">
+          <header className="border-b bg-accent/60 px-5 pb-5 pt-4">
+            <div className="mb-4 flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground" aria-hidden>
+              <BrandMark className="size-6" /> StudyGram
+            </div>
             <div className="flex items-center gap-3">
-              <Avatar
-                src={profile?.avatar_url}
-                name={displayName}
-                size="lg"
-              />
-              <div className="flex-1">
-                <h2 className="font-semibold text-lg">{displayName}</h2>
-                <p className="text-sm text-muted-foreground">
-                  @{profile?.username}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">Your study space</p>
+              <Avatar src={profile?.avatar_url} name={displayName} className="size-14" />
+              <div className="min-w-0">
+                <p dir="auto" className="truncate text-base font-semibold">{displayName}</p>
+                {profile?.username && <p className="truncate text-sm text-muted-foreground">@{profile.username}</p>}
               </div>
             </div>
-            <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-              <Sparkles className="h-4 w-4" />
-              <span>Learn together. Stay connected.</span>
-            </div>
-          </div>
-
-          {/* Menu items */}
-          <div className="flex-1 py-2 overflow-y-auto scrollbar-thin">
-
-
-
-            <p className="px-6 pt-3 pb-1 text-xs font-semibold text-muted-foreground">Connect & create</p>
-
-            <button
-              onClick={() => handleMenuClick(onOpenContacts)}
-              className="sg-sidebar-row"
-            >
-              <Contact className="h-5 w-5 text-muted-foreground" />
-              <span>Contacts</span>
-            </button>
-
-            <button
-              onClick={() => handleMenuClick(onOpenCreateGroup)}
-              className="sg-sidebar-row"
-            >
-              <Users className="h-5 w-5 text-muted-foreground" />
-              <span>New group</span>
-            </button>
-
-            <button
-              onClick={() => handleMenuClick(onOpenCreateChannel)}
-              className="sg-sidebar-row"
-            >
-              <Radio className="h-5 w-5 text-muted-foreground" />
-              <span>New channel</span>
-            </button>
-
-            <button
-              onClick={() => handleMenuClick(onOpenInviteFriends)}
-              className="sg-sidebar-row"
-            >
-              <UserPlus className="h-5 w-5 text-muted-foreground" />
-              <span>Share my profile</span>
-            </button>
-
-            {/* Friend requests */}
-            {onOpenFriendRequests && (
-              <button
-                onClick={() => handleMenuClick(onOpenFriendRequests)}
-                className="sg-sidebar-row"
-              >
-                <Heart className="h-5 w-5 text-muted-foreground" />
-                <span className="flex-1 text-left">Friend Requests</span>
-                {pendingCount > 0 && (
-                  <Badge variant="default" className="bg-primary text-primary-foreground text-xs h-5 min-w-5 flex items-center justify-center">
-                    {pendingCount}
-                  </Badge>
-                )}
-              </button>
-            )}
-
-            <p className="px-6 pb-2 pt-5 text-xs font-semibold text-muted-foreground">Sessions & resources</p>
-            <button
-              onClick={() => handleMenuClick(onOpenCallsInbox)}
-              className="sg-sidebar-row"
-            >
-              <Phone className="h-5 w-5 text-muted-foreground" />
-              <span>Voice sessions</span>
-            </button>
-
-            {onOpenRecordings && (
-              <button
-                onClick={() => handleMenuClick(onOpenRecordings)}
-                className="sg-sidebar-row"
-              >
-                <Mic className="h-5 w-5 text-muted-foreground" />
-                <span>Session recordings</span>
-              </button>
-            )}
-
-            {onOpenDownloaded && <button onClick={() => handleMenuClick(onOpenDownloaded)} className="sg-sidebar-row"><HardDrive className="h-5 w-5 text-muted-foreground" /><span>Downloaded</span></button>}
-            <Separator className="my-2" />
-            <p className="px-6 pt-1 pb-1 text-xs font-semibold text-muted-foreground">Your account</p>
-
-            <button
-              onClick={toggleTheme}
-              className="sg-sidebar-row"
-            >
-              {darkMode ? (
-                <Sun className="h-5 w-5 text-muted-foreground" />
-              ) : (
-                <Moon className="h-5 w-5 text-muted-foreground" />
+          </header>
+          <nav aria-label="StudyGram menu" className="divide-y divide-border px-2">
+            {menus.map(section => (
+              <section key={section.title} className="py-2">
+                <h3 className="px-3 pb-1 pt-2 text-xs font-semibold text-primary">{section.title}</h3>
+                {section.items.map(({icon: Icon, label, action, count}) => action && (
+                  <button type="button" key={label} className="sg-sidebar-row" onClick={() => openPanel(action)}>
+                    <Icon aria-hidden />
+                    <span className="flex-1">{label}</span>
+                    {!!count && <span className="sg-count">{count}</span>}
+                  </button>
+                ))}
+              </section>
+            ))}
+            <section className="py-2">
+              {onOpenSettings && (
+                <button type="button" className="sg-sidebar-row" onClick={() => openPanel(onOpenSettings)}>
+                  <Settings aria-hidden />Settings
+                </button>
               )}
-              <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
+              <button type="button" className="sg-sidebar-row" onClick={toggleTheme} role="switch" aria-checked={darkMode}>
+                {darkMode ? <Sun aria-hidden /> : <Moon aria-hidden />}
+                <span className="flex-1">Dark mode</span>
+                <span aria-hidden className="flex h-5 w-9 items-center rounded-full bg-muted-foreground/60 p-0.5 dark:bg-primary">
+                  <span className="block size-4 rounded-full bg-card transition-transform dark:translate-x-4 dark:bg-primary-foreground" />
+                </span>
+              </button>
+            </section>
+          </nav>
+          <Separator />
+          <div className="p-2">
+            <button type="button" className="sg-sidebar-row text-destructive hover:bg-destructive/10" onClick={async () => { await signOut(); onClose(); }}>
+              <LogOut aria-hidden />Sign out
             </button>
-
-
-
-          </div>
-
-          {/* Sign out */}
-          <div className="p-4 border-t border-border">
-            <div className="mb-3 flex items-center gap-2 px-3"><BrandMark className="h-6 w-6" /><span className="text-xs font-semibold text-muted-foreground">StudyGram</span></div>
-            <Button
-              variant="ghost"
-              className="w-full justify-start gap-4 text-destructive hover:text-destructive hover:bg-destructive/10"
-              onClick={handleSignOut}
-            >
-              <LogOut className="h-5 w-5" />
-              Sign Out
-            </Button>
           </div>
         </div>
       </SheetContent>

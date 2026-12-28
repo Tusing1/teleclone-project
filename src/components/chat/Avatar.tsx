@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Users, Radio } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePresence } from '@/hooks/usePresence';
@@ -26,65 +27,48 @@ const iconSizes = {
   xl: 'w-12 h-12'
 };
 
+const colors = [
+  'bg-indigo-600', 'bg-rose-600', 'bg-teal-700', 'bg-blue-600',
+  'bg-purple-600', 'bg-orange-700', 'bg-cyan-700', 'bg-pink-700',
+];
+
 export function Avatar({ src, name, size = 'md', isOnline, userId, className, type = 'user' }: AvatarProps) {
   const online = usePresence();
-  const actuallyOnline = !!userId && online.has(userId);
-  const initials = name
-    .split(' ')
-    .filter(Boolean)
-    .map(n => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
-
-  const colors = [
-    'bg-red-500', 'bg-orange-500', 'bg-amber-500', 'bg-yellow-500',
-    'bg-lime-500', 'bg-green-500', 'bg-emerald-500', 'bg-teal-500',
-    'bg-cyan-500', 'bg-sky-500', 'bg-blue-500', 'bg-indigo-500',
-    'bg-violet-500', 'bg-purple-500', 'bg-fuchsia-500', 'bg-pink-500'
-  ];
-
-  const colorIndex = name ? name.charCodeAt(0) % colors.length : 0;
-  const bgColor = type === 'group' ? 'bg-emerald-500' :
-    type === 'channel' ? 'bg-violet-500' :
-      colors[colorIndex];
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showOnline = type === 'user' && (userId ? online.has(userId) : isOnline);
+  const label = name?.trim() || (type === 'user' ? 'Contact' : type === 'group' ? 'Group' : 'Channel');
+  const words = label.split(/\s+/);
+  const initials = [words[0], words.length > 1 ? words[words.length - 1] : '']
+    .map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
+  const identity = userId || label;
+  const hue = Array.from(identity).reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % colors.length, 0);
+  const fallback = type === 'group' ? 'bg-teal-700' : type === 'channel' ? 'bg-violet-700' : colors[hue];
 
   return (
-    <div className={cn('relative flex-shrink-0', className)}>
-      {src ? (
+    <span className={cn('relative flex shrink-0', sizeClasses[size], className)}>
+      {src && failedUrl !== src ? (
         <img
           src={src}
-          alt={name}
-          className={cn(
-            'rounded-full object-cover',
-            sizeClasses[size]
-          )}
+          alt={label}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setFailedUrl(src)}
+          className="size-full rounded-full bg-secondary object-cover"
         />
       ) : (
-        <div
-          className={cn(
-            'rounded-full flex items-center justify-center text-primary-foreground font-medium',
-            sizeClasses[size],
-            bgColor
-          )}
-        >
-          {type === 'group' ? (
-            <Users className={iconSizes[size]} />
-          ) : type === 'channel' ? (
-            <Radio className={iconSizes[size]} />
-          ) : (
-            initials || '?'
-          )}
-        </div>
-      )}
-      {(userId || isOnline !== undefined) && type === 'user' && actuallyOnline && (
         <span
-          className={cn(
-            'absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-card',
-            'bg-online'
-          )}
-        />
+          aria-label={label}
+          role="img"
+          className={cn('flex size-full items-center justify-center rounded-full font-semibold text-white', fallback)}
+        >
+          {type === 'group' ? <Users aria-hidden className={iconSizes[size]} /> :
+            type === 'channel' ? <Radio aria-hidden className={iconSizes[size]} /> : initials}
+        </span>
       )}
-    </div>
+      {showOnline && (
+        <span role="img" aria-label="Online" className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-card bg-online" />
+      )}
+    </span>
   );
 }

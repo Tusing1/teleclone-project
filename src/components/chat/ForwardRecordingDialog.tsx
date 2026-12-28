@@ -66,14 +66,14 @@ export function ForwardRecordingDialog({
   const getConversationIcon = (conversation: ConversationWithDetails) => {
     if (conversation.type === 'channel') {
       return (
-        <div className="w-10 h-10 rounded-full bg-violet-500 flex items-center justify-center">
+        <div className="w-10 h-10 rounded-full bg-violet-700 flex items-center justify-center">
           <Radio className="w-5 h-5 text-white" />
         </div>
       );
     }
     if (conversation.type === 'group') {
       return (
-        <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center">
+        <div className="w-10 h-10 rounded-full bg-teal-700 flex items-center justify-center">
           <Users className="w-5 h-5 text-white" />
         </div>
       );
@@ -108,7 +108,7 @@ export function ForwardRecordingDialog({
 
         {/* Preview of recording */}
         {recording && (
-          <div className="p-3 bg-muted rounded-lg text-sm mb-2 flex items-center gap-3">
+          <div className="p-3 bg-secondary rounded-xl text-sm flex items-center gap-3">
             <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
               <Mic className="h-5 w-5 text-primary" />
             </div>
@@ -127,7 +127,7 @@ export function ForwardRecordingDialog({
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search chats..."
+            aria-label="Search chats" placeholder="Search chats"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -146,7 +146,7 @@ export function ForwardRecordingDialog({
                   onClick={() => handleForward(conversation.id)}
                   disabled={sending}
                   className={cn(
-                    'w-full flex items-center gap-3 p-2 rounded-lg hover:bg-accent transition-colors text-left',
+                    'w-full flex items-center gap-3 py-2.5 px-2 rounded-xl hover:bg-accent transition-colors text-left',
                     sending && 'opacity-50 cursor-not-allowed'
                   )}
                 >

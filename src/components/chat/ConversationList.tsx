@@ -1,6 +1,11 @@
-import { useState, useRef, useCallback } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  Archive, ArchiveRestore, ArrowLeft, Bookmark, CheckCheck, Image as ImageIcon, Link2,
+  LockKeyhole, Menu, MessageCircle, MoreVertical, Paperclip, PenLine, Radio, RefreshCw,
+  Search, Settings, Trash2, UserRoundPlus, Users, X,
+} from 'lucide-react';
 import { useLongPress } from '@/hooks/useLongPress';
-import { Archive, ArchiveRestore, Search, Edit, Menu, MoreVertical, Users, Radio, Trash2, RefreshCw, Home, Settings, Link2, Bookmark } from 'lucide-react';
+import { BrandMark } from '@/components/BrandMark';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Avatar } from './Avatar';
@@ -38,6 +43,147 @@ interface ConversationListProps {
   loading?: boolean;
 }
 
+const filters = [
+  { id: 'all', label: 'All', empty: 'No chats yet', icon: MessageCircle },
+  { id: 'unread', label: 'Unread', empty: 'All caught up', icon: CheckCheck },
+  { id: 'group', label: 'Groups', empty: 'No group chats yet', icon: Users },
+  { id: 'channel', label: 'Channels', empty: 'No channels yet', icon: Radio },
+  { id: 'archived', label: 'Archived', empty: 'No archived chats', icon: Archive },
+] as const;
+
+type Filter = (typeof filters)[number]['id'];
+
+const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const calendar = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+function formatTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  if (date.toDateString() === new Date().toDateString()) return clock.format(date);
+  return (Date.now() - date.getTime() < 604800000 ? weekday : calendar).format(date);
+}
+
+function describe(chat: ConversationWithDetails, me?: string) {
+  const direct = chat.type === 'direct';
+  const peer = direct ? chat.participants.find(p => p.user_id !== me)?.profile : null;
+  const title = direct ? peer?.full_name?.trim() || peer?.username || 'Unavailable contact' :
+    chat.name?.trim() || (chat.type === 'channel' ? 'Channel' : 'Group');
+  return { chat, peer, title, key: title.toLocaleLowerCase() };
+}
+
+function Preview({chat, me}: {chat: ConversationWithDetails; me?: string}) {
+  const message = chat.lastMessage;
+  if (!message) {
+    if (chat.type === 'direct') return <>No messages yet</>;
+    const count = chat.participants.length;
+    return <>{count} {chat.type === 'channel' ? 'subscriber' : 'member'}{count !== 1 && 's'}</>;
+  }
+  const attachment = message.message_type === 'image' ? 'Photo' : message.message_type === 'file' ? 'File' : null;
+  const Icon = message.is_encrypted ? LockKeyhole : attachment === 'Photo' ? ImageIcon : attachment === 'File' ? Paperclip : null;
+  return <>
+    {message.sender_id === me && <span className="font-medium text-primary">You</span>}
+    {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+    <bdi className="truncate">{message.is_encrypted ? 'Encrypted message' : attachment || message.content || 'Message'}</bdi>
+  </>;
+}
+
+type RowProps = Pick<ConversationListProps, 'onSelect' | 'onArchive' | 'onUnarchive' | 'onDeleteConversation'> & {
+  item: ReturnType<typeof describe>;
+  me?: string;
+  selected: boolean;
+  showUsername: boolean;
+};
+
+const ConversationRow = memo(function ConversationRow({
+  item, me, selected, showUsername, onSelect, onArchive, onUnarchive, onDeleteConversation,
+}: RowProps) {
+  const {chat, peer, title} = item;
+  const [open, setOpen] = useState(false);
+  const bind = useLongPress();
+  const isGroup = chat.type === 'group';
+  const isChannel = chat.type === 'channel';
+  const badge = chat.unreadCount || 0;
+  const timestamp = chat.lastMessage?.created_at || chat.updated_at;
+  return (
+    <li className={cn('sg-chat-row', (selected || open) && 'bg-accent')}>
+      <div
+        {...bind(() => setOpen(true))}
+        role="button" tabIndex={0}
+        aria-current={selected ? 'true' : undefined}
+        className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 py-2.5 pl-3.5 focus-visible:-outline-offset-2"
+        onClick={() => onSelect(chat.id)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (!event.repeat) onSelect(chat.id);
+          }
+        }}
+      >
+        <span aria-hidden className="flex">
+          <Avatar
+            name={title} userId={peer?.user_id}
+            src={chat.type === 'direct' ? peer?.avatar_url : chat.avatar_url}
+            type={isGroup ? 'group' : isChannel ? 'channel' : 'user'}
+            className="h-[3.25rem] w-[3.25rem]"
+          />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            {isGroup && <Users aria-label="Group" className="size-4 shrink-0 text-muted-foreground" />}
+            {isChannel && <Radio aria-label="Channel" className="size-4 shrink-0 text-muted-foreground" />}
+            <bdi className="truncate text-[0.975rem] font-semibold leading-5">{title}</bdi>
+            <time dateTime={timestamp} className={cn('ml-auto shrink-0 whitespace-nowrap text-xs tabular-nums',
+              badge ? 'font-semibold text-primary' : 'text-muted-foreground')}>{formatTime(timestamp)}</time>
+          </span>
+          <span className="mt-1 flex h-5 items-center gap-1.5">
+            <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-sm',
+              badge ? 'text-foreground' : 'text-muted-foreground')}>
+              {showUsername && peer?.username ?
+                <bdi className="truncate">@{peer.username}</bdi> : <Preview chat={chat} me={me} />}
+            </span>
+            {badge > 0 && <span className="sg-count" aria-label={badge + ' unread messages'}>{badge > 99 ? '99+' : badge}</span>}
+          </span>
+        </span>
+      </div>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="sg-icon-button text-muted-foreground" aria-label={'Chat options for ' + title}>
+            <MoreVertical aria-hidden className="size-[18px]" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" collisionPadding={10}>
+          <DropdownMenuItem onSelect={() => (chat.is_archived ? onUnarchive : onArchive)(chat.id)}>
+            {chat.is_archived ? <ArchiveRestore className="mr-3 size-[18px]" /> : <Archive className="mr-3 size-[18px]" />}
+            {chat.is_archived ? 'Unarchive' : 'Archive'}
+          </DropdownMenuItem>
+          {onDeleteConversation && (
+            <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => onDeleteConversation(chat.id)}>
+              <Trash2 className="mr-3 size-[18px]" />Delete for me
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+});
+
+function InboxSkeleton() {
+  return (
+    <div role="status" aria-label="Loading chats">
+      {Array.from({length:6},(_,i) => (
+        <div key={i} aria-hidden className="flex items-center gap-3 px-3.5 py-2.5">
+          <Skeleton className="size-[3.25rem] shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <Skeleton className={cn('h-3.5',i%2 ? 'w-1/2' : 'w-1/3')} />
+            <Skeleton className={cn('h-3',i%3 ? 'w-2/3' : 'w-4/5')} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ConversationList({
   conversations,
   selectedId,
@@ -45,7 +191,6 @@ export function ConversationList({
   onNewChat,
   onMenuClick,
   onDeleteConversation, archived, onArchive, onUnarchive,
-  getUserRole,
   onRefresh,
   onOpenFindFriends,
   onOpenSavedMessages,
@@ -108,350 +253,162 @@ export function ConversationList({
 
   const progress = Math.min(pullDistance / threshold, 1);
 
-  const [filter, setFilter] = useState<'all' | 'unread' | 'group' | 'channel' | 'archived'>('all');
-  const filteredConversations = filter === 'archived' ? archived : conversations.filter(conv => filter === 'all' || (filter === 'unread' ? (conv.unreadCount || 0) > 0 : conv.type === filter));
-
-  const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } else if (diffDays < 7) {
-      return date.toLocaleDateString([], { weekday: 'short' });
-    }
-    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  };
-
-  const [menu, setMenu] = useState<string | null>(null);
-  const bind = useLongPress();
-  const actions = (conv:ConversationWithDetails) => (
-    <DropdownMenu open={menu === conv.id} onOpenChange={open => setMenu(open ? conv.id : null)}>
-      <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
-        <Button aria-label="Chat options" variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground">
-          <MoreVertical className="h-5 w-5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={e => e.stopPropagation()}>
-        <DropdownMenuItem className="min-h-11" onSelect={() => (conv.is_archived ? onUnarchive : onArchive)(conv.id)}>
-          {conv.is_archived ? <ArchiveRestore className="mr-2 h-4 w-4"/> : <Archive className="mr-2 h-4 w-4"/>}
-          {conv.is_archived ? 'Unarchive' : 'Archive'}
-        </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => onDeleteConversation?.(conv.id)}>
-          <Trash2 className="mr-2 h-4 w-4"/>Delete for me
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+  const [filter, setFilter] = useState<Filter>('all');
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const source = filter === 'archived' ? archived : conversations;
+  const {items, titles, unread} = useMemo(() => {
+    const items = source.map(chat => describe(chat, user?.id));
+    const titles = new Map<string, number>();
+    for (const {key} of items) titles.set(key, (titles.get(key) || 0) + 1);
+    const unread = conversations.filter(chat => !!chat.unreadCount).length;
+    return {items, titles, unread};
+  },[source,user?.id,conversations]);
+  const needle = query.trim().toLocaleLowerCase().replace(/^@/, '');
+  const visible = items.filter(({chat,key,peer}) =>
+    (filter === 'all' || filter === 'archived' || (filter === 'unread' ? !!chat.unreadCount : chat.type === filter)) &&
+    (!needle || key.includes(needle) || peer?.username?.toLocaleLowerCase().includes(needle))
   );
-  const renderConversationItem = (conv: ConversationWithDetails) => {
-    // Group conversation rendering
-    if (conv.type === 'group') {
-      const lastMessageTime = conv.lastMessage?.created_at || conv.updated_at;
-      const lastMessageText = conv.lastMessage?.content || 'No messages yet';
-      const memberCount = conv.participants.length;
-
-      return (
-        <div
-          key={conv.id}
-          onClick={() => onSelect(conv.id)}
-          {...bind(() => setMenu(conv.id))}
-          className={cn(
-            'flex items-center gap-3 p-3.5 cursor-pointer transition-colors group rounded-[1.25rem] mx-3 my-2 bg-card/70',
-            'border border-transparent',
-            'hover:bg-secondary',
-            'hover:border-border',
-            'active:scale-[0.99]',
-            'select-none',
-            selectedId === conv.id && 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary/30 shadow-lg shadow-primary/10'
-          )}
-        >
-          {conv.avatar_url ? (
-            <img
-              src={conv.avatar_url}
-              alt={conv.name || 'Group'}
-              className="w-12 h-12 rounded-full object-cover ring-2 ring-white/10 group-hover:ring-primary/30 transition-all"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center ring-2 ring-white/10 group-hover:ring-emerald-400/50 transition-all shadow-lg shadow-emerald-500/20">
-              <Users className="w-6 h-6 text-white" />
-            </div>
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold truncate text-foreground transition-colors">{conv.name}</span>
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-                  {formatTime(lastMessageTime)}
-                </span>
-                {actions(conv)}
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground truncate">
-              {memberCount} members • {conv.lastMessage?.message_type === 'image' ? '📷 Photo' :
-                conv.lastMessage?.message_type === 'file' ? '📎 File' :
-                  lastMessageText}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    // Channel conversation rendering
-    if (conv.type === 'channel') {
-      const lastMessageTime = conv.lastMessage?.created_at || conv.updated_at;
-      const lastMessageText = conv.lastMessage?.content || 'No messages yet';
-      const subscriberCount = conv.participants.length;
-
-      return (
-        <div
-          key={conv.id}
-          onClick={() => onSelect(conv.id)}
-          {...bind(() => setMenu(conv.id))}
-          className={cn(
-            'flex items-center gap-3 p-3.5 cursor-pointer transition-colors group rounded-[1.25rem] mx-3 my-2 bg-card/70',
-            'border border-transparent',
-            'hover:bg-secondary',
-            'hover:border-border',
-            'active:scale-[0.99]',
-            'select-none',
-            selectedId === conv.id && 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary/30 shadow-lg shadow-primary/10'
-          )}
-        >
-          {conv.avatar_url ? (
-            <img
-              src={conv.avatar_url}
-              alt={conv.name || 'Channel'}
-              className="w-12 h-12 rounded-full object-cover ring-2 ring-white/10 group-hover:ring-primary/30 transition-all"
-            />
-          ) : (
-            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-violet-400 to-violet-600 flex items-center justify-center ring-2 ring-white/10 group-hover:ring-violet-400/50 transition-all shadow-lg shadow-violet-500/20">
-              <Radio className="w-6 h-6 text-white" />
-            </div>
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold truncate text-foreground transition-colors">{conv.name}</span>
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-                  {formatTime(lastMessageTime)}
-                </span>
-                {actions(conv)}
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground truncate">
-              {subscriberCount} subscribers • {conv.lastMessage?.message_type === 'image' ? '📷 Photo' :
-                conv.lastMessage?.message_type === 'file' ? '📎 File' :
-                  lastMessageText}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    // Regular direct conversation rendering
-    const otherParticipant = conv.participants.find(p => p.user_id !== user?.id);
-    const otherProfile = otherParticipant?.profile ?? { user_id:otherParticipant?.user_id || '', full_name:'Unavailable contact', username:'Contact', avatar_url:null, last_seen:null };
-    const displayName = otherProfile.full_name || otherProfile.username;
-    const lastMessageTime = conv.lastMessage?.created_at || conv.updated_at;
-    const lastMessageText = conv.lastMessage?.content || 'No messages yet';
-
-    return (
-      <div
-        key={conv.id}
-        onClick={() => onSelect(conv.id)}
-        {...bind(() => setMenu(conv.id))}
-        className={cn(
-          'flex items-center gap-3 p-3.5 cursor-pointer transition-colors group rounded-[1.25rem] mx-3 my-2 bg-card/70',
-          'border border-transparent',
-          'hover:bg-secondary',
-          'hover:border-border',
-          'active:scale-[0.99]',
-          'select-none',
-          selectedId === conv.id && 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary/30 shadow-lg shadow-primary/10'
-        )}
-      >
-        <div className="ring-2 ring-white/10 group-hover:ring-primary/30 transition-all rounded-full">
-          <Avatar
-            src={otherProfile.avatar_url}
-            name={displayName}
-            userId={otherProfile.user_id}
-          />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold truncate text-foreground transition-colors">{displayName}</span>
-            <div className="flex shrink-0 items-center gap-1">
-              <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-                {formatTime(lastMessageTime)}
-              </span>
-              {actions(conv)}
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground truncate">
-            {conv.lastMessage?.sender_id === user?.id && (
-              <span className="text-primary">You: </span>
-            )}
-            {conv.lastMessage?.message_type === 'image' ? '📷 Photo' :
-              conv.lastMessage?.message_type === 'file' ? '📎 File' :
-                lastMessageText}
-          </p>
-        </div>
-      </div>
-    );
+  const active = filters.find(item => item.id === filter)!;
+  const Illustration = needle ? Search : active.icon;
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery('');
+    requestAnimationFrame(() => searchButton.current?.focus({preventScroll:true}));
   };
-
-  const renderSkeleton = () => (
-    <div className="space-y-1">
-      {[1, 2, 3, 4, 5, 6].map((i) => (
-        <div key={i} className="flex items-center gap-3 p-3">
-          <Skeleton className="w-12 h-12 rounded-full shrink-0" />
-          <div className="flex-1 space-y-2 min-w-0">
-            <div className="flex items-center justify-between gap-2 gap-2">
-              <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-3 w-12" />
-            </div>
-            <Skeleton className="h-3 w-3/4" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+  const choose = (next: Filter) => {
+    setFilter(next);
+    if (containerRef.current) containerRef.current.scrollTop = 0;
+  };
 
   return (
-    <div className="relative flex flex-col h-full bg-background">
-      {/* Compact mobile-first header */}
-      <div className="px-4 pt-5 pb-3 bg-background">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onMenuClick}
-              aria-label="Open StudyGram menu"
-              className="sg-icon-button"
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
-            <BrandMark className="h-10 w-10" />
-            <div>
-              <p className="text-lg font-bold tracking-tight text-foreground">StudyGram</p>
-              <p className="text-xs text-muted-foreground">Study together</p>
-            </div>
+    <div className="sg-inbox relative flex h-full min-h-0 flex-1 flex-col bg-card text-card-foreground">
+      <header className="shrink-0 border-b border-border">
+        {searching ? (
+          <div role="search" className="flex min-h-14 items-center gap-1 px-1.5">
+            <button type="button" className="sg-icon-button" onClick={closeSearch} aria-label="Close search">
+              <ArrowLeft aria-hidden className="size-[22px]" />
+            </button>
+            <input
+              autoFocus aria-label="Search chats" placeholder="Search chats or usernames"
+              className="h-10 min-w-0 flex-1 rounded-xl bg-secondary px-3 text-base placeholder:text-muted-foreground focus-visible:outline-ring"
+              value={query} onChange={e => setQuery(e.currentTarget.value)}
+              onKeyDown={e => { if (e.key === 'Escape') closeSearch(); }}
+            />
+            {query && <button type="button" className="sg-icon-button" aria-label="Clear search" onClick={() => setQuery('')}>
+              <X aria-hidden className="size-5" />
+            </button>}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {onOpenGlobalSearch && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onOpenGlobalSearch}
-                aria-label="Search StudyGram"
-                className="sg-icon-button"
-              >
-                <Search className="h-5 w-5" />
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="px-5 pb-4 pt-2">
-        <div className="mb-4 flex items-end justify-between">
-          <h1 className="text-[2rem] font-bold leading-none tracking-tight text-foreground">Your circle<span className="text-primary">.</span></h1>
-          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{conversations.length} chats</span>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Filter conversations">
-          {([{ id: 'all', label: 'All chats' }, { id: 'unread', label: 'Unread' }, { id: 'group', label: 'Groups' }, { id: 'channel', label: 'Channels' }, { id:'archived',label:'Archived' }] as const).map(tab => (
-            <button key={tab.id} onClick={() => setFilter(tab.id)} aria-pressed={filter === tab.id} className={cn('shrink-0 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors', filter === tab.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground')}>{tab.label}</button>
-          ))}
-        </div>
-      </div>
-      <NowPlayingBar onOpenSource={source => onSelect(source.conversationId)} />
-      <StudyTermReminder onReview={() => onOpenEditProfile?.()} />
-      {/* Conversation list with pull-to-refresh */}
-      <div
-        ref={containerRef}
-        className="flex-1 overflow-y-auto scrollbar-thin relative pb-28 md:pb-0"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-      >
-        {/* Pull to refresh indicator */}
-        {(pullDistance > 10 || isRefreshing) && (
-          <div
-            className="absolute left-0 right-0 flex justify-center pointer-events-none z-50"
-            style={{
-              top: Math.min(pullDistance - 40, threshold - 20),
-              opacity: progress
-            }}
-          >
-            <div className={cn(
-              "w-10 h-10 rounded-full bg-card border border-border shadow-lg flex items-center justify-center",
-              isRefreshing && "animate-spin"
-            )}>
-              <RefreshCw
-                className="h-5 w-5 text-primary"
-                style={{
-                  transform: isRefreshing ? undefined : `rotate(${progress * 360}deg)`
-                }}
-              />
-            </div>
+        ) : (
+          <div className="flex min-h-14 items-center gap-2 px-1.5">
+            <button type="button" onClick={onMenuClick} aria-label="Open StudyGram menu" className="sg-icon-button">
+              <Menu aria-hidden className="size-[23px]" />
+            </button>
+            <span aria-hidden><BrandMark className="size-7" /></span>
+            <h1 className="min-w-0 flex-1 truncate text-xl font-bold tracking-tight">StudyGram</h1>
+            <button type="button" ref={searchButton} onClick={() => setSearching(true)} aria-label="Search StudyGram" className="sg-icon-button">
+              <Search aria-hidden className="size-[22px]" />
+            </button>
           </div>
         )}
-
-        {/* Content with pull offset */}
-        <div style={{ transform: `translateY(${pullDistance}px)` }}>
-          {loading ? (
-            renderSkeleton()
-          ) : filteredConversations.length === 0 ? (
-            <div className="p-4 text-center text-muted-foreground">
-              <p>{filter === 'all' ? 'Your circle starts here.' : filter === 'unread' ? 'All caught up. No unread chats.' : filter === 'archived' ? 'No archived chats.' : `No ${filter === 'group' ? 'groups' : 'channels'} here yet.`}</p>
-              <Button
-                variant="link"
-                onClick={onNewChat}
-                className="text-primary"
-              >
-                Start a new chat
-              </Button>
-            </div>
+        <div role="group" className="sg-filters" aria-label="Filter conversations">
+          {filters.map(tab => (
+            <button type="button" key={tab.id} aria-pressed={filter === tab.id}
+              aria-label={tab.id === 'archived' ? 'Archived chats' : undefined}
+              title={tab.id === 'archived' ? 'Archived chats' : undefined}
+              onClick={() => choose(tab.id)}
+            >
+              {tab.id === 'archived' ? <Archive aria-hidden className="size-[18px]" /> : <><tab.icon aria-hidden className="sg-filter-icon size-[18px]" /><span className="sg-filter-label">{tab.label}</span></>}
+              {tab.id === 'unread' && unread > 0 &&
+                <span className="sg-count" aria-label={unread + ' unread chats'}>{unread > 99 ? '99+' : unread}</span>}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div
+        ref={containerRef}
+        className="scrollbar-thin relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => {setPullDistance(0); setIsPulling(false);}}
+      >
+        {(pullDistance > 10 || isRefreshing) && (
+          <div role="status" aria-label={isRefreshing ? 'Refreshing chats' : 'Pull to refresh'}
+            className="pointer-events-none absolute inset-x-0 z-10 flex justify-center"
+            style={{top:Math.min(pullDistance - 44, threshold - 30),opacity:progress}}>
+            <span className="grid size-10 place-items-center rounded-full border bg-card text-primary shadow-sm">
+              <RefreshCw className={cn('size-5',isRefreshing && 'animate-spin')}
+                style={{transform:isRefreshing ? undefined : 'rotate(' + progress * 360 + 'deg)'}} />
+            </span>
+          </div>
+        )}
+        <div className="flex min-h-full flex-col" style={pullDistance ? {transform:'translateY(' + pullDistance + 'px)'} : undefined}>
+          <div className="sg-inbox-extras">
+            <NowPlayingBar onOpenSource={source => onSelect(source.conversationId)} />
+            <StudyTermReminder onReview={() => onOpenEditProfile?.()} />
+          </div>
+          {searching && onOpenGlobalSearch && (
+            <button className="flex min-h-12 items-center gap-3 border-b px-4 text-sm font-medium text-primary hover:bg-accent"
+              onClick={() => {setSearching(false);setQuery('');onOpenGlobalSearch();}}>
+              <Users className="size-5" aria-hidden />Search my connections
+            </button>
+          )}
+          {loading ? <InboxSkeleton /> : visible.length === 0 ? (
+            <section className="my-auto flex flex-col items-center gap-2 px-5 py-8 text-center">
+              <span className="mb-2 grid size-16 place-items-center rounded-full bg-accent text-primary">
+                <Illustration aria-hidden className="size-8" strokeWidth={1.6} />
+              </span>
+              <h2 role="status" className="text-lg font-semibold tracking-tight">{needle ? 'No matching chats' : active.empty}</h2>
+              <p className="max-w-[16rem] text-sm leading-5 text-muted-foreground">
+                {needle ? 'Try another name or change the filter.' :
+                  filter === 'all' ? 'Message a connection or share your profile to get started.' :
+                  filter === 'archived' ? 'Hold a chat and choose Archive to move it here.' :
+                  filter === 'unread' ? 'New unread messages will appear here.' :
+                  filter === 'group' ? 'Create a study group from the menu.' : 'Create a channel or open an invite link.'}
+              </p>
+              {filter === 'all' && !needle ? (
+                <Button className="mt-3 rounded-full px-5" onClick={onNewChat}>
+                  <PenLine aria-hidden />New message
+                </Button>
+              ) : (
+                <Button variant="link" onClick={() => {choose('all'); setQuery('');}}>Show all chats</Button>
+              )}
+            </section>
           ) : (
-            filteredConversations.map(renderConversationItem)
+            <ul aria-label={active.label + ' chats'} className="pb-3">
+              {visible.map(item => (
+                <ConversationRow key={item.chat.id} item={item} me={user?.id}
+                  showUsername={(titles.get(item.key) ?? 0) > 1}
+                  selected={item.chat.id === selectedId || (!!selectedId && !!item.chat.historyIds?.includes(selectedId))}
+                  onSelect={onSelect} onArchive={onArchive} onUnarchive={onUnarchive} onDeleteConversation={onDeleteConversation}
+                />
+              ))}
+            </ul>
           )}
         </div>
       </div>
 
-      {/* Mobile bottom tab bar: keep the most-used student actions within thumb reach. */}
-      <nav className="absolute inset-x-3 bottom-3 z-50 sg-dock px-2 py-2 md:static md:mx-3 md:mb-3 md:block" aria-label="StudyGram navigation">
-        <div className="grid grid-cols-5 items-center gap-1">
-          <button type="button" className="flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-primary" aria-current="page">
-            <Home className="h-5 w-5" />
-            <span className="text-[10px] font-semibold">Home</span>
-          </button>
-
-          <button type="button" onClick={() => onOpenFindFriends?.()} className="relative flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:text-foreground" aria-label={pendingLikesCount?'Friend requests':'Share my profile'}>
-            <Link2 className="h-5 w-5" />
-            <span className="text-[10px] font-medium">{pendingLikesCount?'Requests':'Connect'}</span>
-            {pendingLikesCount > 0 && (
-              <span className="absolute right-2 top-0 min-w-4 rounded-full bg-pink-500 px-1 text-[9px] font-bold text-white">{pendingLikesCount}</span>
-            )}
-          </button>
-
-          <button type="button" onClick={() => onOpenMessageFriends?.()} className="flex h-12 w-12 items-center justify-center justify-self-center rounded-2xl bg-[#d6f58b] text-[#192313] shadow-lg shadow-black/10 transition-transform hover:scale-105 active:scale-95" aria-label="New message">
-            <Edit className="h-6 w-6" />
-          </button>
-
-          <button type="button" onClick={() => onOpenSavedMessages?.()} className="flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:text-foreground" aria-label="Saved messages">
-            <Bookmark className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Saved</span>
-          </button>
-
-          <button type="button" onClick={() => onOpenSettings?.()} className="flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-muted-foreground transition-colors hover:text-foreground" aria-label="Open settings">
-            <Settings className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Settings</span>
-          </button>
-        </div>
+      <nav className="sg-dock" aria-label="StudyGram navigation">
+        <button type="button" aria-current="page" onClick={() => {choose('all');setSearching(false);setQuery('');}}>
+          <MessageCircle aria-hidden className="fill-primary/15" /><span className="sg-dock-label">Chats</span>
+        </button>
+        <button type="button" onClick={onOpenFindFriends} aria-label={pendingLikesCount ? 'Friend requests' : 'Share my profile'}>
+          <span className="relative">
+            {pendingLikesCount ? <UserRoundPlus aria-hidden /> : <Link2 aria-hidden />}
+            {pendingLikesCount > 0 && <span className="sg-count absolute -right-3 -top-1.5 ring-2 ring-card">{pendingLikesCount > 99 ? '99+' : pendingLikesCount}</span>}
+          </span>
+          <span className="sg-dock-label">{pendingLikesCount ? 'Requests' : 'Connect'}</span>
+        </button>
+        <button type="button" onClick={onOpenMessageFriends || onNewChat} className="sg-compose" aria-label="New message">
+          <PenLine aria-hidden />
+        </button>
+        <button type="button" onClick={onOpenSavedMessages} aria-label="Saved messages">
+          <Bookmark aria-hidden /><span className="sg-dock-label">Saved</span>
+        </button>
+        <button type="button" onClick={onOpenSettings} aria-label="Open settings">
+          <Settings aria-hidden /><span className="sg-dock-label">Settings</span>
+        </button>
       </nav>
     </div>
   );
 }
-import { BrandMark } from '@/components/BrandMark';

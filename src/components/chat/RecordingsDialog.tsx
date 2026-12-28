@@ -33,12 +33,12 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
 
   const getRecordingIcon = (callType: string) => {
     if (callType === 'livestream') {
-      return <Radio className="h-5 w-5 text-red-500" />;
+      return <Radio className="h-5 w-5 text-destructive" />;
     }
     if (callType === 'video') {
-      return <Video className="h-5 w-5 text-blue-500" />;
+      return <Video className="h-5 w-5 text-primary" />;
     }
-    return <Mic className="h-5 w-5 text-green-500" />;
+    return <Mic className="h-5 w-5 text-primary" />;
   };
 
   const getRecordingTitle = (rec: Recording) => {
@@ -90,7 +90,7 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search recordings..."
+            aria-label="Search recordings" placeholder="Search recordings"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -98,7 +98,7 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
         </div>
 
         {/* Recordings List */}
-        <ScrollArea className="flex-1 -mx-6 px-6">
+        <ScrollArea className="min-h-0 -mx-2 px-2">
           <div className="space-y-2 pb-4">
             {loading ? (
               // Loading skeleton
@@ -125,7 +125,7 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
               filteredRecordings.map((rec) => (
                 <div
                   key={rec.id}
-                  className="flex items-start gap-3 p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                  className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-secondary/70"
                 >
                   {/* Icon */}
                   <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
@@ -133,11 +133,11 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
                   </div>
 
                   {/* Info */}
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-[8rem]">
                     <h4 className="font-medium truncate">
                       {getRecordingTitle(rec)}
                     </h4>
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mt-1">
                       <span className="flex items-center gap-1">
                         <Calendar className="h-3 w-3" />
                         {format(new Date(rec.started_at), 'MMM d, yyyy')}
@@ -150,22 +150,22 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-1 flex-shrink-0">
+                  <div className="ml-auto flex items-center gap-1 shrink-0">
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
+                      className="size-11"
                       onClick={() => handleDownload(rec)}
-                      title="Open / save offline"
+                      aria-label="Open or save offline" title="Open or save offline"
                     >
                       <Download className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
+                      className="size-11"
                       onClick={() => handleForward(rec)}
-                      title="Forward"
+                      aria-label="Forward recording" title="Forward"
                     >
                       <Forward className="h-4 w-4" />
                     </Button>

@@ -42,7 +42,7 @@ export function useMessages(
       })) };
     });
   },[queryKey,queryClient]);
-  const lockedContent = encryptionLoading ? '🔒 Unlocking encrypted message…' : encryptionError || '🔒 This encrypted message cannot be unlocked on this device.';
+  const lockedContent = encryptionLoading ? 'Opening message…' : 'Earlier message unavailable on this device';
 
   const fetchCommentCounts = useCallback(async (messageIds: string[]) => {
     if (!linkedDiscussionId || messageIds.length === 0) return {};
@@ -96,11 +96,11 @@ export function useMessages(
             if (decrypted) {
               content = decrypted;
             } else {
-              content = '🔒 [Encrypted message - unable to decrypt]';
+              content = lockedContent;
             }
           } catch (err) {
             console.error('Failed to decrypt message:', err);
-            content = '🔒 [Encrypted message - decryption failed]';
+            content = lockedContent;
           }
         }
         
@@ -196,11 +196,11 @@ export function useMessages(
               if (decrypted) {
                 content = decrypted;
               } else {
-                content = '🔒 [Encrypted message - unable to decrypt]';
+                content = lockedContent;
               }
             } catch (err) {
               console.error('Failed to decrypt realtime message:', err);
-              content = '🔒 [Encrypted message - decryption failed]';
+              content = lockedContent;
             }
           }
 

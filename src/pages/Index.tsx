@@ -1,3 +1,4 @@
+import '@/thread.css';
 import { isNative } from '@/lib/mobile';
 import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -355,8 +356,8 @@ export default function Index() {
         {/* Conversation list */}
         <div
           className={cn(
-            'relative w-full md:w-80 lg:w-96 border-r border-border flex-shrink-0 transition-all',
-            !showChatList && 'hidden md:block'
+            'relative flex min-h-0 flex-col w-full md:w-[340px] lg:w-[380px] xl:w-[400px] md:border-r border-border flex-shrink-0 bg-card',
+            !showChatList && 'hidden md:flex'
           )}
         >
           {inboxError && <button className="p-3 w-full bg-destructive/10" onClick={() => void refetchConversations()}>Couldn’t load chats. Tap to retry.</button>}
@@ -428,7 +429,7 @@ export default function Index() {
           ) : showRecordings ? (
             <Suspense fallback={<div role="status" className="p-6 text-muted-foreground">Opening recordings…</div>}><RecordingsView onBack={() => setShowRecordings(false)} /></Suspense>
           ) : (
-            <EmptyState />
+            <EmptyState onNew={()=>setShowNewChat(true)} onShare={()=>setShowInviteFriends(true)} />
           )}
         </div>
 

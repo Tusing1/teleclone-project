@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
-import { generateKeyPair, exportPublicKey, getStoredPrivateKey, storePrivateKey, publicKeyFromPrivate, publicKeyIdentity, importPublicKey, deriveSharedKey, encryptMessage, decryptMessage, EncryptionMetadata } from './encryption';
-type Session = { privateKey: CryptoKey | null; publicKey: string | null; initialized: boolean; loading: boolean; error: string | null };
+import { deviceAnchor, setDeviceAnchor, historyKeys, generateKeyPair, getStoredPrivateKey, storePrivateKey, publicKeyFromPrivate, publicKeyIdentity, importPublicKey, deriveSharedKey, encryptMessage, decryptMessage, EncryptionMetadata } from './encryption';
+type Session = { primary?: string; history?: CryptoKey[]; privateKey: CryptoKey | null; publicKey: string | null; initialized: boolean; loading: boolean; error: string | null };
 const empty: Session = { privateKey: null, publicKey: null, initialized: false, loading: true, error: null };
 const signedOut: Session = { ...empty, loading: false };
 const sessions = new Map<string, Session>();
@@ -16,6 +16,24 @@ export async function getRecipientPublicKey(id: string): Promise<string | null> 
   if (error) throw new Error('Could not check encryption keys. Please retry when connected.');
   return data?.public_key || null;
 }
+async function enroll(id:string,primary:string,pub:string) {
+  if (await deviceAnchor(id) !== publicKeyIdentity(primary)) throw new Error('Account key differs from this device. No key was replaced.');
+  const {data,error} = await supabase.rpc('study_chat_device',{p_primary:primary,p_device:pub});
+  if (error || !data) throw new Error('Could not connect this device. Check your connection and retry.');
+}
+export async function disconnectDevice(id:string) {
+  await pending.get(id);
+  const session = sessions.get(id);
+  sessions.delete(id);
+  if (!session?.primary || !session.publicKey) return;
+  await supabase.rpc('study_chat_device',{p_primary:session.primary,p_device:session.publicKey,p_remove:true})
+    .abortSignal(AbortSignal.timeout(4000));
+}
+export async function chatKeys(peer:string) {
+  const {data,error} = await supabase.rpc('study_chat_keys',{p_peer:peer});
+  if (error || !data) throw new Error('Cannot reach private chat. Check your connection and retry.');
+  return data;
+}
 export function loadEncryption(id: string, create = false): Promise<boolean> {
   const active = pending.get(id);
   if (active) {
@@ -30,26 +48,30 @@ export function loadEncryption(id: string, create = false): Promise<boolean> {
     let publicKey: string | null = null;
     try {
       privateKey = await getStoredPrivateKey(id);
-      const remote = await getRecipientPublicKey(id);
+      let remote = await getRecipientPublicKey(id);
+      if (!privateKey && create) {
+        privateKey = (await generateKeyPair()).privateKey;
+        if (remote) await setDeviceAnchor(id,remote);
+        await storePrivateKey(id,privateKey);
+      }
       if (privateKey) publicKey = await publicKeyFromPrivate(privateKey);
-      if (remote && !privateKey) throw new Error('Encrypted chats need the original device key. This browser does not have it; your existing key has not been replaced.');
-      if (remote && publicKey && publicKeyIdentity(remote) !== publicKeyIdentity(publicKey)) throw new Error('This device key differs from your account key. Existing keys are preserved; use the original device to recover encrypted chats.');
-      if (!remote && create) {
-        if (!privateKey) {
-          const pair = await generateKeyPair();
-          privateKey = pair.privateKey;
-          publicKey = await exportPublicKey(pair.publicKey);
-          await storePrivateKey(id, privateKey);
-        }
-        // INSERT never replaces a key published by another device.
-        const { error } = await supabase.from('user_encryption_keys').insert({ user_id: id, public_key: publicKey!, key_created_at: new Date().toISOString() });
-        if (error) {
-          const latest = await getRecipientPublicKey(id);
-          if (!latest || publicKeyIdentity(latest) !== publicKeyIdentity(publicKey!)) throw new Error('Encryption setup changed on another device. No published key was replaced.');
+      if (!remote && create && publicKey) {
+        // Two new installations can race to insert. Never replace the winning key.
+        const {error} = await supabase.from('user_encryption_keys').insert({
+          user_id:id,public_key:publicKey,key_created_at:new Date().toISOString()
+        });
+        remote = error ? await getRecipientPublicKey(id) : publicKey;
+        if (!remote) throw new Error('Could not set up private chat. Retry when connected.');
+        if (error?.code === '23505' && publicKeyIdentity(remote)!==publicKeyIdentity(publicKey)) {
+          await setDeviceAnchor(id,remote);
         }
       }
-      publish(id, { privateKey, publicKey, initialized: !!privateKey && !!publicKey && (!!remote || create), loading: false, error: null });
-      return !!privateKey && !!publicKey && (!!remote || create);
+      const secondary = remote && publicKey && publicKeyIdentity(remote)!==publicKeyIdentity(publicKey);
+      if (secondary) await enroll(id,remote!,publicKey!);
+      const initialized = !!privateKey && !!publicKey && !!remote;
+      const history = await historyKeys(id);
+      publish(id,{privateKey,publicKey,primary:secondary ? remote! : undefined,history,initialized,loading:false,error:null});
+      return initialized;
     } catch (error) {
       publish(id, { privateKey, publicKey, initialized: false, loading: false, error: error instanceof Error ? error.message : 'Encryption unavailable' });
       return false;
@@ -75,18 +97,54 @@ export async function encryptForAccount(id: string, recipientId: string, content
   if (!encryptionSnapshot(id).initialized) await loadEncryption(id,true);
   const session = encryptionSnapshot(id);
   if (!session.privateKey || !session.publicKey || session.error) throw new Error(session.error || 'Encryption is still starting. Please retry.');
-  const [ownPublished,recipientPublicKey] = await Promise.all([getRecipientPublicKey(id),getRecipientPublicKey(recipientId)]);
-  if (!ownPublished || publicKeyIdentity(ownPublished) !== publicKeyIdentity(session.publicKey)) throw new Error('Your encryption key changed on another device. Message was not sent.');
-  if (!recipientPublicKey) throw new Error('This contact has not set up encryption yet. Ask them to open StudyGram while online, then retry.');
-  const { ciphertext, iv } = await encryptMessage(content, await sharedKey(session.privateKey, recipientPublicKey));
-  return { encryptedContent: ciphertext, metadata: { iv, senderPublicKey: session.publicKey, recipientPublicKey } };
+  const accounts = await chatKeys(recipientId);
+  const mine = accounts.find(k => k.user_id===id);
+  const peer = accounts.find(k => k.user_id===recipientId);
+  const localId = publicKeyIdentity(session.publicKey);
+  if (!mine || publicKeyIdentity(mine.public_key)!==publicKeyIdentity(session.primary || session.publicKey)) {
+    throw new Error('Account key changed. Message was not sent.');
+  }
+  if (session.primary && !mine.devices.some(k=>publicKeyIdentity(k)===localId)) {
+    await enroll(id,session.primary,session.publicKey);
+  }
+  if (!peer) throw new Error('Ask this contact to open StudyGram while online, then retry.');
+  const recipientPublicKey = peer.public_key;
+  const primaryId = publicKeyIdentity(recipientPublicKey);
+  const targets = new Map<string,string>();
+  for (const key of [mine.public_key,...mine.devices,...peer.devices]) {
+    const identity = publicKeyIdentity(key);
+    if (identity!==primaryId && identity!==localId) targets.set(identity,key);
+  }
+  // Every device gets an independent encrypted copy using the existing Web Crypto flow.
+  // Keep the main envelope readable by the original installation.
+  const seal = async (target:string) => encryptMessage(content, await sharedKey(session.privateKey!,target));
+  const [{ciphertext,iv},copies] = await Promise.all([
+    seal(recipientPublicKey),
+    Promise.all([...targets.values()].map(async target=>({target,...await seal(target)})))
+  ]);
+  const metadata: EncryptionMetadata = {iv,senderPublicKey:session.publicKey,recipientPublicKey};
+  if (copies.length) metadata.copies = copies;
+  return {encryptedContent:ciphertext,metadata};
 }
-export async function decryptForAccount(id: string, ciphertext: string, metadata: EncryptionMetadata, ownMessage = false, recipientId?: string | null) {
-  const { privateKey } = encryptionSnapshot(id);
-  if (!privateKey) return null;
-  // Older outgoing envelopes omitted the recipient key; current key is best effort.
-  const peer = ownMessage ? metadata.recipientPublicKey || (recipientId ? await getRecipientPublicKey(recipientId) : null) : metadata.senderPublicKey;
-  if (!peer) return null;
-  try { return await decryptMessage(ciphertext, metadata.iv, await sharedKey(privateKey, peer)); }
-  catch { return null; }
+
+export async function decryptForAccount(id:string,ciphertext:string,metadata:EncryptionMetadata,ownMessage=false,recipientId?:string|null) {
+  const session = encryptionSnapshot(id);
+  if (!session.privateKey || !metadata?.senderPublicKey) return null;
+  for (const key of [session.privateKey,...session.history || []]) {
+    try {
+      const local = key===session.privateKey && session.publicKey ? session.publicKey : await publicKeyFromPrivate(key);
+      const identity = publicKeyIdentity(local);
+      const sender = publicKeyIdentity(metadata.senderPublicKey);
+      if (ownMessage && sender===identity) {
+        const recipient = metadata.recipientPublicKey || (recipientId ? await getRecipientPublicKey(recipientId) : null);
+        if (recipient) return await decryptMessage(ciphertext,metadata.iv,await sharedKey(key,recipient));
+      } else if (!ownMessage && (!metadata.recipientPublicKey || publicKeyIdentity(metadata.recipientPublicKey)===identity)) {
+        return await decryptMessage(ciphertext,metadata.iv,await sharedKey(key,metadata.senderPublicKey));
+      } else {
+        const copy = metadata.copies?.slice(0,16).find(entry=>publicKeyIdentity(entry.target)===identity);
+        if (copy) return await decryptMessage(copy.ciphertext,copy.iv,await sharedKey(key,metadata.senderPublicKey));
+      }
+    } catch { /* Try any keys restored by this account. */ }
+  }
+  return null;
 }

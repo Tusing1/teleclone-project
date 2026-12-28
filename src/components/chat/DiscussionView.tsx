@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, MessageCircle, Smile, Paperclip, Send, Image as ImageIcon, Radio, Ban, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Composer } from './Composer';
 import { Avatar } from './Avatar';
 import { EditMessageDialog } from './EditMessageDialog';
 import { FilePreview } from './FilePreview';
@@ -75,8 +75,7 @@ export function DiscussionView({
     historyScroll.current = scrollContainer.current?.scrollHeight || null;
     void loadOlder();
   };
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+
 
   // Get user's role in discussion
   const currentUserParticipant = conversation.participants.find(p => p.user_id === user?.id);
@@ -152,6 +151,7 @@ export function DiscussionView({
     if (!messageText.trim() || sending || isRestricted || !replyToMessage) return;
 
     setSending(true);
+    try {
     // Send message with reply reference
     const replyToId = replyToMessage?.id;
     const sent = await sendMessage(
@@ -161,15 +161,9 @@ export function DiscussionView({
       replyToId
     );
     if (sent) { setMessageText(''); setReplyingTo(null); }
-    else toast.error('Could not send comment. Try again.');
-    setSending(false);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+    else throw new Error();
+    } catch { toast.error('Could not send comment. Try again.'); }
+    finally { setSending(false); }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'file') => {
@@ -177,14 +171,12 @@ export function DiscussionView({
     if (!file || isRestricted || !replyToMessage) return;
 
     setSending(true);
-    const uploadedFile = await uploadFile(file);
-    if (uploadedFile) {
-      const replyToId = replyingTo?.id || replyToMessage?.id;
-      await sendMessage('', type, uploadedFile, replyToId);
-    }
-    setSending(false);
-    setReplyingTo(null);
-    e.target.value = '';
+    try {
+      const uploadedFile = await uploadFile(file);
+      if (!uploadedFile || !await sendMessage('',type,uploadedFile,replyToMessage.id)) throw new Error();
+      setReplyingTo(null);
+    } catch { toast.error('Attachment not sent. Please retry.'); }
+    finally { setSending(false); e.target.value=''; }
   };
 
   const handleReply = (message: MessageWithSender) => {
@@ -241,13 +233,13 @@ export function DiscussionView({
   const discussionMessages = replyToMessage ? messages.filter(m => m.reply_to_channel_message_id === replyToMessage.id) : [];
 
   return (
-    <div className="flex flex-col h-full bg-background sg-screen-enter">
+    <div className="flex flex-col h-full bg-chat-bg">
       {/* Header */}
-      <div className="flex items-center gap-3 p-3 bg-card/80 backdrop-blur border-b border-border/70">
+      <div className="flex min-h-[60px] shrink-0 items-center gap-2 px-2 bg-card border-b border-border">
         <Button
           variant="ghost"
           size="icon"
-          onClick={onBack}
+          aria-label="Back to channel" onClick={onBack}
           className="shrink-0 text-muted-foreground hover:text-foreground hover:bg-secondary"
         >
           <ArrowLeft className="h-5 w-5" />
@@ -308,7 +300,7 @@ export function DiscussionView({
       )}
 
       {/* Messages */}
-      <div ref={scrollContainer} className="flex-1 overflow-y-auto scrollbar-thin py-2">
+      <div ref={scrollContainer} className="sg-paper min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
         {hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier comments'}</Button></div>}
         {messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load comments.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
           <div className="flex items-center justify-center h-full">
@@ -323,7 +315,7 @@ export function DiscussionView({
             </p>
           </div>
         ) : (
-          <div className="px-3 space-y-3">
+          <div className="mx-auto max-w-3xl px-2 space-y-1">
             {discussionMessages.map((message, index, arr) => {
               const showAvatar = index === 0 || arr[index - 1].sender_id !== message.sender_id;
               const isOwnMessage = message.sender_id === user?.id;
@@ -370,10 +362,10 @@ export function DiscussionView({
 
       {/* Reply preview */}
       {replyingTo && (
-        <div className="px-3 py-2 bg-secondary border-t border-slate-600 flex items-center gap-2">
-          <div className="w-1 h-8 bg-blue-500 rounded-full" />
+        <div className="px-3 py-2 bg-secondary border-t border-border flex items-center gap-2">
+          <div className="w-1 h-8 bg-primary rounded-full" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-blue-400 font-medium">
+            <p className="text-xs text-primary font-medium">
               Replying to {replyingTo.sender?.username || 'message'}
             </p>
             <p className="text-xs text-muted-foreground truncate">
@@ -404,76 +396,16 @@ export function DiscussionView({
 
       {/* Input - everyone can comment in discussion (unless restricted) */}
       {!isRestricted && replyToMessage && (
-        <div className="p-3 bg-card border-t border-border">
+        <div className="px-2 py-2 bg-card border-t border-border">
           {isRecordingVoice ? (
             <VoiceRecorder
               onRecordingComplete={sendVoiceMessage}
               onCancel={() => setIsRecordingVoice(false)}
             />
           ) : (
-            <div className="flex items-center gap-2">
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleFileUpload(e, 'image')}
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => handleFileUpload(e, 'file')}
-              />
-
-              <Button variant="ghost" size="icon" className="sg-icon-button" aria-label="Add photo" onClick={() => imageInputRef.current?.click()} disabled={sending}><ImageIcon className="h-5 w-5" /></Button>
-
-              <Input
-                placeholder={replyingTo ? "Reply to message..." : "Send a comment"}
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                onKeyDown={handleKeyDown}
-                disabled={sending || isUploadingVoice}
-                className="flex-1 min-w-0 rounded-2xl bg-secondary text-foreground placeholder:text-muted-foreground"
-              />
-
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Attach to comment"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={sending || isUploadingVoice}
-                className="sg-icon-button"
-              >
-                <Paperclip className="h-5 w-5" />
-              </Button>
-
-              {messageText.trim() ? (
-                <Button
-                  size="icon"
-                  onClick={handleSend}
-                  disabled={!messageText.trim() || sending || isUploadingVoice}
-                  className="shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 rounded-2xl"
-                >
-                  <Send className="h-5 w-5" />
-                </Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Record voice comment"
-                  onClick={() => setIsRecordingVoice(true)}
-                  disabled={sending || isUploadingVoice}
-                  className="shrink-0 text-muted-foreground hover:text-foreground hover:bg-secondary"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                    <line x1="12" x2="12" y1="19" y2="22" />
-                  </svg>
-                </Button>
-              )}
-            </div>
+            <Composer value={messageText} onChange={setMessageText} busy={sending || isUploadingVoice}
+              placeholder={replyingTo?'Write a reply':'Add a comment'} replying={replyingTo?.id}
+              onSend={handleSend} onVoice={()=>setIsRecordingVoice(true)} onFile={handleFileUpload}/>
           )}
         </div>
       )}
@@ -489,7 +421,7 @@ export function DiscussionView({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="bg-secondary text-foreground border-slate-600 hover:bg-slate-600">
+            <AlertDialogCancel className="bg-secondary text-foreground border-border hover:bg-slate-600">
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
@@ -519,7 +451,7 @@ export function DiscussionView({
                 placeholder="Too many messages, spam, etc."
                 value={restrictReason}
                 onChange={(e) => setRestrictReason(e.target.value)}
-                className="mt-1.5 bg-secondary border-slate-600 text-foreground placeholder:text-muted-foreground"
+                className="mt-1.5 bg-secondary border-border text-foreground placeholder:text-muted-foreground"
               />
             </div>
           </div>
@@ -527,7 +459,7 @@ export function DiscussionView({
             <Button
               variant="outline"
               onClick={() => setRestrictMember(null)}
-              className="border-slate-600 text-foreground hover:bg-secondary"
+              className="border-border text-foreground hover:bg-secondary"
             >
               Cancel
             </Button>

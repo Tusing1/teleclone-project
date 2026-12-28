@@ -134,6 +134,17 @@ export const decryptMessage = async (
   return decoder.decode(decrypted);
 };
 
+// Link a secondary device only to the exact primary it was enrolled against.
+export const deviceAnchor = (id:string) => get<string>('sg-device-anchor-' + id);
+export const setDeviceAnchor = (id:string,primary:string) => set('sg-device-anchor-' + id,publicKeyIdentity(primary));
+export const historyKeys = async (id:string) => (await get<CryptoKey[]>('sg-history-'+id)) || [];
+export async function addHistoryKey(id:string,key:CryptoKey) {
+  const keys = await historyKeys(id);
+  const identity = publicKeyIdentity(await publicKeyFromPrivate(key));
+  for (const k of keys) if (identity === publicKeyIdentity(await publicKeyFromPrivate(k))) return;
+  await set('sg-history-'+id,[...keys,key]);
+}
+
 // Store private key in IndexedDB
 export const storePrivateKey = async (userId: string, privateKey: CryptoKey): Promise<void> => {
   const exportedKey = await exportPrivateKey(privateKey);
@@ -163,6 +174,7 @@ export interface EncryptionMetadata {
   iv: string;
   senderPublicKey: string;
   recipientPublicKey?: string;
+  copies?: { target: string; iv: string; ciphertext: string }[];
 }
 
 // Full encryption flow: encrypt message for a recipient

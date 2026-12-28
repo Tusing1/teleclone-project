@@ -1,9 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useRef, useEffect, lazy, Suspense } from 'react';
-import { ArrowLeft, MoreVertical, Paperclip, Send, Smile, ImagePlus, Mic, Users, Radio, Settings, MessageCircle, Phone, User } from 'lucide-react';
+import { ThreadSearch } from './ThreadTools';
+import { dayLabel } from '@/lib/messageDate';
+import { Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, MessageCircle, Phone, User, Bookmark, X } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Composer } from './Composer';
 import { Avatar } from './Avatar';
 import { EditMessageDialog } from './EditMessageDialog';
 import { MessageBubble } from './MessageBubble';
@@ -77,7 +79,7 @@ export function ChatView({
   const { user } = useAuth();
   const onlineUsers = usePresence();
   const queryClient = useQueryClient();
-  const { messages, loading, error: messagesError, encryptionError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
+  const { messages, loading, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
     conversation.id,
     conversation.linked_discussion_id,
     conversation.type === 'direct' ? conversation.participants.find(p => p.user_id !== user?.id)?.user_id : undefined,
@@ -105,6 +107,14 @@ export function ChatView({
   const [callError, setCallError] = useState<string | null>(null);
   const [isStreamMinimized, setIsStreamMinimized] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [searching,setSearching] = useState(false);
+  const [away,setAway] = useState(false);
+  useEffect(()=>{
+    if (!visible || !searching) return;
+    const close = (event:Event) => {event.preventDefault();event.stopImmediatePropagation();setSearching(false);};
+    window.addEventListener('studygram-back',close,true);
+    return ()=>window.removeEventListener('studygram-back',close,true);
+  },[visible,searching]);
   const scrollContainer = useRef<HTMLDivElement>(null);
   const historyScroll = useRef<number | null>(null);
   const lastMessageId = useRef<string | null>(null);
@@ -113,8 +123,7 @@ export function ChatView({
     historyScroll.current = scrollContainer.current?.scrollHeight || null;
     void loadOlder();
   };
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
+
 
   // Voice message hook
   const { sendVoiceMessage, isUploading: isUploadingVoice } = useVoiceMessage({
@@ -316,13 +325,6 @@ export function ChatView({
     } finally { sendingNow.current = false; setSending(false); }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
-
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'file') => {
     if (!canSendMessages) return;
     const file = e.target.files?.[0];
@@ -427,7 +429,7 @@ export function ChatView({
 
   return (
     <div className={cn(
-      "flex flex-col h-full relative md:rounded-[2rem] md:m-2 md:shadow-2xl overflow-hidden bg-background text-foreground sg-screen-enter"
+      "flex flex-col h-full min-h-0 relative overflow-hidden bg-chat-bg text-foreground"
     )}>
       {isInCall && activeCall && !isChannel && (
       <Suspense fallback={<div role="status" className="flex h-full items-center justify-center bg-background text-muted-foreground">Opening session…</div>}><CallView
@@ -487,51 +489,27 @@ export function ChatView({
           isStreamStarter={activeStream.started_by === user?.id}
         /></Suspense>
       )}
-      {/* Header */}
-      <div className={cn(
-        "flex items-center gap-3 p-3 border-b md:rounded-t-2xl backdrop-blur-md z-20 transition-all",
-        "bg-card/95 border-border"
-      )}>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onBack}
-          className={cn(
-            "md:hidden shrink-0",
-            isChannel && "text-slate-300 hover:text-slate-100 hover:bg-slate-700"
-          )}
-        >
-          <ArrowLeft className="h-5 w-5" />
+      <header className="flex min-h-[60px] items-center gap-0.5 border-b border-border bg-card px-1.5 py-1.5 md:px-4 shrink-0">
+        <Button variant="ghost" size="icon" onClick={onBack} aria-label="Back to chats" className="shrink-0 rounded-full text-primary">
+          <ArrowLeft className="size-[22px]" />
         </Button>
-
-        <button
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 text-left focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default"
+          disabled={isSavedMessages || (isGroup && !isAdminOrOwner) || (!isGroup && !isChannel && !otherProfile)}
           onClick={() => {
             if (isGroup && isAdminOrOwner) setShowGroupSettings(true);
             else if (isChannel) setShowChannelSettings(true);
             else if (!isGroup && !isSavedMessages) setShowEditProfile(true);
-          }}
-          className="cursor-pointer"
-        >
-          <Avatar
-            src={isGroup || isChannel ? conversation.avatar_url : otherProfile?.avatar_url}
-            name={displayName}
-            size="sm"
-            userId={isGroup || isChannel ? undefined : otherProfile?.user_id}
-            type={isGroup ? 'group' : isChannel ? 'channel' : 'user'}
-          />
+          }}>
+          {isSavedMessages ? <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Bookmark className="size-5"/></span> :
+            <Avatar src={isGroup || isChannel ? conversation.avatar_url : otherProfile?.avatar_url} name={displayName}
+              size="md" userId={isGroup || isChannel ? undefined : otherProfile?.user_id}
+              type={isGroup ? 'group' : isChannel ? 'channel' : 'user'} />}
+          <span className="min-w-0">
+            <span className="block truncate text-base font-semibold leading-5">{displayName}</span>
+            <span className={cn('mt-0.5 block truncate text-[13px] leading-4', !isChannel && !isGroup && onlineUsers.has(otherProfile?.user_id || '') ? 'text-primary' : 'text-muted-foreground')}>{statusText}</span>
+          </span>
         </button>
-
-        <div className="flex-1 min-w-0">
-          <h2 className="font-semibold truncate text-foreground tracking-tight">{displayName}</h2>
-          <p className={cn(
-            'text-xs truncate',
-            isChannel ? 'text-muted-foreground' :
-              (!isGroup && onlineUsers.has(otherProfile?.user_id || '') ? 'text-emerald-400' : 'text-muted-foreground')
-          )}>
-            {statusText}
-          </p>
-        </div>
-
+        <Button variant="ghost" size="icon" aria-label="Find messages" className="hidden rounded-full sm:inline-flex" onClick={()=>setSearching(v=>!v)}><Search className="size-5"/></Button>
         {/* Call button for direct messages */}
         {!isGroup && !isChannel && !isSavedMessages && (
           <CallButton
@@ -560,12 +538,13 @@ export function ChatView({
             <Button
               variant="ghost"
               size="icon"
-              className={isChannel ? "text-slate-300 hover:text-slate-100 hover:bg-slate-700" : "text-muted-foreground hover:text-foreground hover:bg-secondary"}
+              aria-label="Conversation actions" className="shrink-0 rounded-full text-muted-foreground"
             >
               <MoreVertical className="h-5 w-5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={()=>setSearching(true)}><Search className="mr-2 size-4"/>Find messages</DropdownMenuItem>
             {/* Call options for direct chats */}
             {!isGroup && !isChannel && !isSavedMessages && (
               <>
@@ -594,7 +573,9 @@ export function ChatView({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+      </header>
+      {searching && <ThreadSearch messages={messages} onClose={()=>setSearching(false)}
+        hasOlder={hasOlder} loadingOlder={loadingOlder} showOlder={showOlder}/>}
 
       {/* Group Settings Dialog */}
       {isGroup && (
@@ -647,31 +628,31 @@ export function ChatView({
         </DialogContent>
       </Dialog>}
       {/* Messages */}
-      <div ref={scrollContainer} className="flex-1 overflow-y-auto scrollbar-thin py-5 bg-background">
+      <div className="sg-paper relative flex min-h-0 flex-1 flex-col">
+      <div ref={scrollContainer} className="flex-1 overflow-y-auto overscroll-contain py-3" onScroll={event=>{
+        const node=event.currentTarget;
+        setAway(node.scrollHeight-node.scrollTop-node.clientHeight>240);
+      }}>
         {hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier messages'}</Button></div>}
         {messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load messages.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
           <div className="flex items-center justify-center h-full">
             <div className="animate-pulse text-muted-foreground">Loading messages...</div>
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full animate-fade-in px-4">
-            <div className="relative mb-6">
-              <div className="absolute inset-0 bg-primary/20 rounded-full blur-xl animate-pulse" />
-              <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center backdrop-blur-sm border border-primary/20 shadow-lg shadow-primary/10">
-                <MessageCircle className="w-10 h-10 text-primary" />
-              </div>
+          <div className="grid h-full place-items-center px-5">
+            <div className="flex max-w-xs flex-col items-center rounded-2xl bg-card/90 p-5 text-center shadow-sm">
+              {isSavedMessages?<Bookmark className="mb-3 size-7 text-primary"/>:<MessageCircle className="mb-3 size-7 text-primary"/>}
+              <p className="font-semibold">{isSavedMessages?'Your saved messages':isChannel?'No posts yet':'No messages yet'}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{isSavedMessages?'Keep notes, files and forwarded messages here.':isChannel?(canSendMessages?'Publish the first post.':'Posts will appear here.'):'Send a message to start the conversation.'}</p>
             </div>
-            <h3 className="text-lg font-semibold text-foreground mb-2">No messages yet</h3>
-            <p className="text-muted-foreground/70 text-sm text-center max-w-[250px] mb-6">
-              Send a message to start the conversation
-            </p>
           </div>
         ) : (
-          <div className="px-1 space-y-3">
+          <div className="mx-auto w-full max-w-3xl px-2 md:px-5">
             {messages.map((message, index) => {
-              const showAvatar = index === 0 ||
-                messages[index - 1].sender_id !== message.sender_id;
-
+              const prev=messages[index-1];
+              const day=dayLabel(message.created_at,prev?.created_at);
+              const showAvatar = !!day || prev?.sender_id!==message.sender_id || prev?.message_type==='system';
+              const renderMessage = () => {
               // Render system messages (e.g., "Live Stream Started")
               if (message.message_type === 'system') {
                 const hasActiveCallOrStream = isChannel || isGroup ? !!activeStream : !!activeCall;
@@ -694,7 +675,7 @@ export function ChatView({
               // Use ChannelMessageBubble for channels
               if (isChannel) {
                 return (
-                  <div key={message.id} id={`message-${message.id}`}><ChannelMessageBubble
+                  <div key={message.id}><ChannelMessageBubble
                     sourceName={displayName}
                     key={message.id}
                     activeStreamId={activeStream?.id}
@@ -737,7 +718,7 @@ export function ChatView({
                   sourceName={displayName}
                   key={message.id}
                   message={message}
-                  showAvatar={showAvatar}
+                  showAvatar={isGroup && showAvatar}
                   onForward={onForwardMessage ? (msg) => onForwardMessage(msg) : undefined}
                   isChannelMessage={false}
                   onReply={(msg) => handleReply(msg)}
@@ -748,24 +729,32 @@ export function ChatView({
                   onOpenBrowser={onOpenBrowser}
                 />
               );
+              };
+              return <div key={message.id} id={'message-'+message.id} className={cn('sg-thread-row',showAvatar || isChannel?'mt-2.5':'mt-1')}>
+                {day && <div className="mb-3 mt-4 flex justify-center"><time dateTime={message.created_at} className="rounded-full bg-card/90 px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm">{day}</time></div>}
+                {renderMessage()}
+              </div>;
             })}
-            {conversation.type === 'direct' && !conversation.isSavedMessages && encryptionError && <div role="status" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-foreground"><p className="font-semibold">Private chats need your device key</p><p className="mt-1">{encryptionError} To move a key, use Settings → Private chat key on the original device, then Restore key here. Keep its app data intact.</p></div>}
             <div ref={messagesEndRef} />
           </div>
         )}
       </div>
 
+      {away && <Button aria-label="Go to latest message" size="icon" variant="secondary"
+        onClick={()=>messagesEndRef.current?.scrollIntoView({block:'end'})}
+        className="absolute bottom-3 right-4 size-11 rounded-full border bg-card text-primary shadow-md"><ChevronDown className="size-6"/></Button>}
+      </div>
       {/* Typing Indicator */}
       <TypingIndicator
         users={typingUsers}
-        className={isChannel ? "text-slate-400" : ""}
+        className="bg-card text-muted-foreground"
       />
 
       {/* Input */}
       {canSendMessages ? (
         <div className={cn(
-          "p-3 border-t md:rounded-b-2xl",
-          "bg-card/95 border-border"
+          "shrink-0 px-2 py-2 border-t md:px-4",
+          "bg-card border-border"
         )}>
           {sendError && <div role="alert" className="mb-2 flex items-center gap-3 rounded-xl bg-destructive/10 p-3 text-sm">
             <div className="flex-1"><strong>Not sent</strong><p>{sendError}</p></div>
@@ -785,91 +774,22 @@ export function ChatView({
                   <p className="text-[11px] font-semibold text-primary">Replying to {replyingTo.sender?.full_name || replyingTo.sender?.username || 'message'}</p>
                   <p className="truncate text-sm text-muted-foreground">{replyingTo.content || 'Attachment'}</p>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => setReplyingTo(null)} className="h-8 w-8 rounded-full text-white/60 hover:bg-white/10 hover:text-white" aria-label="Cancel reply">
-                  <span className="text-lg leading-none">×</span>
+                <Button variant="ghost" size="icon" onClick={() => setReplyingTo(null)} className="size-10 rounded-full text-muted-foreground" aria-label="Cancel reply">
+                  <X className="size-4"/>
                 </Button>
               </div>
             )}
-            <div className="flex items-center gap-2">
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleFileUpload(e, 'image')}
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => handleFileUpload(e, 'file')}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Add photo"
-                onClick={() => imageInputRef.current?.click()}
-                disabled={sending || isUploadingVoice}
-                className="sg-icon-button"
-              >
-                <ImagePlus className="h-5 w-5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Attach file"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={sending || isUploadingVoice}
-                className="sg-icon-button"
-              >
-                <Paperclip className="h-5 w-5" />
-              </Button>
-              <Input
-                placeholder={isSavedMessages ? 'Save a note…' : isChannel ? "Broadcast..." : "Message"}
-                value={messageText}
-                onChange={(e) => {
-                  setSendError(null);
-                  setMessageText(e.target.value);
-                  handleTyping();
-                }}
-                onKeyDown={handleKeyDown}
-                disabled={sending || isUploadingVoice}
-                className={cn(
-                  "h-11 flex-1 min-w-0 border-border rounded-2xl transition-all focus-visible:ring-primary/50 bg-secondary text-foreground placeholder:text-muted-foreground"
-                )}
-              />
-              {messageText.trim() ? (
-                <Button
-                  size="icon"
-                  aria-label="Send message"
-                  onClick={handleSend}
-                  disabled={!messageText.trim() || sending || isUploadingVoice}
-                  className="h-11 w-11 shrink-0 rounded-2xl bg-[#d6f58b] text-[#192313] hover:bg-[#c8ed74]"
-                >
-                  <Send className="h-5 w-5" />
-                </Button>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Record voice message"
-                  onClick={() => setIsRecordingVoice(true)}
-                  disabled={sending || isUploadingVoice}
-                  className={cn(
-                    "sg-icon-button"
-                  )}
-                >
-                  <Mic className="h-5 w-5" />
-                </Button>
-              )}
-            </div>
+            <Composer value={messageText} onChange={value=>{setSendError(null);setMessageText(value);handleTyping();}}
+              busy={sending || isUploadingVoice} replying={replyingTo?.id} onSend={handleSend}
+              placeholder={isSavedMessages?'Save a note':isChannel?'Write a post':'Message'}
+              onVoice={()=>setIsRecordingVoice(true)} onFile={handleFileUpload}/>
             </>
           )}
         </div>
       ) : isChannel && conversation.linked_discussion_id ? (
         <div className="p-4 bg-card border-t border-border text-center text-sm text-muted-foreground">Tap Comments below a post to join its conversation.</div>
       ) : isChannel ? (
-        <div className="p-3 bg-slate-800 border-t border-slate-700 text-center text-sm text-slate-400">
+        <div className="p-3 bg-card border-t border-border text-center text-sm text-muted-foreground">
           Only admins can post to this channel
         </div>
       ) : null}

@@ -1,27 +1,17 @@
-import { FileText, Mic, Radio, Users } from 'lucide-react';
+import { Link2, SquarePen } from 'lucide-react';
 import { BrandMark } from '@/components/BrandMark';
+import { Button } from '@/components/ui/button';
 
-export function EmptyState() {
-  return (
-    <div className="flex flex-col items-center justify-center h-full bg-background px-6 text-center">
-      <BrandMark className="mb-6 h-20 w-20 -rotate-6" />
-      <p className="text-xs uppercase tracking-[0.22em] text-primary font-semibold mb-2">Your study space</p>
-      <h2 className="text-4xl font-bold tracking-tight text-foreground mb-3">Good company.<br /><span className="text-primary">Better studying.</span></h2>
-      <p className="text-muted-foreground max-w-md mb-7">Pick a conversation, join a channel or share your profile link to connect with a friend.</p>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full max-w-xl">
-        {[
-          { icon: Users, label: 'Groups', hint: 'Work together' },
-          { icon: Radio, label: 'Channels', hint: 'Share knowledge' },
-          { icon: Mic, label: 'Voice sessions', hint: 'Study live' },
-          { icon: FileText, label: 'Shared files', hint: 'Keep resources' },
-        ].map(({ icon: Icon, label, hint }) => (
-          <div key={label} className="rounded-2xl border border-border/70 bg-card/60 p-3 text-left">
-            <Icon className="h-4 w-4 text-primary mb-2" />
-            <p className="text-xs font-semibold text-foreground">{label}</p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>
-          </div>
-        ))}
+export function EmptyState({onNew,onShare}:{onNew:()=>void;onShare:()=>void}) {
+  return <div className="sg-paper grid h-full place-items-center px-6 text-center">
+    <div className="flex flex-col items-center">
+      <BrandMark className="mb-5 size-16 shadow-lg"/>
+      <h2 className="text-2xl font-bold tracking-tight">StudyGram</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Choose a chat or start a conversation.</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <Button className="rounded-full px-5" onClick={onNew}><SquarePen className="size-[18px]"/> New message</Button>
+        <Button className="rounded-full bg-card px-5" variant="outline" onClick={onShare}><Link2 className="size-[18px]"/> Share profile</Button>
       </div>
     </div>
-  );
+  </div>;
 }
