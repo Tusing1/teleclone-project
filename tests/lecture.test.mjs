@@ -94,6 +94,7 @@ test('auth verifies the caller via Supabase and rejects a missing membership bef
   const fetch=t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(new URL(url).hostname,'plhzfgfrlxywxaccewyh.supabase.co');
     assert.equal(options.headers.apikey,'example');
+    assert.equal(options.redirect,'manual');
     return Response.json(url.endsWith('/user') ? {id:teacher.id} : url.includes('/conversations?') ? [{type:'channel'}] : []);
   });
   const response=await worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin:'https://localhost','Content-Type':'application/json',Authorization:'Bearer '+'a'.repeat(60)},body:JSON.stringify({room,action:'start'})}),env);

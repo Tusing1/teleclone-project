@@ -10,6 +10,10 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 - This trial allows 12 people including the teacher, 15 minutes and four starts per UTC day. Cloudflare charges for usage above its shared allowance. See [pilot operations](lecture/README.md). There has been no large-class load test. Continue using an established service with sufficient capacity for full classes.
 - The new service was checked with an empty connection without publishing audio. Two simulated clients exercised the speaking invitation, questions, revocation and teardown. Live two-device lecture audio, network handoff, long background sessions and classroom load still need testing.
 
+### 1.8 preview checks
+
+The TECNO and Samsung both installed the verified preview update in place. Each displayed five ended notices in Nurses Revision. The TECNO showed the teacher’s start option and the Samsung showed the waiting screen. Upcoming calls showed the schedule button only on the administrator phone. Both returned to the channel without starting a lecture or microphone. The first availability check revealed a Cloudflare redirect compatibility issue. The deployed fix uses manual redirects and rejects non-success responses. The Lovable report returned no open findings during this review. It does not cover live lecture quality or certify Play compliance.
+
 ## From 1.7
 
 - Minimize the session with the down arrow. Open a PDF or return to the inbox and keep listening. The reader shows the microphone state and has controls to mute, raise a hand or switch audio output on supported Android devices. Closing the document returns to the chat. Use Leave to disconnect, or End session for everyone as a host.

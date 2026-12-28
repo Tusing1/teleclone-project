@@ -20,9 +20,11 @@ async function authorize(request, env, input) {
   check(typeof input?.room === 'string' && uuid.test(input.room) && typeof input.action === 'string', 400, 'Invalid room');
   const authorization = request.headers.get('Authorization');
   check(/^Bearer [a-z0-9_.-]{50,4096}$/i.test(authorization), 401, 'Sign in again');
+  // Reject non-2xx without forwarding credentials. This compatibility date
+  // supports manual redirects but throws for the newer error mode.
   const get = async path => {
     const res = await fetch(backend + path, { headers: { authorization, apikey: env.PUBLIC_KEY },
-      redirect: 'error', signal: AbortSignal.timeout(6000) });
+      redirect: 'manual', signal: AbortSignal.timeout(6000) });
     check(res.ok, res.status >= 500 ? 503 : 403);
     return res.json();
   };
@@ -96,7 +98,7 @@ export class Lecture {
   async rtc(path, body, method='POST') {
     const res = await fetch('https://rtc.live.cloudflare.com/v1/apps/' + this.env.SFU_ID + '/sessions/' + path, {
       method, headers:{Authorization:'Bearer ' + this.env.SFU_SECRET, 'Content-Type':'application/json'},
-      body: body ? JSON.stringify(body) : undefined, redirect:'error', signal:AbortSignal.timeout(6000),
+      body: body ? JSON.stringify(body) : undefined, redirect:'manual', signal:AbortSignal.timeout(6000),
     });
     check(res.ok, 502, 'Could not connect lecture audio');
     const data = await res.json();
