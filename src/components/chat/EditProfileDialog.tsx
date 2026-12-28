@@ -17,7 +17,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { StudyDetailsForm } from './StudyDetailsForm';
-import { emptyStudyDetails, studyDetailsError, type StudyDetails } from '@/lib/studyDetails';
+import { emptyStudyDetails, readStudyDetails, studyDetailsError, type StudyDetails } from '@/lib/studyDetails';
 import type { Json } from '@/integrations/supabase/types';
 
 interface InterestCategory {
@@ -57,7 +57,7 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
       setPhoneNumber((profile as any).phone_number || '');
       setAvatarUrl(profile.avatar_url);
       setInterests(profile.interests || []);
-      setStudies(profile.study_details || user?.user_metadata?.study_details || emptyStudyDetails());
+      setStudies(readStudyDetails(profile.study_details) || readStudyDetails(user?.user_metadata?.study_details) || emptyStudyDetails());
     }
   }, [profile, user?.id]);
 

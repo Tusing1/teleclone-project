@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798432398906,
+      "tag": "0000_selected_security_access_and_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798432630552,
+      "tag": "0001_selected_security_block_self_referrals",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,9 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { z } from 'npm:zod@3.25.76'
+import { canCreateDirectChat } from '../_shared/securityRules.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -41,11 +39,32 @@ Deno.serve(async (req) => {
       })
     }
 
-    const { type, name, description, memberIds, enableDiscussion, participantId } = await req.json()
+    const parsed = z.object({
+      type: z.enum(['direct','group','channel','saved']).optional(), name: z.string().max(200).optional(),
+      description: z.string().max(2000).optional(), memberIds: z.array(z.string().uuid()).max(100).optional(),
+      enableDiscussion: z.boolean().optional(), participantId: z.string().uuid().optional()
+    }).safeParse(await req.json())
+    if (!parsed.success) return new Response(JSON.stringify({ error: 'Invalid conversation request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    const { type, name, description, memberIds, enableDiscussion } = parsed.data
+    let { participantId } = parsed.data
+    if (type === 'direct' && memberIds?.length) {
+      if (memberIds.length !== 1 || (participantId && participantId !== memberIds[0])) return new Response(JSON.stringify({ error: 'Direct chats require one peer' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+      participantId = memberIds[0]
+    }
+    if (!type && !participantId) return new Response(JSON.stringify({ error: 'Conversation type required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     console.log('Creating conversation:', { type, name, userId: user.id, enableDiscussion, participantId })
 
     // Handle participantId - create direct 1:1 conversation (for friend requests)
     if (participantId) {
+      if (participantId === user.id || (type && type !== 'direct')) return new Response(JSON.stringify({ error: 'Invalid peer' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+      const [friend, outgoing, incoming] = await Promise.all([
+        supabaseAdmin.from('friend_requests').select('id').eq('status','accepted').or(`and(sender_id.eq.${user.id},receiver_id.eq.${participantId}),and(sender_id.eq.${participantId},receiver_id.eq.${user.id})`).limit(1),
+        supabaseAdmin.from('user_swipes').select('id').eq('swiper_id',user.id).eq('swiped_id',participantId).eq('direction','right').limit(1),
+        supabaseAdmin.from('user_swipes').select('id').eq('swiper_id',participantId).eq('swiped_id',user.id).eq('direction','right').limit(1)
+      ])
+      if (friend.error || outgoing.error || incoming.error || !canCreateDirectChat(Boolean(friend.data?.length),Boolean(outgoing.data?.length),Boolean(incoming.data?.length))) {
+        return new Response(JSON.stringify({ error: 'An accepted friendship or mutual connection is required' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+      }
       console.log('Creating direct conversation with participant:', participantId)
       
       // Check if a direct conversation already exists between these two users

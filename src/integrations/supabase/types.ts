@@ -1167,6 +1167,10 @@ export type Database = {
         Args: { p_message_id: string; p_user_id: string }
         Returns: boolean
       }
+      security_member: {
+        Args: { target_conversation: string; target_user: string }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

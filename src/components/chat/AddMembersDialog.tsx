@@ -126,21 +126,7 @@ export function AddMembersDialog({
 
       if (error) throw error;
 
-      // Update subscriber count for channels
-      if (conversationType === 'channel') {
-        const { data: conv } = await supabase
-          .from('conversations')
-          .select('subscriber_count')
-          .eq('id', conversationId)
-          .single();
-
-        if (conv) {
-          await supabase
-            .from('conversations')
-            .update({ subscriber_count: (conv.subscriber_count || 0) + selectedIds.length })
-            .eq('id', conversationId);
-        }
-      }
+      // Membership changes update channel counts automatically on the server.
 
       toast.success(`Added ${selectedIds.length} member${selectedIds.length > 1 ? 's' : ''}`);
       onMembersAdded();

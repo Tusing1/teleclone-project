@@ -17,6 +17,12 @@ export function studyDetailsError(details: StudyDetails) {
   if (details.next_review && (!/^\d{4}-\d{2}-\d{2}$/.test(details.next_review) || !Number.isFinite(Date.parse(details.next_review)) || new Date(details.next_review).toISOString().slice(0, 10) !== details.next_review)) return 'Choose a valid semester review date.';
   return null;
 }
-export function studySummary(details?: StudyDetails | null) {
+export function readStudyDetails(value: unknown): StudyDetails | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const details = value as StudyDetails;
+  return studyDetailsError(details) === null ? details : null;
+}
+export function studySummary(value?: unknown) {
+  const details = readStudyDetails(value);
   return details ? `${details.qualification} · ${details.course} · Year ${details.year_of_study}, Semester ${details.semester} · ${details.calendar_year}` : '';
 }

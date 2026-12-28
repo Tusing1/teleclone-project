@@ -1,6 +1,6 @@
-import type { StudyDetails } from '@/lib/studyDetails';
+import type { Json } from '@/integrations/supabase/types';
 export interface Profile {
-  study_details?: StudyDetails | null;
+  study_details?: Json;
   id: string;
   user_id: string;
   username: string;

@@ -1,9 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { z } from 'npm:zod@3.25.76'
+import { canSyncDiscussion } from '../_shared/securityRules.ts'
 
 // This function syncs channel members to their linked discussion groups
 Deno.serve(async (req) => {
@@ -46,7 +44,11 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    const { channelId, userId, action } = await req.json()
+    const parsed = z.object({ channelId: z.string().uuid(), userId: z.string().uuid().optional(), action: z.enum(['add','remove','sync_all']) }).safeParse(await req.json())
+    if (!parsed.success || (parsed.data.action !== 'sync_all' && !parsed.data.userId)) {
+      return new Response(JSON.stringify({ error: 'Invalid sync request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
+    const { channelId, userId, action } = parsed.data
     console.log('Sync discussion members:', { channelId, userId, action, requestedBy: user.id })
 
     // SECURITY: Verify the caller is an admin/owner of the channel
@@ -67,9 +69,8 @@ Deno.serve(async (req) => {
 
     // Only allow admins/owners to sync members, OR allow a user to add themselves
     const isAdmin = callerRole?.role === 'admin' || callerRole?.role === 'owner'
-    const isSelfAction = userId === user.id && action === 'add'
 
-    if (!isAdmin && !isSelfAction) {
+    if (!canSyncDiscussion(callerRole?.role, userId === user.id, action)) {
       console.error('User not authorized:', { userId: user.id, role: callerRole?.role, action })
       return new Response(JSON.stringify({ error: 'Forbidden - admin access required' }), {
         status: 403,
@@ -96,6 +97,11 @@ Deno.serve(async (req) => {
     const discussionId = channel.linked_discussion_id
 
     if (action === 'add') {
+      const [{ data: target, error: targetError }, { data: ban, error: banError }] = await Promise.all([
+        supabaseAdmin.from('conversation_participants').select('id').eq('conversation_id', channelId).eq('user_id', userId).maybeSingle(),
+        supabaseAdmin.from('channel_banned_users').select('id').eq('conversation_id', channelId).eq('user_id', userId).maybeSingle()
+      ])
+      if (targetError || banError || !target || ban) return new Response(JSON.stringify({ error: 'Channel membership required' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
       // Check if user is already a member of the discussion
       const { data: existing } = await supabaseAdmin
         .from('conversation_participants')
@@ -168,6 +174,9 @@ Deno.serve(async (req) => {
 
       if (channelMembers) {
         for (const member of channelMembers) {
+          const { data: ban, error: banError } = await supabaseAdmin.from('channel_banned_users').select('id').eq('conversation_id', channelId).eq('user_id', member.user_id).maybeSingle()
+          if (banError) throw banError
+          if (ban) continue
           const { data: existing } = await supabaseAdmin
             .from('conversation_participants')
             .select('id')
