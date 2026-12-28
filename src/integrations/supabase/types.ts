@@ -1,4 +1,3 @@
-import type { StudyDetails } from '@/lib/studyDetails';
 export type Json =
   | string
   | number
@@ -11,10 +10,60 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "13.0.5"
   }
   public: {
     Tables: {
+      ai_usage: {
+        Row: {
+          created_at: string | null
+          id: string
+          last_reset: string | null
+          question_count: number | null
+          updated_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          id?: string
+          last_reset?: string | null
+          question_count?: number | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          last_reset?: string | null
+          question_count?: number | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      android_devices: {
+        Row: {
+          id: string
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       call_participants: {
         Row: {
           call_id: string
@@ -27,6 +76,7 @@ export type Database = {
           noise_suppression: boolean | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           call_id: string
           hand_raised?: boolean | null
@@ -65,16 +115,17 @@ export type Database = {
           created_at: string
           from_user: string
           id: string
-          signal_data: Json
+          signal_data: NonNullable<Json>
           signal_type: string
           to_user: string | null
         }
+        ComputedFields: never
         Insert: {
           call_id: string
           created_at?: string
           from_user: string
           id?: string
-          signal_data: Json
+          signal_data: NonNullable<Json>
           signal_type: string
           to_user?: string | null
         }
@@ -83,7 +134,7 @@ export type Database = {
           created_at?: string
           from_user?: string
           id?: string
-          signal_data?: Json
+          signal_data?: NonNullable<Json>
           signal_type?: string
           to_user?: string | null
         }
@@ -112,6 +163,7 @@ export type Database = {
           started_at: string
           started_by: string
         }
+        ComputedFields: never
         Insert: {
           call_type?: string
           conversation_id: string
@@ -159,6 +211,7 @@ export type Database = {
           reason: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           banned_at?: string
           banned_by: string
@@ -198,6 +251,7 @@ export type Database = {
           name: string | null
           uses_count: number
         }
+        ComputedFields: never
         Insert: {
           code?: string
           conversation_id: string
@@ -240,6 +294,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           id?: string
@@ -273,12 +328,13 @@ export type Database = {
           id: string
           is_archived: boolean | null
           linked_discussion_id: string | null
-          pinned_message_id: string | null
           name: string | null
+          pinned_message_id: string | null
           subscriber_count: number | null
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -287,8 +343,8 @@ export type Database = {
           id?: string
           is_archived?: boolean | null
           linked_discussion_id?: string | null
-          pinned_message_id?: string | null
           name?: string | null
+          pinned_message_id?: string | null
           subscriber_count?: number | null
           type?: string
           updated_at?: string
@@ -301,8 +357,8 @@ export type Database = {
           id?: string
           is_archived?: boolean | null
           linked_discussion_id?: string | null
-          pinned_message_id?: string | null
           name?: string | null
+          pinned_message_id?: string | null
           subscriber_count?: number | null
           type?: string
           updated_at?: string
@@ -313,6 +369,13 @@ export type Database = {
             columns: ["linked_discussion_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_pinned_message_id_fkey"
+            columns: ["pinned_message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
         ]
@@ -327,6 +390,7 @@ export type Database = {
           restricted_until: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id: string
           created_at?: string
@@ -365,6 +429,7 @@ export type Database = {
           sender_id: string
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -392,6 +457,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           emoji: string
@@ -413,6 +479,7 @@ export type Database = {
           joined_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           invite_link_id: string
@@ -444,6 +511,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           current_streak?: number | null
           id?: string
@@ -470,6 +538,7 @@ export type Database = {
           message_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           emoji: string
@@ -501,6 +570,7 @@ export type Database = {
           user_id: string
           viewed_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           message_id: string
@@ -541,6 +611,7 @@ export type Database = {
           updated_at: string
           view_count: number | null
         }
+        ComputedFields: never
         Insert: {
           content?: string | null
           conversation_id: string
@@ -599,6 +670,7 @@ export type Database = {
           unlocked_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           can_see_likes?: boolean
           id?: string
@@ -615,7 +687,6 @@ export type Database = {
       }
       profiles: {
         Row: {
-          study_details: StudyDetails | null
           avatar_url: string | null
           bio: string | null
           created_at: string
@@ -626,10 +697,12 @@ export type Database = {
           last_seen: string | null
           phone_number: string | null
           referred_by: string | null
+          study_details: Json | null
           updated_at: string
           user_id: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           bio?: string | null
@@ -637,11 +710,11 @@ export type Database = {
           full_name?: string | null
           id?: string
           interests?: string[] | null
-          study_details?: Json | null
           is_online?: boolean | null
           last_seen?: string | null
           phone_number?: string | null
           referred_by?: string | null
+          study_details?: Json | null
           updated_at?: string
           user_id: string
           username: string
@@ -653,11 +726,11 @@ export type Database = {
           full_name?: string | null
           id?: string
           interests?: string[] | null
-          study_details?: Json | null
           is_online?: boolean | null
           last_seen?: string | null
           phone_number?: string | null
           referred_by?: string | null
+          study_details?: Json | null
           updated_at?: string
           user_id?: string
           username?: string
@@ -681,6 +754,7 @@ export type Database = {
           p256dh: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -711,6 +785,7 @@ export type Database = {
           scheduled_at: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           call_type?: string
           conversation_id: string
@@ -743,6 +818,66 @@ export type Database = {
           },
         ]
       }
+      study_blocks: {
+        Row: {
+          blocked_id: string
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_id: string
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          blocked_id?: string
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      study_deletion_requests: {
+        Row: {
+          created_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      study_reports: {
+        Row: {
+          created_at: string
+          message_id: string
+          reason: string
+          reported_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          message_id: string
+          reason: string
+          reported_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          message_id?: string
+          reason?: string
+          reported_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       study_tokens: {
         Row: {
           balance: number | null
@@ -751,6 +886,7 @@ export type Database = {
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number | null
           id?: string
@@ -780,6 +916,7 @@ export type Database = {
           tokens: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string | null
           activation_code: string
@@ -816,6 +953,7 @@ export type Database = {
           transaction_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           activity_type: string
           amount: number
@@ -844,6 +982,7 @@ export type Database = {
           public_key: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -868,6 +1007,7 @@ export type Database = {
           user1_id: string
           user2_id: string
         }
+        ComputedFields: never
         Insert: {
           conversation_id?: string | null
           id?: string
@@ -899,6 +1039,7 @@ export type Database = {
           referred_id: string
           referrer_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -920,6 +1061,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -942,6 +1084,7 @@ export type Database = {
           swiped_id: string
           swiper_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           direction: string
@@ -963,6 +1106,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_android_delivery: {
+        Args: { delivery: string; proof: string }
+        Returns: Json
+      }
+      conversation_actor_role: {
+        Args: { target_conversation: string }
+        Returns: string
+      }
       get_invite_by_code: {
         Args: { invite_code: string }
         Returns: {
@@ -985,6 +1136,10 @@ export type Database = {
         }
       }
       get_invite_details: { Args: { invite_code: string }; Returns: Json }
+      get_or_create_saved_messages: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1030,12 +1185,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1059,11 +1214,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1084,11 +1239,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1109,11 +1264,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1126,11 +1281,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
