@@ -55,7 +55,7 @@ export function DiscussionView({
   onOpenBrowser
 }: DiscussionViewProps) {
   const { user } = useAuth();
-  const { messages, loading, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(conversation.id, null, null, replyToMessage?.id);
+  const { messages, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(conversation.id, null, null, replyToMessage?.id);
   const { reactions, fetchReactions, toggleReaction } = useReactions(conversation.id);
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
@@ -141,11 +141,10 @@ export function DiscussionView({
     }
   }, [messages, loadingOlder]);
 
+  const reactionIds = messages.map(m=>m.id).join(',');
   useEffect(() => {
-    if (messages.length > 0) {
-      fetchReactions(messages.map(m => m.id));
-    }
-  }, [messages.length]);
+    if (online && reactionIds) void fetchReactions(reactionIds.split(','));
+  }, [online,reactionIds,fetchReactions]);
 
   const handleSend = async () => {
     if (!messageText.trim() || sending || isRestricted || !replyToMessage) return;
@@ -300,11 +299,18 @@ export function DiscussionView({
       )}
 
       {/* Messages */}
+      {(!online || (messagesError && messages.length>0)) && <button type="button" disabled={!online} onClick={()=>void refetch()} className="z-10 w-full bg-accent p-1.5 text-center text-xs text-foreground">
+        {!online ? (messages.length ? 'Offline · Showing saved messages' : 'Offline') : 'Couldn’t refresh · Tap to retry'}
+      </button>}
       <div ref={scrollContainer} className="sg-paper min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
-        {hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier comments'}</Button></div>}
-        {messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load comments.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="animate-pulse text-muted-foreground">Loading comments...</div>
+        {online && hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier comments'}</Button></div>}
+        {!online && !messages.length && !loading ? (
+          <div className="grid h-full place-items-center px-5"><p className="rounded-xl bg-card p-4 text-center text-sm">Reconnect to get messages for this chat.</p></div>
+        ) : messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load comments.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
+          <div role="status" aria-label="Opening conversation" className="mx-auto flex h-full max-w-3xl flex-col justify-end gap-3 p-4">
+            <div className="h-14 w-2/3 animate-pulse rounded-2xl bg-card/80"/>
+            <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-primary/15"/>
+            <div className="h-12 w-3/4 animate-pulse rounded-2xl bg-card/80"/>
           </div>
         ) : discussionMessages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">

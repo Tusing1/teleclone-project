@@ -1,0 +1,23 @@
+// Shared labels only. Profile selections stay on the profile.
+export const availableInterests = [
+  { id: 'Anime', name: 'Anime', emoji: '🎌' },
+  { id: 'Art', name: 'Art', emoji: '🎨' },
+  { id: 'Bookreaders', name: 'Bookreaders', emoji: '📖' },
+  { id: 'Calls', name: 'Calls', emoji: '📞' },
+  { id: 'Class Dodgers', name: 'Class Dodgers', emoji: '🏃‍♂️' },
+  { id: 'Discussions', name: 'Discussions', emoji: '🗣️' },
+  { id: 'Exam Prep', name: 'Exam Prep', emoji: '📑' },
+  { id: 'Food', name: 'Food', emoji: '🍕' },
+  { id: 'Gaming', name: 'Gaming', emoji: '🎮' },
+  { id: 'Group Studies', name: 'Group Studies', emoji: '👥' },
+  { id: 'Morning Readers', name: 'Morning Readers', emoji: '☀️' },
+  { id: 'Music', name: 'Music', emoji: '🎵' },
+  { id: 'Note Taking', name: 'Note Taking', emoji: '📝' },
+  { id: 'Peer Tutoring', name: 'Peer Tutoring', emoji: '🎓' },
+  { id: 'Project Work', name: 'Project Work', emoji: '🏗️' },
+  { id: 'Research', name: 'Research', emoji: '🔍' },
+  { id: 'Sports', name: 'Sports', emoji: '⚽' },
+  { id: 'Tech', name: 'Tech', emoji: '💻' },
+  { id: 'Texters', name: 'Texters', emoji: '✍️' },
+  { id: 'Travel', name: 'Travel', emoji: '✈️' },
+];

@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { GlobalAudioProvider } from "@/hooks/useGlobalAudio";
 import { PresenceProvider } from '@/hooks/usePresence';
+import { OfflineReader } from "./components/chat/OfflineReader";
 import Index from "./pages/Index";
 import { useState, lazy, Suspense } from "react";
 const SharedProfile = lazy(() => import("./pages/SharedProfile"));
@@ -27,18 +28,18 @@ const CallPreview = import.meta.env.DEV ? lazy(() => import('./pages/CallPreview
 
 
 const Downloads=lazy(()=>import('./components/chat/DownloadedFilesDialog').then(m=>({default:m.DownloadedFilesDialog})));
+function AccountInbox() {
+  const {user}=useAuth();
+  return <Index key={user?.id || 'guest'} />;
+}
 function LocalAccess({children}:{children:React.ReactNode}){
   const {offlineOwner}=useAuth();
   const [show,setShow]=useState(false);
   if(!offlineOwner)return children;
-  return <main className="grid min-h-dvh place-items-center bg-background text-foreground">
-    <div className="space-y-4 text-center p-6">
-      <h1 className="text-xl font-semibold">StudyGram offline</h1>
-      <p className="text-sm text-muted-foreground">Reconnect for chats. Files saved on this device are available here.</p>
-      <button className="rounded-xl bg-primary px-5 py-3 text-primary-foreground" onClick={()=>setShow(true)}>Open downloads</button>
-    </div>
+  return <>
+    <OfflineReader key={offlineOwner} owner={offlineOwner} openFiles={()=>setShow(true)}/>
     {show&&<Suspense fallback={null}><Downloads key={offlineOwner} onClose={()=>setShow(false)}/></Suspense>}
-  </main>;
+  </>;
 }
 
 const App = () => (
@@ -57,7 +58,7 @@ const App = () => (
               <Suspense fallback={<div className="min-h-dvh bg-background grid place-items-center" role="status">Opening…</div>}>
               <Routes>
                 {CallPreview && <Route path="/__call-preview" element={<Suspense fallback={null}><CallPreview /></Suspense>} />}
-                <Route path="/" element={<Index />} />
+                <Route path="/" element={<AccountInbox />} />
                 <Route path="/profile" element={<SharedProfile />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/invite/:code" element={<Invite />} />

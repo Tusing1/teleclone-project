@@ -33,6 +33,8 @@ function loadHook(name, response) {
       if (path === '@tanstack/react-query') return { useQuery: () => ({ data: [], isLoading: false }), useQueryClient: () => ({ invalidateQueries: async () => {} }) };
       if (path === 'sonner') return { toast: { success() {}, error() {} } };
       if (path === '@/lib/savedMessages') return { getSavedMessages: async () => 'saved-test-chat' };
+      if (path === './useRecent') return {useOnline:()=>true, useRecent:()=>({pending:false}), useRecentEnabled:()=>false};
+      if (path === '@/lib/recentChats') return {inboxKey:'inbox'};
       if (path === '@/lib/inbox' || path === '@/lib/encryptionSession') return {};
       throw new Error(path);
     },

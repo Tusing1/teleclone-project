@@ -1,8 +1,16 @@
-# StudyGram Android 1.4.0 release notes
+# StudyGram Android 1.5.0 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.4
+## New in 1.5
+
+- Reopen the last chat or channel with its recent messages and refresh in the background. Back returns to the inbox. The last open conversation is remembered, but a previous call, dialog, draft or exact scroll position is not restored on a cold launch.
+- Settings → Storage and downloads → Keep recent chats offline is on by default. The inbox and up to 60 messages for each of 20 recently saved conversations or comment threads are stored locally for up to seven days. These copies use a separate device encryption key. Signing out or disabling the setting clears them. Saved file downloads remain separate.
+- Open a chat online once to populate its local copy. The device needs available storage. Offline data may be out of date until membership, edits and deletions sync. Never depend on this cache for a permanent archive. Keep the device locked when not in use.
+- Registration and profile editing now use a bundled list of interests. Older clients receive the same 20 labels through a read-only list. The underlying database table is private. Lovable’s security check after this change showed no active or ignored findings.
+- A local test with sample channel data displayed the saved post 63 ms after the test code started without any database response. A delayed server response replaced the old post, and the refreshed post survived another offline restart. These measurements exclude device startup and are not production latency claims.
+
+## From 1.4
 
 - The inbox filters fit across the screen. Use the archive icon on the right to open archived chats. The inbox, settings and chats share light and dark themes. Choose Find messages in a conversation to search loaded messages. Press Shift+Enter on desktop for a new line.
 - Each signed-in installation creates its own private chat key locally. The server stores public keys. An updated sender includes a separate encrypted copy for each registered device. Update both sides before testing a conversation on a new phone. Each account supports its original key and up to seven additional devices. At the limit, the oldest additional registration expires.
@@ -27,7 +35,7 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.4.0-play.aab uses com.studygram.app, version code 5, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.5.0-play.aab uses com.studygram.app, version code 6, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).
@@ -35,7 +43,7 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 
 ## Live services
 
-[Lovable Cloud](https://lovable.dev/projects/dbf08cab-e16f-4f05-bdd5-95fcc19c7c7b?view=more&subview=database) manages Supabase project plhzfgfrlxywxaccewyh. The website and Android apps point to that project. No backend migration is needed. The seven SQL migrations dated 20261228 were applied in the Lovable SQL editor. Do not replay them on this database. Check migration history before deploying through a CLI. The profile changes remove the interim signup and phone helpers and enable personal links. The inbox update adds account-specific settings, read status and direct chat acceptance. Its public functions use caller privileges. Only signed-in users can invoke them. Keep Lovable’s selected-security fixes in place.
+[Lovable Cloud](https://lovable.dev/projects/dbf08cab-e16f-4f05-bdd5-95fcc19c7c7b?view=more&subview=database) manages Supabase project plhzfgfrlxywxaccewyh. The website and Android apps point to that project. No backend migration is needed. The eight SQL migrations dated 20261228 were applied in the Lovable SQL editor. Do not replay them on this database. Check migration history before deploying through a CLI. The profile changes remove the interim signup and phone helpers and enable personal links. The inbox update adds account-specific settings, read status and direct chat acceptance. Its public functions use caller privileges. Only signed-in users can invoke them. Keep Lovable’s selected-security fixes in place.
 
 Firebase project studygram-21ce2 has production and preview Android clients. The studygram-android-push Worker uses an FCM-only service account and no Supabase admin key. Rotate the sender credential before 28 December 2027. Use android-push/deploy.ps1 with Wrangler on PATH for future sender updates. Only the explicit -Publish switch deploys. The root Cloudflare configuration targets the website. The public origin is https://studdybuddyapp.com. Mobile link summaries stay on device.
 
@@ -43,13 +51,13 @@ Firebase project studygram-21ce2 has production and preview Android clients. The
 
 Choose Settings → Notifications and enable alerts on each phone. The app asks for notification permission and registers only after opting in. The database queues a short-lived one-time delivery ID after an eligible event. The sender redeems it for eligible devices. Firebase receives device tokens and generic identifiers, without names, message text or file content. A tap opens the chat after membership checks. It never accepts a call or starts the microphone automatically. A foreground service supports ongoing joined audio sessions. Delivery is best effort. No automatic retry after a redeemed ticket fails. Inactive installations are skipped after 60 days without refresh.
 
-The sender previously completed a zero-recipient round trip. No live test messages, notifications or calls were sent. Regression tests use synthetic users in isolated PGlite. The Android emulator tests use sample files and no personal accounts. These checks do not establish delivery or voice quality on real phones.
+The sender previously completed a zero-recipient round trip. Live delivery and calls between two signed-in phones require a separate test. Regression tests use synthetic users in isolated PGlite. The Android emulator tests use sample files and no personal accounts. These checks do not establish delivery or voice quality on real phones.
 
 ## Release checks
 
-The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All eight Android emulator checks passed, including notification playback state and private downloads. Android System UI briefly stopped responding during emulator startup. StudyGram reopened to sign-in in airplane mode. The second cold start took 3.68 seconds to launch the activity. This does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
+The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All eight Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The emulator cold start took 2.21 seconds to launch the activity. This does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
 
-The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 132 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
+The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 136 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
 
 ## Before Play release
 

@@ -4,6 +4,8 @@ import { useInfiniteQuery, useQueryClient, InfiniteData } from '@tanstack/react-
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 import { MessageWithSender, Profile } from '@/types/chat';
+import { saveRoom, threadKey } from '@/lib/recentChats';
+import { useOnline, useRecent, useRecentEnabled } from './useRecent';
 import { useEncryption } from './useEncryption';
 import { EncryptionMetadata } from '@/lib/encryption';
 
@@ -116,17 +118,22 @@ export function useMessages(
 
     // Cached reads render immediately; refreshes keep the current messages visible.
 
-    // Views apply to channel posts only, not every DM on every navigation.
+    // Limit concurrent view updates so they do not crowd out the next chat on slow links.
     if (linkedDiscussionId && user?.id) {
-      void Promise.all(messagesData.filter(m => m.sender_id !== user.id).map(m =>
-        supabase.rpc('record_message_view', { p_message_id: m.id, p_user_id: user.id })
-      ));
+      const queue=messagesData.filter(m=>m.sender_id!==user.id);
+      const record=async()=>{
+        while (queue.length && navigator.onLine) {
+          const msg=queue.shift();
+          if (msg) await supabase.rpc('record_message_view',{p_message_id:msg.id,p_user_id:user.id});
+        }
+      };
+      void Promise.allSettled([record(),record()]);
     }
     const oldest = messagesData[messagesData.length - 1];
     return { rows: decryptedMessages.reverse(), nextCursor: messagesData.length === PAGE_SIZE && oldest ? { createdAt: oldest.created_at, id: oldest.id } : null };
   }, [conversationId, threadId, fetchCommentCounts, user?.id, encryptionReady, decryptContent, linkedDiscussionId, recipientUserId, lockedContent, history, clearedAt]);
 
-  const { data, isLoading: loading, error, refetch, fetchNextPage: loadOlder, hasNextPage: hasOlder, isFetchingNextPage: loadingOlder } = useInfiniteQuery({
+  const { data, isPending, error, refetch, fetchNextPage: loadOlder, hasNextPage: hasOlder, isFetchingNextPage: loadingOlder } = useInfiniteQuery({
     queryKey,
     queryFn: fetchMessages,
     initialPageParam: null as MessageCursor | null,
@@ -135,13 +142,32 @@ export function useMessages(
     staleTime: 30_000,
     gcTime: 5 * 60_000,
     refetchOnWindowFocus: true,
+    refetchOnReconnect: 'always',
   });
-  const messages = useMemo(() => data?.pages.flatMap(page => page.rows).sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) || [], [data]);
-  const latest = messages.at(-1);
+  const live = useMemo(() => data?.pages.flatMap(page => page.rows).sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)), [data]);
+  const online=useOnline();
+  const slot=conversationId ? threadKey(conversationId,clearedAt,threadId):undefined;
+  const owner=user?.id;
+  const cacheEnabled=useRecentEnabled(owner);
+  const waitingForKey=!!recipientUserId && !encryptionReady && !!live?.some(row=>row.is_encrypted);
+  const cached=useRecent<MessageWithSender[]>(!live || waitingForKey ? owner:undefined,slot);
+  const messages=useMemo(()=>{
+    if (!live) return cached.value || [];
+    if (!waitingForKey || !cached.value) return live;
+    const byId=new Map(cached.value.map(row=>[row.id,row]));
+    return live.map(row=>{
+      const prior=byId.get(row.id);
+      return row.is_encrypted && prior?.updated_at===row.updated_at && prior ? prior : row;
+    });
+  },[cached.value,live,waitingForKey]);
+  useEffect(()=>{
+    if(owner && slot && live && cacheEnabled && !waitingForKey) void saveRoom(owner,slot,live);
+  },[owner,slot,live,cacheEnabled,waitingForKey]);
+  const loading=!live && !cached.value && (cached.pending || (isPending && online));
+  const latest = live?.at(-1);
   const incoming = latest && latest.sender_id !== user?.id ? latest.id : null;
-  const owner = user?.id;
   useEffect(() => {
-    if (!visible || !incoming || !owner || !history || threadId) return;
+    if (!online || !visible || !incoming || !owner || !history || threadId) return;
     let stale = false;
     const read = () => {
       if (document.visibilityState !== 'visible') return;
@@ -152,7 +178,7 @@ export function useMessages(
     read();
     document.addEventListener('visibilitychange',read);
     return () => { stale = true; document.removeEventListener('visibilitychange',read); };
-  },[incoming,history,threadId,owner,visible,queryClient]);
+  },[incoming,history,threadId,owner,visible,queryClient,online]);
 
   useEffect(() => {
     if (!linkedDiscussionId) return;
@@ -256,6 +282,7 @@ export function useMessages(
     replyToChannelMessageId?: string
   ) => {
     if (!user || !conversationId || !canPublish) return null;
+    if (!navigator.onLine) throw new Error('Offline. Your message is still here. Reconnect to send.');
     if (threadId && replyToChannelMessageId !== threadId) throw new Error('Comments must reply to the channel post.');
 
     let finalContent = type === 'text' || type === 'system' ? content : null;
@@ -401,5 +428,5 @@ export function useMessages(
     void refetch();
   };
 
-  return { messages, loading, error, encryptionError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder };
+  return { messages, loading, online, error, encryptionError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder };
 }

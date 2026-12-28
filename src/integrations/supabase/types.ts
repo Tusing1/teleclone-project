@@ -450,28 +450,6 @@ export type Database = {
         }
         Relationships: []
       }
-      interest_categories: {
-        Row: {
-          created_at: string
-          emoji: string
-          id: string
-          name: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          emoji: string
-          id?: string
-          name: string
-        }
-        Update: {
-          created_at?: string
-          emoji?: string
-          id?: string
-          name?: string
-        }
-        Relationships: []
-      }
       invite_link_uses: {
         Row: {
           id: string
@@ -1103,6 +1081,11 @@ export type Database = {
       }
     }
     Views: {
+      interest_categories: {
+        Row: { id: string; name: string; emoji: string; created_at: string }
+        ComputedFields: never
+        Relationships: []
+      }
       study_directory: {
         Row: {
           avatar_url: string | null

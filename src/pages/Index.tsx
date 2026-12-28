@@ -1,6 +1,8 @@
 import '@/thread.css';
+import { lastScreen, rememberScreen } from '@/lib/recentChats';
+import { useRecentEnabled } from '@/hooks/useRecent';
 import { isNative } from '@/lib/mobile';
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useConversations } from '@/hooks/useConversations';
@@ -10,7 +12,7 @@ import { ConversationList } from '@/components/chat/ConversationList';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { DiscussionView } from '@/components/chat/DiscussionView';
 import { EmptyState } from '@/components/chat/EmptyState';
-const ChatView = lazy(() => import('@/components/chat/ChatView').then(m => ({default:m.ChatView})));
+import { ChatView } from '@/components/chat/ChatView';
 const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then(module => ({ default: module.NewChatDialog })));
 import { Sidebar } from '@/components/chat/Sidebar';
 const ProfileLinksDialog = lazy(() => import('@/components/chat/ProfileLinksDialog').then(module => ({ default: module.ProfileLinksDialog })));
@@ -47,7 +49,7 @@ export default function Index() {
 
   const {
     conversations,
-    archivedConversations, inboxError, allConversations,
+    archivedConversations, inboxError, allConversations, online, inboxSynced,
     loading: convLoading,
     createConversation,
     createGroup,
@@ -68,7 +70,8 @@ export default function Index() {
   const onSession = useCallback((id:string, active:boolean) => {
     setSessionId(current => active ? id : current === id ? null : current);
   },[]);
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const cacheEnabled = useRecentEnabled(user?.id);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(()=>lastScreen(user?.id));
   const [showNewChat, setShowNewChat] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [showInviteFriends, setShowInviteFriends] = useState(false);
@@ -96,7 +99,7 @@ export default function Index() {
     catch { toast.error('The native browser could not open. Try the link viewer.'); }
     setBrowserUrl(url);
   }, [navigate]);
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(()=>window.innerWidth < 768);
   const [forwardDialogMessage, setForwardDialogMessage] = useState<MessageWithSender | null>(null);
   const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(null);
   const [showInterestsOnboarding, setShowInterestsOnboarding] = useState(false);
@@ -152,17 +155,6 @@ export default function Index() {
     }
   }, [authLoading, user, profile]);
 
-  // Global call and livestream notifications
-  useEffect(() => {
-    if (!user) return;
-
-    console.log('🔔 Initializing global call listener for user:', user.id);
-
-    return () => {
-      // Clean up any remaining global subscriptions if needed
-    };
-  }, [user]);
-
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768);
     checkMobile();
@@ -183,6 +175,9 @@ export default function Index() {
   };
 
   const handleOpenSavedMessages = async () => {
+    const local=allConversations.find(chat=>chat.isSelfChat || chat.isSavedMessages);
+    if (local && !local.hidden) {setSelectedConversationId(local.id);return;}
+    if (!online) {toast.info('Reconnect to open Saved Messages for the first time.');return;}
     const savedId = await getOrCreateSavedMessages();
     if (savedId) {
       await refetchConversations();
@@ -271,11 +266,11 @@ export default function Index() {
     setPendingInviteCode(null);
   };
 
-  const selectedConversation = allConversations.find(
+  const selectedConversation = useMemo(()=>allConversations.find(
     c => c.id === selectedConversationId || (selectedConversationId && c.historyIds?.includes(selectedConversationId))
   ) || (discussionContext?.parentChannel && discussionContext.discussionId === selectedConversationId ? {
     ...discussionContext.parentChannel, id: discussionContext.discussionId, type: 'group' as const, participants: [],
-  } : undefined);
+  } : undefined),[allConversations,selectedConversationId,discussionContext]);
 
   // Check if current conversation is a discussion group (has a parent channel linking to it)
   const isDiscussionGroup = selectedConversation && allConversations.some(
@@ -304,6 +299,14 @@ export default function Index() {
     return () => window.removeEventListener('studygram-back', goBack);
   }, [browserUrl, showSidebar, showDownloaded, selectedConversationId, isDiscussionGroup, parentChannel, showRecordings]);
 
+  useEffect(()=>{
+    if (!user || !cacheEnabled || showRecordings) return;
+    if (!selectedConversationId) rememberScreen(user.id,null);
+    else if (selectedConversation && !selectedConversation.hidden) {
+      rememberScreen(user.id,isDiscussionGroup ? parentChannel?.id || null : selectedConversation.id);
+    } else if (inboxSynced && !discussionContext) rememberScreen(user.id,null);
+  },[user,cacheEnabled,selectedConversationId,selectedConversation,showRecordings,isDiscussionGroup,parentChannel?.id,inboxSynced,discussionContext]);
+
   if (authLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
@@ -323,8 +326,9 @@ export default function Index() {
   }
 
   const discussions = new Set(allConversations.filter(c=>c.type === 'channel').map(c=>c.linked_discussion_id));
-  const showChatList = !isMobile || (!selectedConversationId && !showRecordings);
-  const showChat = !isMobile || selectedConversationId || showRecordings;
+  const displayChat=!!selectedConversation && !selectedConversation.hidden;
+  const showChatList = !isMobile || (!displayChat && !showRecordings);
+  const showChat = !isMobile || displayChat || showRecordings;
 
   return (
     <div className="flex h-full h-[100dvh] overflow-hidden bg-background relative safe-top safe-bottom">
@@ -360,7 +364,11 @@ export default function Index() {
             !showChatList && 'hidden md:flex'
           )}
         >
-          {inboxError && <button className="p-3 w-full bg-destructive/10" onClick={() => void refetchConversations()}>Couldn’t load chats. Tap to retry.</button>}
+          {!online && <div role="status" className="flex items-center justify-between bg-accent px-4 py-2 text-xs text-foreground">
+            <span>{allConversations.length ? 'Offline · Showing saved chats' : 'Offline · Connect to sync chats'}</span>
+            <button className="p-1 font-semibold text-primary" onClick={()=>setShowDownloaded(true)}>Downloads</button>
+          </div>}
+          {online && inboxError && <button className="p-3 w-full bg-destructive/10" onClick={() => void refetchConversations()}>Couldn’t load chats. Tap to retry.</button>}
           <ConversationList
             conversations={conversations.filter(c => !discussions.has(c.id))}
             selectedId={selectedConversationId}
@@ -395,9 +403,9 @@ export default function Index() {
             !showChat && 'hidden md:block'
           )}
         >
-          {allConversations.filter(chat => chat.id === sessionId || (!isDiscussionGroup && chat.id === selectedConversation?.id)).map(chat => (
+          {allConversations.filter(chat => chat.id === sessionId || (displayChat && !isDiscussionGroup && chat.id === selectedConversation?.id)).map(chat => (
             <div key={chat.id} className={chat.id === selectedConversation?.id ? 'h-full' : 'hidden'}>
-              <Suspense fallback={<div role="status" className="p-6">Opening chat…</div>}>
+              <Suspense fallback={null}>
                 <ChatView conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
                   onBack={() => setSelectedConversationId(null)}
                   onForwardMessage={handleForwardMessage}

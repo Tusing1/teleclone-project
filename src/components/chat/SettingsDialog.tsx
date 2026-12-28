@@ -5,6 +5,8 @@ import { useState, useEffect } from 'react';
 import { AndroidAlerts } from './AndroidEvents';
 import { SafetySettings } from './Safety';
 import { useAuth } from '@/hooks/useAuth';
+import { useRecentEnabled } from '@/hooks/useRecent';
+import { setRecentEnabled } from '@/lib/recentChats';
 import { useFileCache, FILES_CHANGED } from '@/hooks/useFileCache';
 import { storageBudget, setStorageBudget, GIB, STORAGE_CHANGED } from '@/lib/storageBudget';
 import { useAppInstall } from '@/hooks/useAppInstall';
@@ -34,6 +36,7 @@ interface SettingsDialogProps {
 export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }: SettingsDialogProps) {
   const [page,setPage] = useState<'storage'|'calls'|'key'|'safety'|'alerts'|null>(null);
   const { user, profile } = useAuth();
+  const recent=useRecentEnabled(user?.id);
   const { getCacheStats } = useFileCache();
   const [budget, setBudget] = useState(1);
   const [usedMB, setUsedMB] = useState(0);
@@ -126,6 +129,11 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
             </div>
           </div> : <div className="space-y-3 p-5 text-sm">
           {page==='storage' && <section className="space-y-3">
+            <div className="flex items-center gap-3">
+              <Label htmlFor="keep-recent" className="flex-1">Keep recent chats offline</Label>
+              <Switch id="keep-recent" checked={recent} onCheckedChange={value=>{if(user) void setRecentEnabled(user.id,value);}}/>
+            </div>
+            <p className="text-xs text-muted-foreground">Reopen your last chat and keep up to 60 recent messages in each of 20 chats for seven days. Turning this off clears these copies and leaves saved downloads alone.</p>
             <progress className="h-2 w-full accent-primary" aria-label="Storage used" value={Math.min(usedMB,budget*1024)} max={budget*1024}/>
             <Label htmlFor="storage-budget">Storage limit on this device</Label>
             <select id="storage-budget" className="w-full rounded-xl border border-border bg-background p-3" value={budget} onChange={event => { if (user) setStorageBudget(user.id, Number(event.target.value) as 1 | 5); }}>

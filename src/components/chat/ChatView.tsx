@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
 import { ThreadSearch } from './ThreadTools';
 import { dayLabel } from '@/lib/messageDate';
 import { Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, MessageCircle, Phone, User, Bookmark, X } from 'lucide-react';
@@ -79,7 +79,7 @@ export function ChatView({
   const { user } = useAuth();
   const onlineUsers = usePresence();
   const queryClient = useQueryClient();
-  const { messages, loading, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
+  const { messages, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
     conversation.id,
     conversation.linked_discussion_id,
     conversation.type === 'direct' ? conversation.participants.find(p => p.user_id !== user?.id)?.user_id : undefined,
@@ -118,7 +118,8 @@ export function ChatView({
   const scrollContainer = useRef<HTMLDivElement>(null);
   const historyScroll = useRef<number | null>(null);
   const lastMessageId = useRef<string | null>(null);
-  useEffect(() => { lastMessageId.current = null; historyScroll.current = null; }, [conversation.id]);
+  const reading = useRef<{id:string;top:number} | null>(null);
+  useLayoutEffect(() => { lastMessageId.current = null; historyScroll.current = null; reading.current=null; }, [conversation.id]);
   const showOlder = () => {
     historyScroll.current = scrollContainer.current?.scrollHeight || null;
     void loadOlder();
@@ -282,7 +283,7 @@ export function ChatView({
   const participantMuted = currentParticipant?.is_muted ?? isMuted;
   const participantVideoOff = currentParticipant?.is_video_off ?? isVideoOff;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = scrollContainer.current;
     if (historyScroll.current !== null && !loadingOlder && container) {
       container.scrollTop += container.scrollHeight - historyScroll.current;
@@ -290,15 +291,18 @@ export function ChatView({
     } else if (historyScroll.current === null) {
       const newestId = messages[messages.length - 1]?.id || null;
       const nearBottom = !container || container.scrollHeight - container.scrollTop - container.clientHeight < 160;
-      if (newestId !== lastMessageId.current && (nearBottom || !lastMessageId.current)) messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      if (container && reading.current && lastMessageId.current) {
+        const target=document.getElementById(reading.current.id);
+        if (target && container.contains(target)) container.scrollTop+=target.getBoundingClientRect().top-container.getBoundingClientRect().top-reading.current.top;
+      } else if (newestId !== lastMessageId.current && (nearBottom || !lastMessageId.current)) messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       lastMessageId.current = newestId;
     }
   }, [messages, loadingOlder]);
 
   const reactionIds = messages.map(m => m.id).join(',');
   useEffect(() => {
-    if (reactionIds) void fetchReactions(reactionIds.split(','));
-  }, [reactionIds,fetchReactions]);
+    if (online && reactionIds) void fetchReactions(reactionIds.split(','));
+  }, [online,reactionIds,fetchReactions]);
 
   const sendingNow = useRef(false);
   const handleSend = async () => {
@@ -388,9 +392,9 @@ export function ChatView({
     : (otherProfile?.full_name || otherProfile?.username || 'Unknown');
 
   const statusText = isSavedMessages ? 'Your private cloud notebook' : isGroup
-    ? `${conversation.participants.length} members`
+    ? `${conversation.participants.length} member${conversation.participants.length===1?'':'s'}`
     : isChannel
-      ? `${conversation.participants.length} subscribers`
+      ? `${conversation.participants.length} subscriber${conversation.participants.length===1?'':'s'}`
       : (onlineUsers.has(otherProfile?.user_id || '')
         ? 'online'
         : otherProfile?.last_seen
@@ -629,14 +633,25 @@ export function ChatView({
       </Dialog>}
       {/* Messages */}
       <div className="sg-paper relative flex min-h-0 flex-1 flex-col">
+      {(!online || (messagesError && messages.length>0)) && <button type="button" disabled={!online} onClick={()=>void refetch()} className="z-10 w-full bg-accent p-1.5 text-center text-xs text-foreground">
+        {!online ? (messages.length ? 'Offline · Showing saved messages' : 'Offline') : 'Couldn’t refresh · Tap to retry'}
+      </button>}
       <div ref={scrollContainer} className="flex-1 overflow-y-auto overscroll-contain py-3" onScroll={event=>{
         const node=event.currentTarget;
-        setAway(node.scrollHeight-node.scrollTop-node.clientHeight>240);
+        const distance=node.scrollHeight-node.scrollTop-node.clientHeight;
+        setAway(distance>240);
+        const top=node.getBoundingClientRect().top;
+        const first=distance>160 && Array.from(node.querySelectorAll<HTMLElement>('.sg-thread-row')).find(el=>el.getBoundingClientRect().bottom>top);
+        reading.current=first?{id:first.id,top:first.getBoundingClientRect().top-top}:null;
       }}>
-        {hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier messages'}</Button></div>}
-        {messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load messages.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="animate-pulse text-muted-foreground">Loading messages...</div>
+        {online && hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier messages'}</Button></div>}
+        {!online && !messages.length && !loading ? (
+          <div className="grid h-full place-items-center px-5"><p className="rounded-xl bg-card p-4 text-center text-sm">Reconnect to get messages for this chat.</p></div>
+        ) : messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load messages.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
+          <div role="status" aria-label="Opening conversation" className="mx-auto flex h-full max-w-3xl flex-col justify-end gap-3 p-4">
+            <div className="h-14 w-2/3 animate-pulse rounded-2xl bg-card/80"/>
+            <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-primary/15"/>
+            <div className="h-12 w-3/4 animate-pulse rounded-2xl bg-card/80"/>
           </div>
         ) : messages.length === 0 ? (
           <div className="grid h-full place-items-center px-5">

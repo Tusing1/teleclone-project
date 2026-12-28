@@ -6,6 +6,8 @@ import { ConversationWithDetails, Message } from '@/types/chat';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSavedMessages } from '@/lib/savedMessages';
 
+import { useOnline, useRecent, useRecentEnabled } from './useRecent';
+import { inboxKey, saveInbox, forgetRoom } from '@/lib/recentChats';
 import { prepareInbox } from '@/lib/inbox';
 import { encryptForAccount } from '@/lib/encryptionSession';
 
@@ -14,7 +16,9 @@ export function useConversations() {
   const queryClient = useQueryClient();
   const [savedMessagesId, setSavedMessagesId] = useState<string | null>(null);
 
-  const { data: conversationsData = [], isLoading: loading, error: inboxError } = useQuery({
+  const online=useOnline();
+  const cacheEnabled=useRecentEnabled(user?.id);
+  const { data: live, isPending, error: inboxError, dataUpdatedAt } = useQuery({
     queryKey: ['conversations', user?.id],
     queryFn: async () => {
       if (!user) return [];
@@ -24,8 +28,15 @@ export function useConversations() {
       return prepareInbox((data ?? []) as unknown as ConversationWithDetails[], user.id);
     },
     enabled: !!user,
-    staleTime: 30000, // Consider data fresh for 30s
+    staleTime: 30000,
+    refetchOnReconnect: 'always',
   });
+  const cached=useRecent<ConversationWithDetails[]>(live ? undefined : user?.id,inboxKey);
+  const conversationsData=useMemo(()=>live ?? cached.value ?? [],[live,cached.value]);
+  const loading=!live && !cached.value && (cached.pending || (isPending && online));
+  useEffect(()=>{
+    if (user && live && cacheEnabled && dataUpdatedAt) void saveInbox(user.id,live);
+  },[user,live,cacheEnabled,dataUpdatedAt]);
 
   const { active, archived } = useMemo(() => {
     const active = conversationsData.filter(c => !c.hidden && !c.isSelfChat && !c.is_archived);
@@ -132,6 +143,9 @@ export function useConversations() {
     const {error} = await supabase.rpc('study_inbox_change', {chats,operation});
     if (error) return false;
     if (operation === 'clear') {
+      await queryClient.cancelQueries({queryKey:['conversations',user.id]});
+      queryClient.setQueryData<ConversationWithDetails[]>(['conversations',user.id],old=>old?.filter(c=>c.id!==id));
+      void forgetRoom(user.id,id);
       for (const chat of chats) queryClient.removeQueries({queryKey:['messages',user.id,chat]});
     }
     await fetchConversations();
@@ -265,7 +279,7 @@ export function useConversations() {
   };
 
   return {
-    allConversations: conversationsData, inboxError,
+    allConversations: conversationsData, inboxError, online, inboxSynced:!!live,
     conversations: active,
     archivedConversations: archived,
     savedMessagesId,

@@ -1,3 +1,4 @@
+import { clearRecent, startRecent } from '@/lib/recentChats';
 import { toast } from 'sonner';
 import { android, alerts } from '@/lib/android';
 import { disconnectDevice } from '@/lib/encryptionSession';
@@ -52,6 +53,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let loadedId: string | undefined;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
+        const next=session?.user?.id;
+        if (activeUser.current && activeUser.current!==next) {
+          void clearRecent(activeUser.current);
+          queryClient.clear();
+        }
+        if(next) startRecent(next);
         if(event==='SIGNED_OUT')remember();
         else if(session?.user)remember(session.user.id);
         activeUser.current = session?.user?.id;
@@ -137,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     remember();
+    if(user) void clearRecent(user.id);
     await Promise.allSettled([alerts(user?.id,'disable'),user && disconnectDevice(user.id)]);
     if (user) {
       await supabase

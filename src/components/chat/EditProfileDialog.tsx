@@ -20,11 +20,7 @@ import { StudyDetailsForm } from './StudyDetailsForm';
 import { emptyStudyDetails, readStudyDetails, studyDetailsError, type StudyDetails } from '@/lib/studyDetails';
 import type { Json } from '@/integrations/supabase/types';
 
-interface InterestCategory {
-  id: string;
-  name: string;
-  emoji: string;
-}
+import { availableInterests } from '@/lib/interests';
 
 interface EditProfileDialogProps {
   open: boolean;
@@ -43,7 +39,6 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
   const [interests, setInterests] = useState<string[]>([]);
   const [choosingInterests, setChoosingInterests] = useState(false);
   const [studies, setStudies] = useState(emptyStudyDetails);
-  const [availableInterests, setAvailableInterests] = useState<InterestCategory[]>([]);
 
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -60,23 +55,6 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
       setStudies(readStudyDetails(profile.study_details) || readStudyDetails(user?.user_metadata?.study_details) || emptyStudyDetails());
     }
   }, [profile, user?.id]);
-
-  useEffect(() => {
-    const fetchInterests = async () => {
-      const { data } = await supabase
-        .from('interest_categories')
-        .select('*')
-        .order('name');
-
-      if (data) {
-        setAvailableInterests(data);
-      }
-    };
-
-    if (open) {
-      fetchInterests();
-    }
-  }, [open]);
 
   const handleAvatarClick = () => {
     fileInputRef.current?.click();
