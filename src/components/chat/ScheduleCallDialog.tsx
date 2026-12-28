@@ -38,12 +38,13 @@ interface ScheduleCallDialogProps {
   open: boolean;
   onClose: () => void;
   conversationId: string;
+  canManage: boolean;
 }
 
 export function ScheduleCallDialog({
   open,
   onClose,
-  conversationId,
+  conversationId, canManage,
 }: ScheduleCallDialogProps) {
   const { user } = useAuth();
   const [scheduledCalls, setScheduledCalls] = useState<ScheduledCall[]>([]);
@@ -57,7 +58,9 @@ export function ScheduleCallDialog({
   const [scheduledTime, setScheduledTime] = useState('');
   const [showForm, setShowForm] = useState(false);
 
+  const [failed, setFailed] = useState(false);
   const fetchScheduledCalls = useCallback(async () => {
+    setFailed(false);
     setLoading(true);
     const { data, error } = await supabase
       .from('scheduled_calls')
@@ -67,6 +70,7 @@ export function ScheduleCallDialog({
       .gte('scheduled_at', new Date().toISOString())
       .order('scheduled_at', { ascending: true });
 
+    if (error) setFailed(true);
     if (!error && data) {
       setScheduledCalls(data as ScheduledCall[]);
     }
@@ -78,13 +82,14 @@ export function ScheduleCallDialog({
   }, [open, fetchScheduledCalls]);
 
   const handleCreateCall = async () => {
+    if (!canManage) return;
     if (!user || !title.trim() || !scheduledDate || !scheduledTime) {
       toast.error('Please fill in all required fields');
       return;
     }
 
     const scheduledAt = new Date(`${scheduledDate}T${scheduledTime}`);
-    if (scheduledAt <= new Date()) {
+    if (Number.isNaN(scheduledAt.getTime()) || scheduledAt <= new Date()) {
       toast.error('Scheduled time must be in the future');
       return;
     }
@@ -106,7 +111,7 @@ export function ScheduleCallDialog({
     if (error) {
       toast.error('Failed to schedule call');
     } else {
-      toast.success('Call scheduled! Members will be notified.');
+      toast.success('Added to Upcoming calls. Start the call manually at the scheduled time.');
       setTitle('');
       setDescription('');
       setScheduledDate('');
@@ -120,7 +125,7 @@ export function ScheduleCallDialog({
     const { error } = await supabase
       .from('scheduled_calls')
       .update({ is_cancelled: true })
-      .eq('id', callId);
+      .eq('conversation_id', conversationId).eq('id', callId).select('id').single();
 
     if (error) {
       toast.error('Failed to cancel call');
@@ -139,7 +144,8 @@ export function ScheduleCallDialog({
   };
 
   // Get minimum date (today)
-  const today = new Date().toISOString().split('T')[0];
+  const now = new Date();
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -147,15 +153,15 @@ export function ScheduleCallDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-foreground">
             <Calendar className="h-5 w-5" />
-            Schedule Call
+            Upcoming calls
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Schedule calls for your channel members.
+            Times are shown in your local time zone. Calls start when a host goes live.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {showForm ? (
+          {canManage && (showForm ? (
             <div className="space-y-4 p-3 rounded-2xl bg-secondary/75">
               <div className="flex items-center justify-between">
                 <Label className="text-foreground">New scheduled call</Label>
@@ -223,7 +229,7 @@ export function ScheduleCallDialog({
                   disabled={creating}
                   className="w-full"
                 >
-                  Schedule Call
+                  Upcoming calls
                 </Button>
               </div>
             </div>
@@ -236,7 +242,7 @@ export function ScheduleCallDialog({
               <Plus className="h-4 w-4 mr-2" />
               Schedule New Call
             </Button>
-          )}
+          ))}
 
           <Separator className="bg-border" />
 
@@ -246,6 +252,8 @@ export function ScheduleCallDialog({
             <ScrollArea className="h-[250px] mt-2">
               {loading ? (
                 <div className="text-center py-4 text-muted-foreground">Loading…</div>
+              ) : failed ? (
+                <Button variant="ghost" onClick={fetchScheduledCalls}>Couldn’t load calls. Retry</Button>
               ) : scheduledCalls.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   No upcoming calls scheduled
@@ -282,14 +290,14 @@ export function ScheduleCallDialog({
                             </span>
                           </div>
                         </div>
-                        <Button
+                        {canManage && <Button
                           variant="ghost"
                           size="icon"
                           aria-label="Cancel scheduled call" onClick={() => handleCancelCall(call.id)}
                           className="size-11 shrink-0 text-destructive hover:text-destructive hover:bg-destructive/10"
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </Button>}
                       </div>
                     );
                   })}

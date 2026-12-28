@@ -1,0 +1,218 @@
+import { supabase } from '@/integrations/supabase/client';
+import { android, device } from './android';
+import { hasActiveCall, holdCallActivity } from './callActivity';
+
+const endpoint = 'https://studygram-lectures.juliustusing1.workers.dev/lecture';
+export type PilotStatus = { live: boolean; available: boolean; host: boolean; limit: number; minutes: number };
+type Person = { seat: string; name: string; invited: boolean; track?: string };
+type Room = {
+  seat: string; teacher: string; until: number; people: Person[];
+  questions: { id: string; name: string; text: string }[];
+  media?: { id: string; description: RTCSessionDescriptionInit };
+};
+export type LectureState = Room & { muted: boolean; microphone: boolean; streams: Map<string, MediaStream> };
+type Peer = { pc: RTCPeerConnection; publication: string; stream?: MediaStream };
+class RequestError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+async function request<T>(uid: string, room: string, action: string, args = {}): Promise<T> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session || session.user.id !== uid) throw new RequestError(401, 'Please sign in again.');
+  const res = await fetch(endpoint, {
+    method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+    body: JSON.stringify({ ...args, room, action }), signal: AbortSignal.timeout(18000),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new RequestError(res.status, data.error || 'Lecture unavailable.');
+  return data;
+}
+export const checkLecture = (uid: string, room: string) => request<PilotStatus>(uid, room, 'status');
+
+// Complete gathering before the one-shot offer or answer. No client trickle endpoint.
+async function local(pc: RTCPeerConnection, description: RTCSessionDescriptionInit) {
+  await pc.setLocalDescription(description);
+  if (pc.iceGatheringState !== 'complete') await new Promise<void>(resolve => {
+    const done = () => { clearTimeout(timer); pc.removeEventListener('icegatheringstatechange', change); resolve(); };
+    const change = () => { if (pc.iceGatheringState === 'complete') done(); };
+    const timer = setTimeout(done, 3000);
+    pc.addEventListener('icegatheringstatechange', change);
+    change();
+  });
+  if (!pc.localDescription) throw Error('Audio setup was interrupted.');
+  return pc.localDescription.toJSON();
+}
+
+export class LectureSession {
+  private state?: Room;
+  private peers = new Map<string, Peer>();
+  private microphone?: MediaStreamTrack;
+  private release?: () => void;
+  private stopped = false;
+  private tail: Promise<unknown> = Promise.resolve();
+  private timer?: ReturnType<typeof setInterval>;
+  private failures = 0;
+  private syncing = false;
+  private serviceMode?: boolean;
+  constructor(private uid: string, private room: string,
+    private changed: (state: LectureState) => void, private ended: (message?: string) => void,
+    private warn: (message: string) => void) {}
+
+  private update() {
+    if (!this.state || this.stopped) return;
+    const streams = new Map<string, MediaStream>();
+    for (const [seat, peer] of this.peers) if (peer.stream) streams.set(seat, peer.stream);
+    this.changed({ ...this.state, muted: !this.microphone?.enabled, microphone: !!this.microphone, streams });
+  }
+  private service() {
+    const listen = !this.microphone;
+    if (!android || this.stopped || listen === this.serviceMode) return;
+    this.serviceMode = listen;
+    void device.audio({ active: true, listen }).catch(() => {
+      this.serviceMode = undefined;
+      if (!this.stopped) this.warn('Keep StudyGram open during this lecture.');
+    });
+  }
+  private async call(action: string, args = {}) {
+    if (this.stopped) throw Error('Lecture closed.');
+    const s = await request<Room>(this.uid, this.room, action, { ...args, seat:this.state?.seat });
+    if (this.stopped) {
+      if (action === 'join' || action === 'start') void this.depart(s.seat);
+      throw Error('Lecture closed.');
+    }
+    this.state = s;
+    return s;
+  }
+  private peer(seat: string, publication: string) {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls:'stun:stun.cloudflare.com:3478' }], bundlePolicy: 'max-bundle' });
+    const item: Peer = { pc, publication };
+    this.peers.set(seat, item);
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed' && this.peers.get(seat) === item) {
+        this.close('Lecture audio disconnected. Reopen the pilot to reconnect.');
+      }
+    };
+    pc.ontrack = event => {
+      item.stream = new MediaStream([event.track]);
+      this.update();
+    };
+    return item;
+  }
+  private async capture() {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true},video:false});
+    const mic = stream.getAudioTracks()[0];
+    if (this.stopped) { stream.getTracks().forEach(t => t.stop()); throw Error('Lecture closed.'); }
+    if (!mic) throw Error('Microphone unavailable.');
+    this.microphone = mic;
+    mic.onended = () => this.close('Microphone disconnected.');
+    this.service();
+  }
+  private async publish() {
+    const me = this.state!.seat;
+    const item = this.peer(me, '');
+    const sender = item.pc.addTransceiver(this.microphone!, { direction:'sendonly', sendEncodings:[{maxBitrate:32000}] });
+    const description = await local(item.pc, await item.pc.createOffer());
+    const result = await this.call('publish',{mid:sender.mid,description});
+    item.publication = result.media!.id;
+    await item.pc.setRemoteDescription(result.media!.description);
+  }
+  private async reconcile() {
+    const room = this.state!;
+    const wanted = new Map(room.people.filter(p=>p.track).map(p=>[p.seat,p.track!]));
+    for (const [seat,peer] of this.peers) {
+      if (peer.publication === wanted.get(seat)) continue;
+      this.peers.delete(seat);
+      peer.pc.close();
+      if (seat === room.seat) {
+        this.microphone?.stop();
+        this.microphone = undefined;
+        this.service();
+      }
+    }
+    this.update();
+    for (const [seat,track] of wanted) {
+      if (this.stopped || seat === room.seat || this.peers.has(seat)) continue;
+      const item = this.peer(seat,track);
+      try {
+        const result = await this.call('listen',{target:seat});
+        await item.pc.setRemoteDescription(result.media!.description);
+        const description = await local(item.pc, await item.pc.createAnswer());
+        await this.call('answer',{target:result.media!.id,description});
+      } catch (e) {
+        item.pc.close();
+        this.peers.delete(seat);
+        throw e;
+      }
+    }
+    this.update();
+  }
+  async enter(host: boolean) {
+    if (hasActiveCall()) throw Error('Leave your current call first.');
+    this.release = holdCallActivity();
+    try {
+      if (host) await this.capture();
+      await this.call(host ? 'start' : 'join');
+      if (host) await this.publish();
+      this.service();
+      await this.reconcile();
+      if (this.stopped) return;
+      this.timer = setInterval(() => {
+        if (this.state && Date.now() >= this.state.until) this.close('Lecture ended.');
+        else if (!this.syncing) {
+          this.syncing = true;
+          void this.action('sync').finally(() => { this.syncing = false; });
+        }
+      }, 6000);
+    } catch (error) {
+      if (!this.stopped) this.close(error instanceof Error ? error.message : 'Could not join lecture.');
+    }
+  }
+  toggle(muteOnly=false) {
+    if (!this.microphone) return;
+    this.microphone.enabled = !muteOnly && !this.microphone.enabled;
+    this.update();
+  }
+  action(action: 'sync'|'invite'|'demote'|'speak'|'ask'|'remove', target?: string) {
+    const result = this.tail.then(async () => {
+      if (this.stopped || !this.state) return false;
+      try {
+        if (action === 'speak') {
+          if (this.microphone || !this.state.people.find(p=>p.seat===this.state!.seat)?.invited) return;
+          await this.capture();
+          await this.publish();
+        } else await this.call(action, action === 'ask' ? {text:target} : {target});
+        await this.reconcile();
+        this.failures = 0;
+        return true;
+      } catch (e) {
+        if (this.stopped) return;
+        if (e instanceof RequestError && [401,403,410].includes(e.status)) this.close(e.message);
+        else if (action === 'speak' && this.microphone) this.close('Could not start your microphone. Rejoin to listen.');
+        else if (action === 'sync') {
+          if (++this.failures >= 3) this.close('Lost contact with the lecture. Rejoin when online.');
+          else if (this.failures === 1) this.warn('Reconnecting to the lecture…');
+        } else this.warn(e instanceof Error ? e.message : 'Try again.');
+      }
+    });
+    this.tail = result;
+    return result;
+  }
+  private async depart(seat: string) {
+    try { await request(this.uid,this.room,'leave',{seat}); }
+    catch (error) {
+      if (!(error instanceof RequestError && error.status===410)) this.warn('Disconnected here. The server will close your inactive seat automatically.');
+    }
+  }
+  close(message?: string, quiet=false) {
+    if (this.stopped) return;
+    this.stopped=true;
+    clearInterval(this.timer);
+    this.microphone?.stop();
+    this.peers.forEach(p=>p.pc.close());
+    this.peers.clear();
+    if (android && this.serviceMode !== undefined) void device.audio({active:false}).catch(()=>{});
+    this.release?.();
+    if (this.state) void this.depart(this.state.seat);
+    if (!quiet) this.ended(message);
+  }
+}

@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { Lecture } from '../lecture/worker.mjs';
+
+const room=crypto.randomUUID(), teacher={id:crypto.randomUUID(),host:true,name:'@teacher'};
+const student=()=>({id:crypto.randomUUID(),host:false,name:'@student'});
+const audio=type=>({type,sdp:'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'});
+function pilot(){
+  const store=new Map(), sent=[];
+  const ctx={storage:{
+    put:(k,v)=>store.set(k,structuredClone(v)),get:k=>structuredClone(store.get(k)),delete:k=>store.delete(k),
+    setAlarm:time=>store.set('alarm',time)
+  }};
+  const service=new Lecture(ctx,{});
+  service.rtc=async(path,body,method)=>{
+    sent.push({path,body,method});
+    if(path==='new') return {sessionId:'private-'+crypto.randomUUID()};
+    if(path.endsWith('tracks/new')) return {sessionDescription:audio(body.tracks[0].location==='local'?'answer':'offer'),tracks:[{mid:'0'}]};
+    return {};
+  };
+  const act=(actor,action,seat,extra={})=>service.execute(actor,{room,action,seat,...extra});
+  const start=async()=>{
+    const {seat}=await act(teacher,'start');
+    await act(teacher,'publish',seat,{mid:'0',description:audio('offer')});
+    return seat;
+  };
+  return {service,act,sent,start,store};
+}
+test('off by default, excludes untrusted origins and members without a valid account', async()=>{
+  const send=(origin,env)=>worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({room,action:'start'})}),env);
+  assert.equal((await send('https://elsewhere.invalid',{})).status,403);
+  assert.equal((await send('https://localhost',{})).status,503);
+  assert.equal((await send('https://localhost',{HOST_ID:teacher.id,PUBLIC_KEY:'d',SFU_ID:'a',SFU_SECRET:'b',ACCESS:{limit:()=>({success:true})}})).status,401);
+});
+test('permission, seat isolation, invite consent, questions, revocation and silent teardown', async()=>{
+  const {act,sent,start,store}=pilot();
+  const a=student(),b=student(),c=student();
+  await assert.rejects(act(a,'start'),/Access denied/);
+  const host=await start();
+  const join=await act(a,'join'), seat=join.seat;
+  assert.equal(join.people[1].invited,false);
+  assert.ok(!JSON.stringify(join).includes(teacher.id));
+  await assert.rejects(act(a,'sync',seat,{room:crypto.randomUUID()}),/ended/);
+  await assert.rejects(act(b,'sync',seat),/expired/);
+  await assert.rejects(act(a,'invite',seat,{target:seat}),/Access/);
+  await assert.rejects(act(a,'publish',seat,{mid:'0',description:audio('offer')}),/Access/);
+  await assert.rejects(act(a,'listen',seat,{target:crypto.randomUUID()}),/Access/);
+  const remote=await act(a,'listen',seat,{target:host});
+  assert.equal(remote.media.description.type,'offer');
+  assert.ok(!JSON.stringify(remote).includes('private-'));
+  await assert.rejects(act(teacher,'answer',host,{target:remote.media.id,description:audio('answer')}),/Access/);
+  await act(a,'answer',seat,{target:remote.media.id,description:audio('answer')});
+  assert.equal(sent.at(-1).method,'PUT');
+  const q=await act(a,'ask',seat,{text:'Page number?'});
+  assert.equal(q.questions[0].text,'Page number?');
+  await assert.rejects(act(a,'ask',seat,{text:'Duplicate'}),/Wait/);
+  await act(teacher,'remove',host,{target:q.questions[0].id});
+  const invite=await act(teacher,'invite',host,{target:seat});
+  assert.equal(invite.questions.length,0);
+  assert.ok(!invite.people[1].track);
+  const other=await act(b,'join'), third=await act(c,'join');
+  await act(teacher,'invite',host,{target:other.seat});
+  await assert.rejects(act(teacher,'invite',host,{target:third.seat}),/Two guests/);
+  await assert.rejects(act(a,'publish',seat,{mid:'0',description:{type:'offer',sdp:'m=audio 1\r\nm=video 2'}}),/Audio only/);
+  await act(a,'publish',seat,{mid:'0',description:audio('offer')});
+  await act(b,'listen',other.seat,{target:seat});
+  await act(teacher,'demote',host,{target:seat});
+  assert.equal(sent.filter(x=>x.path.endsWith('/close')).length,2);
+  await assert.rejects(act(a,'publish',seat,{mid:'0',description:audio('offer')}),/Access/);
+  await act(teacher,'leave',host);
+  assert.equal(store.has('room'),false);
+  assert.equal(sent.filter(x=>x.path.endsWith('/close')).length,4);
+  await assert.rejects(act(a,'sync',seat),/ended/);
+});
+test('cap seats, close on host timeout, retry failed closes and enforce daily limits',async()=>{
+  const {act,store,service,start}=pilot();
+  await start();
+  for(let i=0;i<11;i++) await act(student(),'join');
+  await assert.rejects(act(student(),'join'),/full/);
+  const routine=service.rtc;
+  service.rtc=async()=>{throw Error('offline')};
+  store.get('room').people[0].last=1;
+  await service.alarm();
+  assert.ok(!store.has('room'));
+  assert.equal(store.get('retry').length,1);
+  service.rtc=routine;
+  await service.alarm();
+  assert.equal(store.get('retry').length,0);
+  for(let i=0;i<3;i++){await start();store.get('room').until=1;await service.alarm();}
+  await assert.rejects(start(),/Daily/);
+});
+test('auth verifies the caller via Supabase and rejects a missing membership before room access',async t=>{
+  const env={HOST_ID:teacher.id,PUBLIC_KEY:'example',SFU_ID:'a',SFU_SECRET:'private',ACCESS:{limit:()=>({success:true})}};
+  const fetch=t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(new URL(url).hostname,'plhzfgfrlxywxaccewyh.supabase.co');
+    assert.equal(options.headers.apikey,'example');
+    return Response.json(url.endsWith('/user') ? {id:teacher.id} : url.includes('/conversations?') ? [{type:'channel'}] : []);
+  });
+  const response=await worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin:'https://localhost','Content-Type':'application/json',Authorization:'Bearer '+'a'.repeat(60)},body:JSON.stringify({room,action:'start'})}),env);
+  assert.equal(response.status,403);
+  assert.equal(fetch.mock.calls.length,3);
+});

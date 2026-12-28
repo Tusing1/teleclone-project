@@ -1,15 +1,23 @@
-# StudyGram Android 1.7.0 release notes
+# StudyGram Android 1.8.0 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.7
+## New in 1.8
+
+- Regular calls remain on WebRTC with the existing Metered TURN relay. Open a live channel or group to join muted. A confirmed end changes the original session notice to Ended with elapsed time. Older ambiguous posts stay neutral. Reconnect to check the final server state. No extra end post or audible alert is sent.
+- Hosts can choose End session for everyone or leave the room running. Recent calls show the channel or group name and the time you attended. Joining late no longer counts as missing a call. Upcoming calls is in the conversation menu and uses local time. Admins start the call manually.
+- Lecture pilot is an optional separate Cloudflare service. It never takes over an existing call. Open the group or channel menu and select Lecture pilot. The designated teacher must be an admin or owner. Start with the microphone on. Members join as listeners from the same menu, without an automatic alert. Up to two guests can opt in to speaking. Invite, revoke or remove questions from the session. The last 25 questions are visible until it ends.
+- This trial allows 12 people including the teacher, 15 minutes and four starts per UTC day. Cloudflare charges for usage above its shared allowance. See [pilot operations](lecture/README.md). There has been no large-class load test. Continue using an established service with sufficient capacity for full classes.
+- The new service was checked with an empty connection without publishing audio. Two simulated clients exercised the speaking invitation, questions, revocation and teardown. Live two-device lecture audio, network handoff, long background sessions and classroom load still need testing.
+
+## From 1.7
 
 - Minimize the session with the down arrow. Open a PDF or return to the inbox and keep listening. The reader shows the microphone state and has controls to mute, raise a hand or switch audio output on supported Android devices. Closing the document returns to the chat. Use Leave to disconnect, or End session for everyone as a host.
 - Android channels and groups now offer earpiece, speaker and available headset routing. The PDF toolbar clears the Android status bar. An audio output change leaves the current PDF page open.
 - Session notices show a live Join action only when the current room, starter and announcement ID match. Old notices remain in history without a flashing live indicator. The app does not need a second channel post to clear that status.
 - Participant list refreshes no longer own the lifetime of a call. Reopening the app checks for a session ending or membership in the call being revoked. Playback controls only stop media they started.
 
-### Device checks
+### 1.7 device checks
 
 Two short channel sessions were tested with consent. The TECNO hosted and the Samsung joined muted. The listener confirmed speaker and earpiece audio, including after leaving the channel screen. In the follow-up the PDF stayed open on an output switch. The listener still heard the session on the Android home screen, returned to page two and kept the PDF open after the host ended audio. Both foreground call services stopped. No recording was made. Both devices saved the five-page PDF. The TECNO passed the Android lock, unlock and restoration check. The Samsung did not have a secure screen lock configured, so the app correctly disabled that setting.
 
@@ -58,7 +66,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.7.0-play.aab uses com.studygram.app, version code 8, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.8.0-play.aab uses com.studygram.app, version code 9, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).
@@ -78,9 +86,9 @@ The sender previously completed a zero-recipient round trip. On preview 1.5 one 
 
 ## Release checks
 
-The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All eleven Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
+The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All 13 Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The emulator showed one Android System UI timeout during startup. After choosing Wait, StudyGram rendered its sign-in screen. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
 
-The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 145 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
+The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 151 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
 
 ## Before Play release
 

@@ -347,7 +347,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     if (existingError) throw existingError;
     if (existing) {
       console.log('Stream already active, joining instead of creating:', existing.id);
-      await joinStream(existing.id, false);
+      await joinStream(existing.id, true);
       return existing.id;
     }
 
@@ -849,6 +849,12 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     if (!conversationId) return;
 
     fetchActiveStream();
+    const refresh = () => { if (!document.hidden && !joinedCallId.current) void fetchActiveStream(); };
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    // Joined rooms already reconcile on resume. A visible invitation must also
+    // disappear if a sleeping phone missed the closing update.
+    const retry = roomId ? setInterval(() => { if (!joinedCallId.current) refresh(); }, 45000) : undefined;
 
     const channel = supabase
       .channel(`livestream-${conversationId}-${crypto.randomUUID()}`)
@@ -859,7 +865,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'call_participants' },
+        { event: '*', schema: 'public', table: 'call_participants', filter: 'call_id=eq.' + (roomId ?? '00000000-0000-0000-0000-000000000000') },
         payload => {
           const row = payload.new as Partial<Tables<'call_participants'>>;
           if (!roomId || row?.call_id !== roomId || !row.user_id) return;
@@ -875,6 +881,9 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       .subscribe();
 
     return () => {
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      clearInterval(retry);
       supabase.removeChannel(channel);
     };
   }, [conversationId, fetchActiveStream, roomId, fetchParticipants]);

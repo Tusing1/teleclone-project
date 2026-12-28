@@ -1,3 +1,4 @@
+import { useSessionHistory } from '@/hooks/useSessionHistory';
 import { sessionNotice } from '@/lib/sessionNotice';
 import {useAutoFiles} from '@/hooks/useAutoFiles';
 import { useDraft } from '@/hooks/useDraft';
@@ -63,6 +64,7 @@ import {
 import { hasActiveCall } from '@/lib/callActivity';
 interface ChatViewProps {
   visible?: boolean;
+  onLecture?: () => void;
   onSession?: (id:string, active:boolean) => void;
   conversation: ConversationWithDetails;
   onBack: () => void;
@@ -73,7 +75,7 @@ interface ChatViewProps {
 }
 
 export function ChatView({
-  visible = true, onSession,
+  visible = true, onSession, onLecture,
   conversation,
   onBack,
   onForwardMessage,
@@ -212,6 +214,7 @@ export function ChatView({
     startRecording: startStreamRecording,
     stopRecording: stopStreamRecording
   } = useLiveStream(isChannel || isGroup ? conversation.id : null);
+  const pastSessions = useSessionHistory(user?.id, isChannel || isGroup ? conversation.id : undefined, messages, activeStream?.id);
 
   const acceptedCall = useRef<string | null>(null);
   useEffect(() => {
@@ -221,7 +224,7 @@ export function ChatView({
     if (!state?.autoJoin || !state.callId || activeId !== state.callId || acceptedCall.current === state.callId) return;
     if (hasActiveCall()) return;
     acceptedCall.current = state.callId;
-    const joining = room ? joinStream(state.callId, !isAdminOrOwner) : joinCall(state.callId, 'voice');
+    const joining = room ? joinStream(state.callId, true) : joinCall(state.callId, 'voice');
     void joining.catch(error => toast.error(error instanceof Error ? error.message : 'Could not join the call.'));
   }, [location.state, activeCall?.id, activeStream?.id, isChannel, isGroup, isAdminOrOwner, joinStream, joinCall]);
 
@@ -275,7 +278,7 @@ export function ChatView({
     setIsJoiningCall(true);
     try {
       if ((isChannel || isGroup) && activeStream) {
-        await joinStream(activeStream.id, !isAdminOrOwner); // Non-admins start muted
+        await joinStream(activeStream.id, true);
       } else if (activeCall) {
         await joinCall(activeCall.id, activeCall.call_type);
       }
@@ -567,6 +570,11 @@ export function ChatView({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={()=>setPlanner(true)}><Bell className="mr-2 size-4"/>Planner and outbox</DropdownMenuItem>
             <DropdownMenuItem onSelect={()=>setSearching(true)}><Search className="mr-2 size-4"/>Find messages</DropdownMenuItem>
+            {(isGroup || isChannel) && <DropdownMenuItem onSelect={() => setShowScheduleCall(true)}><Phone className="mr-2 size-4" />Upcoming calls</DropdownMenuItem>}
+            {(isGroup || isChannel) && onLecture && <DropdownMenuItem onSelect={()=>{
+              if (hasActiveCall() || activeStream) { toast('Finish regular audio before opening the lecture pilot.'); return; }
+              onLecture();
+            }}><Radio className="mr-2 size-4" />Lecture pilot</DropdownMenuItem>}
             {/* Call options for direct chats */}
             {!isGroup && !isChannel && !isSavedMessages && (
               <>
@@ -596,6 +604,16 @@ export function ChatView({
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      {(isChannel || isGroup) && activeStream && !isInStream && (
+        <div className="flex shrink-0 items-center gap-3 border-b bg-primary/5 px-4 py-2">
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-semibold text-primary">Live audio</div>
+            <div className="truncate text-sm">{activeStream.livestream_title || displayName}</div>
+          </div>
+          <Button size="sm" disabled={isJoiningCall} onClick={handleJoinCall} className="rounded-full">Join muted</Button>
+        </div>
+      )}
       {searching && <ThreadSearch messages={messages} onClose={()=>setSearching(false)}
         hasOlder={hasOlder} loadingOlder={loadingOlder} showOlder={showOlder}/>}
 
@@ -688,7 +706,7 @@ export function ChatView({
               const showAvatar = !!day || prev?.sender_id!==message.sender_id || prev?.message_type==='system';
               const renderMessage = () => {
               const notice = (isChannel || isGroup) && message.message_type === 'text'
-                ? sessionNotice(message, activeStream) : null;
+                ? sessionNotice(message, activeStream, pastSessions) : null;
               if (notice && (isChannel || notice.live || conversation.participants.some(member =>
                 member.user_id === message.sender_id && ['owner','admin'].includes(member.role)))) {
                 return <div className="my-4 flex justify-center">
@@ -860,8 +878,9 @@ export function ChatView({
       {editDialogOpen && messageToEdit && <EditMessageDialog key={messageToEdit.id} message={messageToEdit} onClose={() => { setEditDialogOpen(false); setMessageToEdit(null); }} onSave={updateMessage} />}
 
       {/* Schedule Call Dialog */}
-      {isChannel && (
+      {(isGroup || isChannel) && (
         <ScheduleCallDialog
+          canManage={isAdminOrOwner}
           open={showScheduleCall}
           onClose={() => setShowScheduleCall(false)}
           conversationId={conversation.id}

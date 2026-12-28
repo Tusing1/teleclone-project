@@ -55,6 +55,41 @@ export function ChannelSettingsDialog({
   const [adminCount, setAdminCount] = useState(0);
 
   useEffect(() => {
+    if (!open || !channel) return;
+    let current = true;
+    const fetchDiscussionInfo = async () => {
+      if (!channel?.linked_discussion_id) {
+        setDiscussionInfo(null);
+        return;
+      }
+
+      const { data } = await supabase
+        .from('conversations')
+        .select('id, name')
+        .eq('id', channel.linked_discussion_id)
+        .single();
+
+      if (current && data) {
+        setDiscussionInfo({ id: data.id, name: data.name || 'Discussion' });
+      }
+    };
+
+    const fetchCounts = async () => {
+      if (!channel) return;
+
+      // Fetch invite links count
+      const { count: linksCount } = await supabase
+        .from('channel_invite_links')
+        .select('*', { count: 'exact', head: true })
+        .eq('conversation_id', channel.id);
+
+      if (!current) return;
+      setInviteLinksCount(linksCount || 0);
+
+      // Count admins
+      const admins = channel.participants.filter(p => p.role === 'admin' || p.role === 'owner');
+      setAdminCount(admins.length);
+    };
     if (channel) {
       setName(channel.name || '');
       setDescription(channel.description || '');
@@ -62,40 +97,8 @@ export function ChannelSettingsDialog({
       fetchDiscussionInfo();
       fetchCounts();
     }
-  }, [channel]);
-
-  const fetchDiscussionInfo = async () => {
-    if (!channel?.linked_discussion_id) {
-      setDiscussionInfo(null);
-      return;
-    }
-
-    const { data } = await supabase
-      .from('conversations')
-      .select('id, name')
-      .eq('id', channel.linked_discussion_id)
-      .single();
-
-    if (data) {
-      setDiscussionInfo({ id: data.id, name: data.name || 'Discussion' });
-    }
-  };
-
-  const fetchCounts = async () => {
-    if (!channel) return;
-
-    // Fetch invite links count
-    const { count: linksCount } = await supabase
-      .from('channel_invite_links')
-      .select('*', { count: 'exact', head: true })
-      .eq('conversation_id', channel.id);
-
-    setInviteLinksCount(linksCount || 0);
-
-    // Count admins
-    const admins = channel.participants.filter(p => p.role === 'admin' || p.role === 'owner');
-    setAdminCount(admins.length);
-  };
+    return () => { current = false; };
+  }, [channel, open]);
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -475,7 +478,7 @@ export function ChannelSettingsDialog({
         onRefresh={onRefresh}
       />
 
-      <ScheduleCallDialog
+      <ScheduleCallDialog canManage
         open={showScheduleCall}
         onClose={() => setShowScheduleCall(false)}
         conversationId={channel.id}

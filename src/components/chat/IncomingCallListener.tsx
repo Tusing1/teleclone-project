@@ -1,9 +1,10 @@
+import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Phone, PhoneOff, User } from 'lucide-react';
+import { Phone, PhoneOff } from 'lucide-react';
 import { Avatar } from './Avatar';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -33,6 +34,8 @@ export const IncomingCallListener = () => {
         if (!user) return;
 
         let disposed = false;
+        const notices = new Set<string>();
+        const unsubscribe = subscribeCallActivity(() => { if (hasActiveCall()) setIncomingCall(null); });
         const channel = supabase
             .channel(`global-call-listener-${crypto.randomUUID()}`)
             .on(
@@ -43,8 +46,9 @@ export const IncomingCallListener = () => {
                     table: 'calls',
                     filter: 'is_active=eq.true'
                 },
-                async (payload: any) => {
-                    const newCall = payload.new;
+                async (payload) => {
+                    const newCall = payload.new as IncomingCall & { started_at: string };
+                    if (Date.now() - Date.parse(newCall.started_at) > 45000) return;
                     if (newCall.started_by === user.id) return;
 
                     const { data: participation } = await supabase
@@ -59,7 +63,8 @@ export const IncomingCallListener = () => {
                         const { data: active } = await supabase.from('calls').select('is_active').eq('id', newCall.id).single();
                         if (disposed || !active?.is_active) return;
                         if (conversation?.type !== 'direct') {
-                            toast(conversation?.name || 'Study session', { id: 'call-' + newCall.id, description: 'A live audio session has started.', action: { label: 'Open', onClick: () => navigate('/', { state: { conversationId: newCall.conversation_id } }) }, duration: 12000 });
+                            notices.add(newCall.id);
+                            toast(conversation?.name || 'Study session', { id: 'call-' + newCall.id, description: 'A live audio session has started.', action: { label: 'Open', onClick: () => navigate('/', { state: { conversationId: newCall.conversation_id } }) }, duration: 12000, onAutoClose: () => notices.delete(newCall.id), onDismiss: () => notices.delete(newCall.id) });
                             return;
                         }
                         const { data: callerProfile } = await supabase
@@ -70,7 +75,7 @@ export const IncomingCallListener = () => {
 
                         if (disposed) return;
                         const { data: stillActive } = await supabase.from('calls').select('is_active').eq('id', newCall.id).single();
-                        if (disposed || !stillActive?.is_active) return;
+                        if (disposed || hasActiveCall() || !stillActive?.is_active) return;
                         setIncomingCall({
                             ...newCall,
                             caller_profile: callerProfile || { username: 'Unknown User', full_name: 'Unknown', avatar_url: null }
@@ -78,13 +83,21 @@ export const IncomingCallListener = () => {
                     }
                 }
             )
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls' }, payload => {
+                const row = payload.new as { id: string; is_active: boolean };
+                if (row.is_active !== false) return;
+                if (notices.delete(row.id)) toast.dismiss('call-' + row.id);
+                setIncomingCall(prev => prev?.id === row.id ? null : prev);
+            })
             .subscribe();
 
         return () => {
             disposed = true;
+            unsubscribe();
+            notices.forEach(id => toast.dismiss('call-' + id));
             supabase.removeChannel(channel);
         };
-    }, [user]);
+    }, [user, navigate]);
 
     // Handle ringtone looping and vibration
     useEffect(() => {
@@ -131,32 +144,6 @@ export const IncomingCallListener = () => {
             }
         };
     }, [incomingCall, playRingtone, stopRingtone]);
-
-    useEffect(() => {
-        if (!incomingCall) return;
-
-        const channel = supabase
-            .channel(`incoming-call-status-${incomingCall.id}-${crypto.randomUUID()}`)
-            .on(
-                'postgres_changes',
-                {
-                    event: 'UPDATE',
-                    schema: 'public',
-                    table: 'calls',
-                    filter: `id=eq.${incomingCall.id}`
-                },
-                (payload: any) => {
-                    if (!payload.new.is_active) {
-                        setIncomingCall(null);
-                    }
-                }
-            )
-            .subscribe();
-
-        return () => {
-            supabase.removeChannel(channel);
-        }
-    }, [incomingCall]);
 
     const handleAccept = () => {
         if (incomingCall) {

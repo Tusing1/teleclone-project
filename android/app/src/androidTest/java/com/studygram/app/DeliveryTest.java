@@ -27,16 +27,32 @@ public class DeliveryTest {
         }
     }
     private android.app.Notification playbackNotice(boolean present) throws Exception {
+        return notification(PlaybackService.ID,present);
+    }
+    private android.app.Notification notification(int id,boolean present) throws Exception {
         NotificationManager nm=context.getSystemService(NotificationManager.class);
         for(int n=0;n<60;n++){
             android.app.Notification found=null;
             for(android.service.notification.StatusBarNotification item:nm.getActiveNotifications()){
-                if(item.getId()==PlaybackService.ID) found=item.getNotification();
+                if(item.getId()==id) found=item.getNotification();
             }
             if((found!=null)==present) return found;
             Thread.sleep(100);
         }
         throw new AssertionError("Player notification did not reach requested state");
+    }
+    @Test public void lectureListenerHasLeaveOnly() throws Exception {
+        android.content.Intent i=new android.content.Intent(context,AudioService.class).putExtra("listen",true);
+        try(androidx.test.core.app.ActivityScenario<MainActivity> activity=androidx.test.core.app.ActivityScenario.launch(MainActivity.class)){
+            try {
+                androidx.core.content.ContextCompat.startForegroundService(context,i);
+                android.app.Notification notice=notification(AudioService.ONGOING,true);
+                assertEquals(1,notice.actions.length);
+                assertEquals("Leave",notice.actions[0].title.toString());
+                assertTrue(notice.extras.getString(android.app.Notification.EXTRA_TEXT).contains("Listening"));
+            } finally { context.stopService(i); }
+            assertNull(notification(AudioService.ONGOING,false));
+        }
     }
     @Test public void localPlaybackSessionLifecycle() throws Exception {
         android.content.Intent i=new android.content.Intent(context,PlaybackService.class);
@@ -83,6 +99,42 @@ public class DeliveryTest {
             StudyReminder.cancelAll(context,a);
             assertFalse(context.getSharedPreferences("study_reminders",0).contains(b));
         }finally{StudyReminder.schedule(context,a,b,0L);}
+    }
+    private boolean present(String tag) {
+        for(android.service.notification.StatusBarNotification n:context.getSystemService(NotificationManager.class).getActiveNotifications())
+            if(tag.equals(n.getTag()))return true;
+        return false;
+    }
+    @Test public void silentEndWinsOverLateInvitationAndProtectsNextMessage(){
+        String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
+        android.content.SharedPreferences alerts=context.getSharedPreferences(StudyMessaging.PREFS,0);
+        String old=alerts.getString("owner",null);
+        boolean visible=StudyMessaging.visible;
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        try{
+            StudyMessaging.visible=false;
+            alerts.edit().putString("owner",me).apply();
+            long now=System.currentTimeMillis();
+            StudyMessaging.show(context,me,"call",room,event,now);
+            android.os.SystemClock.sleep(350);
+            if(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled())assertTrue(present("call:"+event));
+            StudyMessaging.show(context,me,"ended",room,event,now+1);
+            StudyMessaging.show(context,me,"message",room,event,now);
+            StudyMessaging.show(context,me,"call",room,event,now);
+            android.os.SystemClock.sleep(350);
+            assertFalse(present("call:"+event));
+            assertFalse(present("chat:"+room));
+            StudyMessaging.show(context,me,"message",room,UUID.randomUUID().toString(),now+2);
+            android.os.SystemClock.sleep(350);
+            StudyMessaging.show(context,me,"ended",room,event,now+1);
+            android.os.SystemClock.sleep(300);
+            if(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled())assertTrue(present("chat:"+room));
+        }finally{
+            nm.cancel("call:"+event,201);
+            nm.cancel("chat:"+room,201);
+            alerts.edit().putString("owner",old).apply();
+            StudyMessaging.visible=visible;
+        }
     }
     @Test public void mutedChatAndExpiry(){
         String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();

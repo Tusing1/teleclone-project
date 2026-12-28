@@ -17,7 +17,7 @@ export const device = registerPlugin<{
   notificationSettings():Promise<void>;
   playback(options:{stop:true}|{title:string; playing:boolean; duration:number; position:number; speed:number}):Promise<void>;
   addListener(event:'player'|'callControl',cb:(event:{action:string;position:number})=>void):Promise<PluginListenerHandle>;
-  audio(options:{active:boolean}): Promise<void>;
+  audio(options:{active:boolean;listen?:boolean}): Promise<void>;
   consume(): Promise<{owner?:string; chat?:string; call?:string}>;
   addListener(event:'renew'|'open', cb:()=>void): Promise<PluginListenerHandle>;
 }>('StudyDevice');

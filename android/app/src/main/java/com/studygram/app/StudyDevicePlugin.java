@@ -190,7 +190,9 @@ public class StudyDevicePlugin extends Plugin {
         getActivity().runOnUiThread(()->{
             Intent i=new Intent(getContext(),AudioService.class);
             if(!c.getBoolean("active",false)){getContext().stopService(i);c.resolve();return;}
-            if(!foreground || getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            boolean listen=c.getBoolean("listen",false);
+            i.putExtra("listen",listen);
+            if(!foreground || (!listen && getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)){
                 c.reject("Return to the call and allow microphone access."); return;
             }
             try { ContextCompat.startForegroundService(getContext(),i); c.resolve(); }

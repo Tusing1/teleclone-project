@@ -20,6 +20,7 @@ const CreateGroupDialog = lazy(() => import('@/components/chat/CreateGroupDialog
 const CreateChannelDialog = lazy(() => import('@/components/chat/CreateChannelDialog').then(module => ({ default: module.CreateChannelDialog })));
 const ForwardMessageDialog = lazy(() => import('@/components/chat/ForwardMessageDialog').then(module => ({ default: module.ForwardMessageDialog })));
 const EditProfileDialog = lazy(() => import('@/components/chat/EditProfileDialog').then(module => ({ default: module.EditProfileDialog })));
+const LecturePilot = lazy(() => import('@/components/chat/LecturePilot'));
 const CallsInboxDialog = lazy(() => import('@/components/chat/CallsInboxDialog').then(module => ({ default: module.CallsInboxDialog })));
 const InviteJoinDialog = lazy(() => import('@/components/chat/InviteJoinDialog').then(module => ({ default: module.InviteJoinDialog })));
 const FriendRequestsDialog = lazy(() => import('@/components/chat/FriendRequestsDialog').then(module => ({ default: module.FriendRequestsDialog })));
@@ -78,6 +79,7 @@ export default function Index() {
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showCreateChannel, setShowCreateChannel] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
+  const [pilot, setPilot] = useState<{room:string;name:string}>();
   const [showCallsInbox, setShowCallsInbox] = useState(false);
   const [showFriendRequests, setShowFriendRequests] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -332,6 +334,9 @@ export default function Index() {
 
   return (
     <div className="flex h-full h-[100dvh] overflow-hidden bg-background relative safe-top safe-bottom">
+      {pilot && user && <Suspense fallback={null}>
+        <LecturePilot key={user.id+pilot.room} uid={user.id} {...pilot} onClose={()=>setPilot(undefined)}/>
+      </Suspense>}
       {/* E2EE Encryption Initializer */}
       <EncryptionInitializer />
       {/* PWA Update Prompt */}
@@ -406,7 +411,7 @@ export default function Index() {
           {allConversations.filter(chat => chat.id === sessionId || (displayChat && !isDiscussionGroup && chat.id === selectedConversation?.id)).map(chat => (
             <div key={chat.id} className={chat.id === selectedConversation?.id ? 'h-full' : 'hidden'}>
               <Suspense fallback={null}>
-                <ChatView conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
+                <ChatView onLecture={() => setPilot({room:chat.id,name:chat.name || 'Lecture'})} conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
                   onBack={() => setSelectedConversationId(null)}
                   onForwardMessage={handleForwardMessage}
                   onNavigateToDiscussion={(id,msg) => handleNavigateToDiscussion(id,chat,msg)}
@@ -494,6 +499,7 @@ export default function Index() {
 
 
         {showCallsInbox && (<CallsInboxDialog
+          conversations={allConversations}
           open={showCallsInbox}
           onClose={() => setShowCallsInbox(false)}
           onOpenConversation={(conversationId) => {

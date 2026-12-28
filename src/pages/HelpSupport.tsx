@@ -15,19 +15,19 @@ export default function HelpSupport() {
   const faqs = [
     {
       question: "How do I start a new conversation?",
-      answer: "Tap the new chat button in the bottom navigation or sidebar. You can search for users by username or start a group chat by selecting multiple participants."
+      answer: "Open Connect and share your personal profile link with a classmate. Accept their request in Friend Requests, then open their chat. Your phone number stays private."
     },
     {
       question: "Are my messages encrypted?",
-      answer: "Encrypted direct chats need the original device key. Group posts and shared files have different protections."
+      answer: "StudyGram sets up a private messaging key when you sign in online. Older direct texts can require a backup from a previous device. Group posts, files and audio sessions have different protections."
     },
     {
       question: "How do I make audio calls?",
-      answer: "Open a conversation and tap the phone icon in the chat header. The recipient will receive a call notification and can accept or decline."
+      answer: "Tap the phone in a chat for a regular call. To attend a live class, open the group or channel and tap Join muted. Alerts depend on notification permission and network access."
     },
     {
       question: "How do I create a channel?",
-      answer: "Go to the channels section and tap 'Create Channel'. Channels are public broadcast spaces where only admins can post, but anyone can subscribe and comment."
+      answer: "Choose Create Channel and review the visibility before inviting your class. Admins publish posts. Comments use a linked discussion group."
     },
     {
       question: "How do I connect with someone?",
@@ -35,7 +35,19 @@ export default function HelpSupport() {
     },
     {
       question: "Can I use the app offline?",
-      answer: "Some features work offline when you install the app. Previously loaded messages are cached, but sending new messages requires an internet connection."
+      answer: "Keep recent chats offline saves up to seven days on this device. Use Save offline on a file and check Downloaded before leaving Wi-Fi. A queued text needs StudyGram open and online to send. Calls need a connection."
+    },
+    {
+      question: "How do I read a PDF without leaving a class?",
+      answer: "Tap the down arrow in the audio session. Open your study PDF and use the call controls in the reader. Leaving a channel screen keeps audio connected. Leave or End stops it."
+    },
+    {
+      question: "Where do I find scheduled classes?",
+      answer: "Open your group or channel, tap the three dots and choose Upcoming calls. Times use your device’s time zone. The host starts the session manually."
+    },
+    {
+      question: "How is the lecture pilot different?",
+      answer: "Regular calls stay on the usual service. When your teacher explicitly starts a pilot, open the three dots and choose Lecture pilot. It uses Cloudflare audio for up to 12 people for 15 minutes. You join as a listener and can ask questions or accept an invitation to speak."
     },
     {
       question: "How do I delete my account?",

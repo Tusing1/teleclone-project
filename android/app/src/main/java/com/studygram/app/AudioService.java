@@ -16,7 +16,8 @@ public class AudioService extends Service {
     }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        boolean listen=intent!=null && intent.getBooleanExtra("listen",false);
+        if (intent == null || (!listen && intent.getAction()==null && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)) {
             stopSelf(); return START_NOT_STICKY;
         }
         if (intent.getAction()!=null) {
@@ -27,16 +28,18 @@ public class AudioService extends Service {
             .createNotificationChannel(new NotificationChannel(CHANNEL,"Ongoing audio",NotificationManager.IMPORTANCE_LOW));
         Intent reopen = new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(this,0,reopen,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new NotificationCompat.Builder(this,CHANNEL)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this,CHANNEL)
             .setContentTitle("StudyGram audio session")
-            .setContentText("Tap to return, mute or leave")
-            .addAction(R.drawable.ic_studygram,"Mute mic",action("mute"))
+            .setContentText(listen ? "Listening to a lecture · Tap to return" : "Tap to return, mute or leave");
+        if(!listen) builder.addAction(R.drawable.ic_studygram,"Mute mic",action("mute"));
+        Notification n=builder
             .addAction(R.drawable.ic_studygram,"Leave",action("leave"))
             .setContentIntent(tap).setSmallIcon(R.drawable.ic_studygram)
             .setOnlyAlertOnce(true).setOngoing(true).setUsesChronometer(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build();
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(ONGOING,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            if (Build.VERSION.SDK_INT >= 29 && listen) startForeground(ONGOING,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else if (Build.VERSION.SDK_INT >= 30) startForeground(ONGOING,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(ONGOING,n);
         } catch (RuntimeException denied) { stopSelf(); }
         return START_NOT_STICKY;
