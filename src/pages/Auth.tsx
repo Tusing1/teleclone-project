@@ -12,14 +12,14 @@ import { emptyStudyDetails, studyDetailsError } from '@/lib/studyDetails';
 import { StudyDetailsForm } from '@/components/chat/StudyDetailsForm';
 
 const signUpSchema = z.object({
-  email: z.string().email('Please enter a valid email'),
+  email: z.email({message:'Please enter a valid email'}),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   username: z.string().min(3, 'Username must be at least 3 characters').regex(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores'),
   fullName: z.string().min(1, 'Please enter your name').optional(),
 });
 
 const signInSchema = z.object({
-  email: z.string().email('Please enter a valid email'),
+  email: z.email({message:'Please enter a valid email'}),
   password: z.string().min(1, 'Please enter your password'),
 });
 
@@ -151,7 +151,7 @@ export default function Auth() {
     } catch (err) {
       if (err instanceof z.ZodError) {
         const newErrors: Record<string, string> = {};
-        err.errors.forEach(e => {
+        err.issues.forEach(e => {
           if (e.path[0]) {
             newErrors[e.path[0] as string] = e.message;
           }

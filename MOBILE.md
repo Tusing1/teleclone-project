@@ -31,6 +31,12 @@ Choose Settings → Android notifications and enable alerts on each phone. The a
 
 The sender previously completed a zero-recipient round trip. No live test messages, notifications or calls were sent. Regression tests use synthetic users in isolated PGlite. The Android emulator tests use sample files and no personal accounts. These checks do not establish delivery or voice quality on real phones.
 
+## Release checks
+
+The production npm audit returned zero findings after updating Capacitor to 8.7.2, React Router DOM to 7.18.8 and Zod to 4.6.7. The full audit still identified 17 moderate issues in the development toolchain. No high or critical results remained in that audit. The Android release lint report had no errors and 28 warnings, mostly about icons and unused resources. These are separate from Lovable’s database and code review.
+
+The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. Reconcile any remaining historic findings with the current policies. The local checks included 126 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
+
 ## Before Play release
 
 1. Review the [Lovable report](https://lovable.dev/projects/dbf08cab-e16f-4f05-bdd5-95fcc19c7c7b?view=more&subview=security-findings) against the current database. Profile reads must remain owner-only, referral writes blocked, the award trigger disabled and phone lookup absent. Confirm app-private downloads and the release build on real devices.
@@ -41,7 +47,7 @@ The sender previously completed a zero-recipient round trip. No live test messag
 
 ## Rebuild
 
-With Node 22, JDK 24 and Android platform 36 installed, restore the Firebase client file and set JAVA_HOME and ANDROID_HOME. From the project root run
+With Node 22.16 or newer in the 22.x line, JDK 24 and Android platform 36 installed, restore the Firebase client file and set JAVA_HOME and ANDROID_HOME. From the project root run
 
     npm ci
     node --test tests/*.test.mjs
@@ -50,4 +56,4 @@ With Node 22, JDK 24 and Android platform 36 installed, restore the Firebase cli
     cd android
     .\gradlew.bat :app:assembleDebug :app:bundleRelease
 
-Gradle produces an unsigned release AAB. Use the separate Sign-StudyGram.ps1 helper with -Bundle and -Output to sign a new file under the same Windows account. Increase the version code before an update. The database simulation in android-push/test-database.mjs uses @electric-sql/pglite 0.3.14 as a separate development dependency and runs from the project root. The iOS scaffold requires a Mac, Xcode, Apple signing and separate push integration. It was not built or signed here.
+Gradle produces an unsigned release AAB. Use the separate Sign-StudyGram.ps1 helper with -Bundle and -Output to sign a new file under the same Windows account. Increase the version code before an update. The database simulation in android-push/test-database.mjs uses @electric-sql/pglite as a separate development dependency and runs from the project root. The iOS scaffold requires a Mac, Xcode, Apple signing and separate push integration. It was not built or signed here.
