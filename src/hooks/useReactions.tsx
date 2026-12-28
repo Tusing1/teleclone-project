@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -16,7 +16,7 @@ export function useReactions(conversationId: string | null) {
   const { user } = useAuth();
   const [reactions, setReactions] = useState<MessageReactions>({});
 
-  const fetchReactions = async (messageIds: string[]) => {
+  const fetchReactions = useCallback(async (messageIds: string[]) => {
     if (!messageIds.length || !user) return;
 
     const { data } = await supabase
@@ -50,7 +50,7 @@ export function useReactions(conversationId: string | null) {
       
       setReactions(prev => ({ ...prev, ...grouped }));
     }
-  };
+  },[user]);
 
   const toggleReaction = async (messageId: string, emoji: string) => {
     if (!user) return;
@@ -139,6 +139,8 @@ export function useReactions(conversationId: string | null) {
     }
   };
 
+  const current = useRef(reactions);
+  current.current = reactions;
   // Subscribe to realtime updates
   useEffect(() => {
     if (!conversationId) return;
@@ -152,11 +154,13 @@ export function useReactions(conversationId: string | null) {
           schema: 'public',
           table: 'message_reactions'
         },
-        () => {
-          // Refetch reactions when changes occur
-          const messageIds = Object.keys(reactions);
-          if (messageIds.length) {
-            fetchReactions(messageIds);
+        payload => {
+          const id = 'message_id' in payload.new ? payload.new.message_id :
+            'message_id' in payload.old ? payload.old.message_id : null;
+          if (typeof id === 'string') {
+            if (Object.prototype.hasOwnProperty.call(current.current,id)) void fetchReactions([id]);
+          } else if (payload.eventType === 'DELETE') {
+            void fetchReactions(Object.keys(current.current));
           }
         }
       )
@@ -165,7 +169,7 @@ export function useReactions(conversationId: string | null) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [conversationId]);
+  }, [conversationId,fetchReactions]);
 
   return { reactions, fetchReactions, toggleReaction };
 }

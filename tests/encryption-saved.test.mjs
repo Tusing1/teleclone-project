@@ -16,6 +16,18 @@ function harness() {
   const session = compile('../src/lib/encryptionSession.ts', { '@/integrations/supabase/client': { supabase }, './encryption': crypto });
   return { crypto, session, local, remote, insertCount: () => inserts };
 }
+test('the first send waits for key setup even during a read-only startup check', async () => {
+  const h = harness();
+  await h.session.loadEncryption('peer', true);
+  const checking = h.session.loadEncryption('new');
+  const sending = h.session.encryptForAccount('new', 'peer', 'ready');
+  const setup = h.session.loadEncryption('new', true);
+  assert.equal(await checking, false);
+  assert.equal(await setup, true);
+  const {encryptedContent,metadata} = await sending;
+  assert.equal(await h.session.decryptForAccount('peer', encryptedContent, metadata), 'ready');
+  assert.equal(h.insertCount(), 2);
+});
 test('real WebCrypto hi decrypts for receiver and sender, with multiple independent senders', async () => {
   const h = harness(); const s = h.session;
   await Promise.all(['nurses', 'ward', 'asadi'].map(id => s.loadEncryption(id, true)));

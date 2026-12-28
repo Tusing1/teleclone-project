@@ -36,6 +36,7 @@
 .sg-call-recording { display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; padding: 6px 9px; font-size: 10px; color: #ffa7bc; background: #f47a941a; }
 .sg-call-setup-note { display: flex; gap: 14px; align-items: start; font-size: 13px; line-height: 1.6; color: #ffffff90; }
 .sg-call-setup-note svg { color: #b6a2fa; flex-shrink: 0; margin-top: 2px; }
+.session-minimized .study-workspace { padding-top: 68px; }
 .sg-call-mini { inset: 0 0 auto; height: auto; border-bottom: 1px solid #ffffff10; }
 .sg-call-mini .sg-call-header { border: 0; padding: calc(10px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 12px 10px; }
 .sg-call-playback { position: absolute; top: 90px; left: 20px; right: 20px; display: flex; flex-wrap: wrap; gap: 6px; }

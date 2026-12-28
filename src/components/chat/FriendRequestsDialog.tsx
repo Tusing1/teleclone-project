@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { UserPlus, Check, X, MessageSquare, Clock, Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -21,11 +22,21 @@ interface FriendRequestsDialogProps {
 export function FriendRequestsDialog({ open, onClose, onOpenConversation }: FriendRequestsDialogProps) {
   const { incomingRequests, loading, acceptRequest, rejectRequest } = useFriendRequests();
 
+  const lock = useRef(false);
+  const [busy,setBusy] = useState(false);
   const handleAccept = async (requestId: string) => {
-    const conversationId = await acceptRequest(requestId);
-    if (conversationId) {
-      onOpenConversation(conversationId);
-      onClose();
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      const conversationId = await acceptRequest(requestId);
+      if (conversationId) {
+        onOpenConversation(conversationId);
+        onClose();
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
     }
   };
 
@@ -95,6 +106,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                         variant="default"
                         size="sm"
                         className="flex-1"
+                        disabled={busy}
                         onClick={() => handleAccept(request.id)}
                       >
                         <Check className="h-4 w-4 mr-1" />
@@ -104,6 +116,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                         variant="outline"
                         size="sm"
                         className="flex-1"
+                        disabled={busy}
                         onClick={() => rejectRequest(request.id)}
                       >
                         <X className="h-4 w-4 mr-1" />

@@ -1123,6 +1123,9 @@ export type Database = {
       }
     }
     Functions: {
+      study_inbox: { Args: Record<never, never>; Returns: Json }
+      study_inbox_change: { Args: { chats: string[]; operation: string }; Returns: undefined }
+      study_direct_chat: { Args: { peer: string; request_id?: string }; Returns: string }
       claim_android_delivery: {
         Args: { delivery: string; proof: string }
         Returns: Json

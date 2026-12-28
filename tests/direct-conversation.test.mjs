@@ -13,10 +13,10 @@ function loadHook(name, response) {
     insert() { assert.fail('Clients must not create raw membership rows'); },
     then(resolve, reject) { return Promise.resolve({ data: [], error: null }).then(resolve, reject); },
   };
-  const supabase = { from: () => query, functions: { invoke: async (endpoint, request) => {
-    requests.push({ endpoint, body: JSON.parse(JSON.stringify(request.body)) });
+  const supabase = { from: () => query, rpc: async (endpoint, request) => {
+    requests.push({ endpoint, body: JSON.parse(JSON.stringify(request)) });
     return response;
-  } } };
+  } };
   const exports = {};
   const code = ts.transpileModule(readFileSync(new URL(`../src/hooks/${name}.tsx`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -33,6 +33,7 @@ function loadHook(name, response) {
       if (path === '@tanstack/react-query') return { useQuery: () => ({ data: [], isLoading: false }), useQueryClient: () => ({ invalidateQueries: async () => {} }) };
       if (path === 'sonner') return { toast: { success() {}, error() {} } };
       if (path === '@/lib/savedMessages') return { getSavedMessages: async () => 'saved-test-chat' };
+      if (path === '@/lib/inbox' || path === '@/lib/encryptionSession') return {};
       throw new Error(path);
     },
   });
@@ -40,9 +41,9 @@ function loadHook(name, response) {
 }
 
 test('new direct chats use server-authorized membership creation', async () => {
-  const { hook, requests } = loadHook('useConversations', { data: { id: 'server-chat' }, error: null });
+  const { hook, requests } = loadHook('useConversations', { data: 'server-chat', error: null });
   assert.equal(await hook.createConversation('friend'), 'server-chat');
-  assert.deepEqual(requests, [{ endpoint: 'create-conversation', body: { participantId: 'friend' } }]);
+  assert.deepEqual(requests, [{ endpoint: 'study_direct_chat', body: { peer: 'friend' } }]);
 });
 
 test('direct chat creation does not claim success when the server fails', async () => {
@@ -51,7 +52,7 @@ test('direct chat creation does not claim success when the server fails', async 
 });
 
 test('accepted friend requests create their DM through the server', async () => {
-  const { hook, requests } = loadHook('useFriendRequests', { data: { id: 'server-chat' }, error: null });
+  const { hook, requests } = loadHook('useFriendRequests', { data: 'server-chat', error: null });
   assert.equal(await hook.acceptRequest('request'), 'server-chat');
-  assert.deepEqual(requests, [{ endpoint: 'create-conversation', body: { participantId: 'friend' } }]);
+  assert.deepEqual(requests, [{ endpoint:'study_direct_chat', body:{peer:'friend', request_id:'request'} }]);
 });

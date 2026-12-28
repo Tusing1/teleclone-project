@@ -72,5 +72,8 @@ export interface ConversationWithDetails extends Conversation {
   unreadCount?: number;
   isSavedMessages?: boolean;
   isSelfChat?: boolean;
+  historyIds?: string[];
+  hidden?: boolean;
+  cleared_at?: string | null;
   is_archived?: boolean;
 }

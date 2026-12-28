@@ -6,9 +6,10 @@ import { useConversations } from '@/hooks/useConversations';
 import { useFriendRequests } from '@/hooks/useFriendRequests';
 import { useNotificationSound } from '@/hooks/useNotificationSound';
 import { ConversationList } from '@/components/chat/ConversationList';
-import { ChatView } from '@/components/chat/ChatView';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { DiscussionView } from '@/components/chat/DiscussionView';
 import { EmptyState } from '@/components/chat/EmptyState';
+const ChatView = lazy(() => import('@/components/chat/ChatView').then(m => ({default:m.ChatView})));
 const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then(module => ({ default: module.NewChatDialog })));
 import { Sidebar } from '@/components/chat/Sidebar';
 const ProfileLinksDialog = lazy(() => import('@/components/chat/ProfileLinksDialog').then(module => ({ default: module.ProfileLinksDialog })));
@@ -45,7 +46,7 @@ export default function Index() {
 
   const {
     conversations,
-    archivedConversations,
+    archivedConversations, inboxError, allConversations,
     loading: convLoading,
     createConversation,
     createGroup,
@@ -61,6 +62,11 @@ export default function Index() {
 
   const { pendingCount: friendRequestsCount, getRequestStatus } = useFriendRequests();
 
+  const [clearId,setClearId] = useState<string | null>(null);
+  const [sessionId,setSessionId] = useState<string | null>(null);
+  const onSession = useCallback((id:string, active:boolean) => {
+    setSessionId(current => active ? id : current === id ? null : current);
+  },[]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [showNewChat, setShowNewChat] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -118,9 +124,10 @@ export default function Index() {
     }
     if (state?.conversationId) {
       setSelectedConversationId(state.conversationId);
+      void refetchConversations();
       window.history.replaceState({}, document.title);
     }
-  }, [location.state]);
+  }, [location.state,refetchConversations]);
 
   useEffect(() => {
     const open = (data: { conversationId?: string; type?: string }) => {
@@ -223,7 +230,7 @@ export default function Index() {
     const success = await archiveConversation(conversationId);
     if (success) {
       toast.success('Chat archived');
-      if (selectedConversationId === conversationId) {
+      if (selectedConversation?.id === conversationId) {
         setSelectedConversationId(null);
       }
     } else {
@@ -234,8 +241,8 @@ export default function Index() {
   const handleDeleteConversation = async (conversationId: string) => {
     const success = await deleteConversation(conversationId);
     if (success) {
-      toast.success('Deleted successfully');
-      if (selectedConversationId === conversationId) {
+      toast.success('Chat cleared for you');
+      if (selectedConversation?.id === conversationId) {
         setSelectedConversationId(null);
       }
     } else {
@@ -245,9 +252,8 @@ export default function Index() {
 
   const handleUnarchiveConversation = async (conversationId: string) => {
     const success = await unarchiveConversation(conversationId);
-    if (success) {
-      toast.success('Chat unarchived');
-    }
+    if (success) toast.success('Chat unarchived');
+    else toast.error('Could not unarchive this chat.');
     return success;
   };
 
@@ -264,19 +270,19 @@ export default function Index() {
     setPendingInviteCode(null);
   };
 
-  const selectedConversation = [...conversations, ...archivedConversations].find(
-    c => c.id === selectedConversationId
+  const selectedConversation = allConversations.find(
+    c => c.id === selectedConversationId || (selectedConversationId && c.historyIds?.includes(selectedConversationId))
   ) || (discussionContext?.parentChannel && discussionContext.discussionId === selectedConversationId ? {
     ...discussionContext.parentChannel, id: discussionContext.discussionId, type: 'group' as const, participants: [],
   } : undefined);
 
   // Check if current conversation is a discussion group (has a parent channel linking to it)
-  const isDiscussionGroup = selectedConversation && conversations.some(
+  const isDiscussionGroup = selectedConversation && allConversations.some(
     c => c.type === 'channel' && c.linked_discussion_id === selectedConversation.id
   );
 
   // Get parent channel if in discussion
-  const parentChannel = isDiscussionGroup ? conversations.find(
+  const parentChannel = isDiscussionGroup ? allConversations.find(
     c => c.type === 'channel' && c.linked_discussion_id === selectedConversation?.id
   ) : discussionContext?.parentChannel;
 
@@ -300,7 +306,13 @@ export default function Index() {
   if (authLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="animate-pulse text-muted-foreground">Loading...</div>
+        <div role="status" aria-label="Opening StudyGram" className="w-full max-w-md space-y-5 px-5">
+          <div className="text-2xl font-bold">StudyGram</div>
+          {[1,2,3,4].map(id=><div key={id} className="flex items-center gap-3 animate-pulse">
+            <div className="size-12 rounded-full bg-muted"/>
+            <div className="grow space-y-2"><div className="w-1/3 h-3 rounded bg-muted"/><div className="w-2/3 h-3 rounded bg-muted"/></div>
+          </div>)}
+        </div>
       </div>
     );
   }
@@ -309,6 +321,7 @@ export default function Index() {
     return null;
   }
 
+  const discussions = new Set(allConversations.filter(c=>c.type === 'channel').map(c=>c.linked_discussion_id));
   const showChatList = !isMobile || (!selectedConversationId && !showRecordings);
   const showChat = !isMobile || selectedConversationId || showRecordings;
 
@@ -319,7 +332,7 @@ export default function Index() {
       {/* PWA Update Prompt */}
       {!isNative && <PWAUpdatePrompt />}
       {/* Main app shell */}
-      <div className="flex w-full h-full relative z-10 ">
+      <div className="study-workspace flex w-full h-full relative z-10">
         {showDownloaded && <Suspense fallback={null}><DownloadedFilesDialog onClose={() => setShowDownloaded(false)} /></Suspense>}
         {/* Sidebar menu */}
         <Sidebar
@@ -346,8 +359,9 @@ export default function Index() {
             !showChatList && 'hidden md:block'
           )}
         >
+          {inboxError && <button className="p-3 w-full bg-destructive/10" onClick={() => void refetchConversations()}>Couldn’t load chats. Tap to retry.</button>}
           <ConversationList
-            conversations={conversations.filter(c => !conversations.some(parent => parent.type === 'channel' && parent.linked_discussion_id === c.id))}
+            conversations={conversations.filter(c => !discussions.has(c.id))}
             selectedId={selectedConversationId}
             onSelect={(id) => {
               setDiscussionContext(null);
@@ -356,7 +370,10 @@ export default function Index() {
             }}
             onNewChat={() => setShowNewChat(true)}
             onMenuClick={() => setShowSidebar(true)}
-            onDeleteConversation={handleDeleteConversation}
+            onDeleteConversation={setClearId}
+            archived={archivedConversations.filter(c => !discussions.has(c.id))}
+            onArchive={handleArchiveConversation}
+            onUnarchive={handleUnarchiveConversation}
             getUserRole={getUserRole}
             onRefresh={refetchConversations}
             onOpenFindFriends={() => friendRequestsCount ? setShowFriendRequests(true) : setShowInviteFriends(true)}
@@ -377,6 +394,17 @@ export default function Index() {
             !showChat && 'hidden md:block'
           )}
         >
+          {allConversations.filter(chat => chat.id === sessionId || (!isDiscussionGroup && chat.id === selectedConversation?.id)).map(chat => (
+            <div key={chat.id} className={chat.id === selectedConversation?.id ? 'h-full' : 'hidden'}>
+              <Suspense fallback={<div role="status" className="p-6">Opening chat…</div>}>
+                <ChatView conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
+                  onBack={() => setSelectedConversationId(null)}
+                  onForwardMessage={handleForwardMessage}
+                  onNavigateToDiscussion={(id,msg) => handleNavigateToDiscussion(id,chat,msg)}
+                  onRefreshConversations={refetchConversations} onOpenBrowser={handleOpenLink}/>
+              </Suspense>
+            </div>
+          ))}
           {selectedConversation ? (
             isDiscussionGroup ? (
               <DiscussionView
@@ -396,19 +424,7 @@ export default function Index() {
                 onRefreshConversations={refetchConversations}
                 onOpenBrowser={handleOpenLink}
               />
-            ) : (
-              <ChatView
-                key={selectedConversation.id}
-                conversation={selectedConversation}
-                onBack={() => setSelectedConversationId(null)}
-                onForwardMessage={handleForwardMessage}
-                onNavigateToDiscussion={(discussionId, msg) => {
-                  handleNavigateToDiscussion(discussionId, selectedConversation, msg);
-                }}
-                onRefreshConversations={refetchConversations}
-                onOpenBrowser={handleOpenLink}
-              />
-            )
+            ) : null
           ) : showRecordings ? (
             <Suspense fallback={<div role="status" className="p-6 text-muted-foreground">Opening recordings…</div>}><RecordingsView onBack={() => setShowRecordings(false)} /></Suspense>
           ) : (
@@ -417,6 +433,18 @@ export default function Index() {
         </div>
 
         <Suspense fallback={<div role="status" className="fixed inset-0 z-[100] bg-background/80 flex items-center justify-center"><span className="text-primary animate-pulse">Opening…</span></div>}>
+        <AlertDialog open={!!clearId} onOpenChange={open => { if (!open) setClearId(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this chat for you?</AlertDialogTitle>
+              <AlertDialogDescription>Past messages will disappear from your chat view on all your devices. Other members keep their history. New messages will bring the chat back. Files saved on this device stay in Downloads.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={() => clearId && void handleDeleteConversation(clearId)}>Delete for me</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         {/* Dialogs */}
         {showNewChat && (<NewChatDialog
           open={showNewChat}

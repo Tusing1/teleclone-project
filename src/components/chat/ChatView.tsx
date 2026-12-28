@@ -53,7 +53,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 
+import { hasActiveCall } from '@/lib/callActivity';
 interface ChatViewProps {
+  visible?: boolean;
+  onSession?: (id:string, active:boolean) => void;
   conversation: ConversationWithDetails;
   onBack: () => void;
   onForwardMessage?: (message: MessageWithSender) => void;
@@ -63,6 +66,7 @@ interface ChatViewProps {
 }
 
 export function ChatView({
+  visible = true, onSession,
   conversation,
   onBack,
   onForwardMessage,
@@ -78,10 +82,12 @@ export function ChatView({
     conversation.linked_discussion_id,
     conversation.type === 'direct' ? conversation.participants.find(p => p.user_id !== user?.id)?.user_id : undefined,
     null,
-    conversation.type !== 'channel' || conversation.participants.some(p => p.user_id === user?.id && ['admin', 'owner'].includes(p.role))
+    conversation.type !== 'channel' || conversation.participants.some(p => p.user_id === user?.id && ['admin', 'owner'].includes(p.role)),
+    conversation.historyIds, conversation.cleared_at, visible
   );
   const { reactions, fetchReactions, toggleReaction } = useReactions(conversation.id);
   const [messageText, setMessageText] = useState('');
+  const [sendError,setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [showChannelSettings, setShowChannelSettings] = useState(false);
   const [showGroupSettings, setShowGroupSettings] = useState(false);
@@ -196,15 +202,22 @@ export function ChatView({
     const room = isChannel || isGroup;
     const activeId = room ? activeStream?.id : activeCall?.id;
     if (!state?.autoJoin || !state.callId || activeId !== state.callId || acceptedCall.current === state.callId) return;
+    if (hasActiveCall()) return;
     acceptedCall.current = state.callId;
     const joining = room ? joinStream(state.callId, !isAdminOrOwner) : joinCall(state.callId, 'voice');
     void joining.catch(error => toast.error(error instanceof Error ? error.message : 'Could not join the call.'));
   }, [location.state, activeCall?.id, activeStream?.id, isChannel, isGroup, isAdminOrOwner, joinStream, joinCall]);
 
+  useEffect(() => {
+    onSession?.(conversation.id,isInCall || isInStream);
+    if (!isInCall && !isInStream) setIsStreamMinimized(false);
+  },[conversation.id,isInCall,isInStream,onSession]);
+
   // Typing indicator
   const { typingUsers, handleTyping } = useTypingIndicator(conversation.id);
 
   const handleStartCall = async () => {
+    if (hasActiveCall()) { toast.error('Leave the current session before joining another.'); return; }
     if (isSavedMessages) return;
     if (isJoiningCall) return;
     setCallError(null);
@@ -224,6 +237,7 @@ export function ChatView({
   };
 
   const handleStartLiveStream = async (title: string) => {
+    if (hasActiveCall()) { toast.error('Leave the current session before joining another.'); return; }
     console.log('handleStartLiveStream called with title:', title);
     setShowLiveStreamPreview(false); // Close preview immediately
     setIsStartingStream(true);
@@ -238,6 +252,7 @@ export function ChatView({
   };
 
   const handleJoinCall = async () => {
+    if (hasActiveCall()) { toast.error('Leave the current session before joining another.'); return; }
     if (isJoiningCall) return;
     setCallError(null);
     setIsJoiningCall(true);
@@ -271,15 +286,16 @@ export function ChatView({
     }
   }, [messages, loadingOlder]);
 
-  // Fetch reactions when messages load
+  const reactionIds = messages.map(m => m.id).join(',');
   useEffect(() => {
-    if (messages.length > 0) {
-      fetchReactions(messages.map(m => m.id));
-    }
-  }, [messages.length]);
+    if (reactionIds) void fetchReactions(reactionIds.split(','));
+  }, [reactionIds,fetchReactions]);
 
+  const sendingNow = useRef(false);
   const handleSend = async () => {
-    if (!canSendMessages || !messageText.trim() || sending) return;
+    if (!canSendMessages || !messageText.trim() || sending || sendingNow.current) return;
+    sendingNow.current = true;
+    setSendError(null);
 
     setSending(true);
     const replyPrefix = replyingTo && !isChannel
@@ -293,11 +309,11 @@ export function ChatView({
       isChannel ? replyingTo?.id : undefined
     );
     if (!sent) throw new Error('Message was not sent. Please try again.');
-    setMessageText('');
+    setMessageText(value => value === messageText ? '' : value);
     setReplyingTo(null);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Message was not sent.');
-    } finally { setSending(false); }
+      setSendError(error instanceof Error ? error.message : 'Message was not sent. Check your connection.');
+    } finally { sendingNow.current = false; setSending(false); }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -313,12 +329,15 @@ export function ChatView({
     if (!file) return;
 
     setSending(true);
-    const uploadedFile = await uploadFile(file);
-    if (uploadedFile) {
-      await sendMessage('', type, uploadedFile);
+    try {
+      const uploadedFile = await uploadFile(file);
+      if (!uploadedFile || !await sendMessage('', type, uploadedFile)) throw new Error();
+    } catch {
+      toast.error('Attachment not sent. Check the file and connection, then retry.');
+    } finally {
+      setSending(false);
+      e.target.value = '';
     }
-    setSending(false);
-    e.target.value = '';
   };
 
   // Handle message deletion
@@ -326,12 +345,12 @@ export function ChatView({
     if (!messageToDelete) return;
 
     try {
-      const { error } = await supabase
-        .from('messages')
-        .delete()
-        .eq('id', messageToDelete.id);
+      const { error, data } = await supabase.from('messages').delete()
+        .eq('id', messageToDelete.id)
+        .eq('conversation_id',messageToDelete.conversation_id)
+        .select('id').single();
 
-      if (error) throw error;
+      if (error || !data) throw error || new Error('Message was not removed.');
 
       toast.success('Message deleted');
       refetch();
@@ -406,10 +425,14 @@ export function ChatView({
     );
   }
 
-  // Direct calls use the same audio-room surface.
-  if (isInCall && activeCall && !isChannel) {
-    return (
+  return (
+    <div className={cn(
+      "flex flex-col h-full relative md:rounded-[2rem] md:m-2 md:shadow-2xl overflow-hidden bg-background text-foreground sg-screen-enter"
+    )}>
+      {isInCall && activeCall && !isChannel && (
       <Suspense fallback={<div role="status" className="flex h-full items-center justify-center bg-background text-muted-foreground">Opening session…</div>}><CallView
+        isMinimized={isStreamMinimized}
+        onMinimize={() => setIsStreamMinimized(prev => !prev)}
         callType="voice"
         peerName={otherProfile?.full_name || otherProfile?.username || 'Voice call'}
         peerAvatar={otherProfile?.avatar_url || undefined}
@@ -428,13 +451,7 @@ export function ChatView({
         onStopRecording={stopRecording}
         connectionStatus={connectionStatus}
       /></Suspense>
-    );
-  }
-
-  return (
-    <div className={cn(
-      "flex flex-col h-full relative md:rounded-[2rem] md:m-2 md:shadow-2xl overflow-hidden bg-background text-foreground sg-screen-enter"
-    )}>
+      )}
       {callError && <div role="alert" className="absolute top-16 left-3 right-3 z-30 rounded-2xl border border-rose-400/20 bg-card p-4 shadow-xl"><p className="text-sm font-semibold">Couldn’t connect the call</p><p className="mt-1 text-xs text-muted-foreground">{callError}</p><div className="mt-2 flex gap-2"><Button variant="secondary" size="sm" onClick={() => navigate('/install')}>Check microphone</Button><Button variant="ghost" size="sm" onClick={() => setCallError(null)}>Dismiss</Button></div></div>}
       {/* One live-room instance stays mounted while minimizing; playback settings survive. */}
       {isInStream && activeStream && (isChannel || isGroup) && (
@@ -470,11 +487,10 @@ export function ChatView({
           isStreamStarter={activeStream.started_by === user?.id}
         /></Suspense>
       )}
-      {/* Header - add top margin when minimized stream bar is visible */}
+      {/* Header */}
       <div className={cn(
         "flex items-center gap-3 p-3 border-b md:rounded-t-2xl backdrop-blur-md z-20 transition-all",
-        "bg-card/95 border-border",
-        isStreamMinimized && isInStream && "mt-14"
+        "bg-card/95 border-border"
       )}>
         <Button
           variant="ghost"
@@ -733,7 +749,7 @@ export function ChatView({
                 />
               );
             })}
-            {conversation.type === 'direct' && !conversation.isSavedMessages && encryptionError && <div role="status" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-foreground"><p className="font-semibold">Private chats need your device key</p><p className="mt-1">{encryptionError} Don't clear the app data on your original device.</p></div>}
+            {conversation.type === 'direct' && !conversation.isSavedMessages && encryptionError && <div role="status" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-foreground"><p className="font-semibold">Private chats need your device key</p><p className="mt-1">{encryptionError} To move a key, use Settings → Private chat key on the original device, then Restore key here. Keep its app data intact.</p></div>}
             <div ref={messagesEndRef} />
           </div>
         )}
@@ -751,6 +767,10 @@ export function ChatView({
           "p-3 border-t md:rounded-b-2xl",
           "bg-card/95 border-border"
         )}>
+          {sendError && <div role="alert" className="mb-2 flex items-center gap-3 rounded-xl bg-destructive/10 p-3 text-sm">
+            <div className="flex-1"><strong>Not sent</strong><p>{sendError}</p></div>
+            <Button variant="outline" disabled={sending || !messageText.trim()} onClick={handleSend}>Retry</Button>
+          </div>}
           {isRecordingVoice ? (
             <VoiceRecorder
               onRecordingComplete={sendVoiceMessage}
@@ -808,6 +828,7 @@ export function ChatView({
                 placeholder={isSavedMessages ? 'Save a note…' : isChannel ? "Broadcast..." : "Message"}
                 value={messageText}
                 onChange={(e) => {
+                  setSendError(null);
                   setMessageText(e.target.value);
                   handleTyping();
                 }}

@@ -1,81 +1,35 @@
+import type {TablesInsert} from '@/integrations/supabase/types';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
-import { ConversationWithDetails, Profile, Message } from '@/types/chat';
+import { ConversationWithDetails, Message } from '@/types/chat';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSavedMessages } from '@/lib/savedMessages';
+
+import { prepareInbox } from '@/lib/inbox';
+import { encryptForAccount } from '@/lib/encryptionSession';
 
 export function useConversations() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [savedMessagesId, setSavedMessagesId] = useState<string | null>(null);
 
-  const { data: conversationsData = [], isLoading: loading } = useQuery({
+  const { data: conversationsData = [], isLoading: loading, error: inboxError } = useQuery({
     queryKey: ['conversations', user?.id],
     queryFn: async () => {
       if (!user) return [];
 
-      // Get all conversations for this user
-      const { data: participantData, error: participantError } = await supabase
-        .from('conversation_participants')
-        .select('conversation_id')
-        .eq('user_id', user.id);
-
-      if (participantError || !participantData?.length) return [];
-
-      const conversationIds = participantData.map(p => p.conversation_id);
-
-      // Get conversation details with participants
-      const [{ data: conversations, error: convError }, { data: allParticipants }, { data: lastMessages }] = await Promise.all([
-        supabase.from('conversations').select('*').in('id', conversationIds).order('updated_at', { ascending: false }),
-        supabase.from('conversation_participants').select('*').in('conversation_id', conversationIds),
-        supabase.from('messages').select('*').in('conversation_id', conversationIds).order('created_at', { ascending: false }),
-      ]);
-      if (convError || !conversations) throw convError || new Error('Unable to load conversations');
-
-      // Get profiles for all participants
-      const participantUserIds = [...new Set(allParticipants?.map(p => p.user_id) || [])];
-      const { data: profiles } = await supabase
-        .from('study_directory')
-        .select('*')
-        .in('user_id', participantUserIds);
-
-      // Get last message for each conversation
-
-
-      // Build conversation objects
-      const details: ConversationWithDetails[] = conversations.map(conv => {
-        const convParticipants = allParticipants?.filter(p => p.conversation_id === conv.id) || [];
-        const participantsWithProfiles = convParticipants.map(p => ({
-          ...p,
-          profile: profiles?.find(profile => profile.user_id === p.user_id) as Profile
-        }));
-
-        const convMessages = lastMessages?.filter(m => m.conversation_id === conv.id) || [];
-        const lastMessage = convMessages[0] as Message | undefined;
-
-        const isSelfChat = conv.type === 'direct' && convParticipants.length === 1 && convParticipants[0].user_id === user.id;
-
-        return {
-          ...conv,
-          participants: participantsWithProfiles,
-          lastMessage,
-          unreadCount: convMessages.filter(message => message.sender_id !== user.id && !message.is_read).length,
-          isSavedMessages: isSelfChat,
-          isSelfChat,
-          is_archived: conv.is_archived || false,
-        };
-      });
-
-      return details;
+      const { data, error } = await supabase.rpc('study_inbox');
+      if (error) throw error;
+      return prepareInbox((data ?? []) as unknown as ConversationWithDetails[], user.id);
     },
     enabled: !!user,
     staleTime: 30000, // Consider data fresh for 30s
   });
 
   const { active, archived } = useMemo(() => {
-    const active = conversationsData.filter(c => !c.is_archived);
-    const archived = conversationsData.filter(c => c.is_archived);
+    const active = conversationsData.filter(c => !c.hidden && !c.isSelfChat && !c.is_archived);
+    const archived = conversationsData.filter(c => !c.hidden && !c.isSelfChat && c.is_archived);
 
     const sortFn = (a: ConversationWithDetails, b: ConversationWithDetails) => {
       const aTime = a.lastMessage?.created_at || a.updated_at;
@@ -102,81 +56,32 @@ export function useConversations() {
   useEffect(() => {
     if (!user) return;
 
-    const channel = supabase
-      .channel(`conversations-updates-${crypto.randomUUID()}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages' },
-        () => {
-          fetchConversations();
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'profiles' },
-        () => {
-          fetchConversations();
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'conversations' },
-        () => {
-          fetchConversations();
-        }
-      )
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      if (timer) return;
+      timer = setTimeout(() => { timer = undefined; void fetchConversations(); }, 250);
+    };
+    const channel = supabase.channel('inbox-' + crypto.randomUUID())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_participants', filter:'user_id=eq.'+user.id }, refresh)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, refresh)
       .subscribe();
-
     return () => {
-      supabase.removeChannel(channel);
+      clearTimeout(timer);
+      void supabase.removeChannel(channel);
     };
   }, [user, fetchConversations]);
 
   const createConversation = async (otherUserId: string, onForbidden?:()=>void) => {
     if (!user) return null;
 
-    // Check if a DIRECT conversation already exists between these two users
-    const { data: existingParticipants } = await supabase
-      .from('conversation_participants')
-      .select('conversation_id')
-      .eq('user_id', user.id);
-
-    if (existingParticipants) {
-      for (const p of existingParticipants) {
-        // First verify this is a DIRECT conversation
-        const { data: convData } = await supabase
-          .from('conversations')
-          .select('type')
-          .eq('id', p.conversation_id)
-          .single();
-
-        if (convData?.type !== 'direct') continue;
-
-        const { data: otherParticipant } = await supabase
-          .from('conversation_participants')
-          .select('*')
-          .eq('conversation_id', p.conversation_id)
-          .eq('user_id', otherUserId)
-          .maybeSingle();
-
-        if (otherParticipant) {
-          // Direct conversation exists, return its ID
-          return p.conversation_id;
-        }
-      }
-    }
-
-    // Membership creation is server-authorized, never an unrestricted client insert.
-    const { data, error } = await supabase.functions.invoke('create-conversation', {
-      body: { participantId: otherUserId },
-    });
-    if (error || !data?.id) {
-      if (error?.context?.status === 403) onForbidden?.();
-      else console.error('Error creating conversation:', error || 'No conversation returned');
+    const {data, error} = await supabase.rpc('study_direct_chat', {peer:otherUserId});
+    if (error || !data) {
+      if (error?.code === '42501') onForbidden?.();
       return null;
     }
     await fetchConversations();
-    return data.id as string;
+    return data;
   };
 
   const createGroup = async (name: string, description: string, memberIds: string[]): Promise<string | null> => {
@@ -221,27 +126,20 @@ export function useConversations() {
     }
   };
 
-  const archiveConversation = async (conversationId: string): Promise<boolean> => {
-    const { error } = await supabase
-      .from('conversations')
-      .update({ is_archived: true })
-      .eq('id', conversationId);
-
+  async function changeInbox(id:string, operation:'archive'|'unarchive'|'clear') {
+    if (!user) return false;
+    const chats = conversationsData.find(c => c.id === id)?.historyIds || [id];
+    const {error} = await supabase.rpc('study_inbox_change', {chats,operation});
     if (error) return false;
+    if (operation === 'clear') {
+      for (const chat of chats) queryClient.removeQueries({queryKey:['messages',user.id,chat]});
+    }
     await fetchConversations();
     return true;
-  };
-
-  const unarchiveConversation = async (conversationId: string): Promise<boolean> => {
-    const { error } = await supabase
-      .from('conversations')
-      .update({ is_archived: false })
-      .eq('id', conversationId);
-
-    if (error) return false;
-    await fetchConversations();
-    return true;
-  };
+  }
+  const archiveConversation = (id:string) => changeInbox(id,'archive');
+  const unarchiveConversation = (id:string) => changeInbox(id,'unarchive');
+  const deleteConversation = (id:string) => changeInbox(id,'clear');
 
   const getOrCreateSavedMessages = async (): Promise<string | null> => {
     if (!user) return null;
@@ -273,7 +171,7 @@ export function useConversations() {
       ? `📤 Forwarded:\n${message.content}`
       : '📤 Forwarded message';
 
-    const messageData: any = {
+    const messageData: TablesInsert<'messages'> = {
       conversation_id: savedId,
       sender_id: user.id,
       content: forwardedContent,
@@ -314,12 +212,25 @@ export function useConversations() {
       ? `📤 Forwarded:\n${message.content}`
       : '📤 Forwarded message';
 
-    const messageData: any = {
+    const messageData: TablesInsert<'messages'> = {
       conversation_id: conversationId,
       sender_id: user.id,
       content: forwardedContent,
       message_type: message.message_type,
     };
+
+    const target = conversationsData.find(c => c.id === conversationId);
+    if (!target) return false;
+    if (target.type === 'direct' && !target.isSelfChat && message.message_type === 'text') {
+      const peer = target.participants.find(p => p.user_id !== user.id);
+      if (!peer) return false;
+      try {
+        const encrypted = await encryptForAccount(user.id,peer.user_id,forwardedContent);
+        messageData.content = encrypted.encryptedContent;
+        messageData.is_encrypted = true;
+        messageData.encryption_metadata = {...encrypted.metadata};
+      } catch { return false; }
+    }
 
     if (message.file_url) {
       messageData.file_url = message.file_url;
@@ -345,49 +256,6 @@ export function useConversations() {
     return true;
   };
 
-  const deleteConversation = async (conversationId: string): Promise<boolean> => {
-    if (!user) return false;
-
-    // Check if user is admin/owner of this conversation
-    const { data: participant } = await supabase
-      .from('conversation_participants')
-      .select('role')
-      .eq('conversation_id', conversationId)
-      .eq('user_id', user.id)
-      .single();
-
-    if (!participant || !['admin', 'owner'].includes(participant.role)) {
-      console.error('User is not admin/owner of this conversation');
-      return false;
-    }
-
-    // Delete all messages first
-    await supabase
-      .from('messages')
-      .delete()
-      .eq('conversation_id', conversationId);
-
-    // Delete all participants
-    await supabase
-      .from('conversation_participants')
-      .delete()
-      .eq('conversation_id', conversationId);
-
-    // Delete the conversation itself - this requires a migration to add DELETE policy
-    const { error } = await supabase
-      .from('conversations')
-      .delete()
-      .eq('id', conversationId);
-
-    if (error) {
-      console.error('Error deleting conversation:', error);
-      return false;
-    }
-
-    await fetchConversations();
-    return true;
-  };
-
   const getUserRole = (conversationId: string): string | null => {
     if (!user) return null;
     const conv = [...active, ...archived].find(c => c.id === conversationId);
@@ -397,6 +265,7 @@ export function useConversations() {
   };
 
   return {
+    allConversations: conversationsData, inboxError,
     conversations: active,
     archivedConversations: archived,
     savedMessagesId,

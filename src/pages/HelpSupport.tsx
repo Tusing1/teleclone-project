@@ -168,7 +168,7 @@ export default function HelpSupport() {
 
         {/* App Version */}
         <section className="text-center text-sm text-muted-foreground pb-8">
-          <p>App Version 1.2.0</p>
+          <p>App Version 1.3.0</p>
           <p className="mt-1">© {new Date().getFullYear()} StudyGram. All rights reserved.</p>
         </section>
       </main>

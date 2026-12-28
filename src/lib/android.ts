@@ -8,6 +8,10 @@ export const device = registerPlugin<{
   token(options:{prompt:boolean}): Promise<{token:string}>;
   activate(options:{owner:string}): Promise<void>;
   disable(): Promise<void>;
+  output(options:{route:string}):Promise<{route:string; options:string[]}>;
+  notificationSettings():Promise<void>;
+  playback(options:{stop:true}|{title:string; playing:boolean; duration:number; position:number; speed:number}):Promise<void>;
+  addListener(event:'player'|'callControl',cb:(event:{action:string;position:number})=>void):Promise<PluginListenerHandle>;
   audio(options:{active:boolean}): Promise<void>;
   consume(): Promise<{owner?:string; chat?:string; call?:string}>;
   addListener(event:'renew'|'open', cb:()=>void): Promise<PluginListenerHandle>;

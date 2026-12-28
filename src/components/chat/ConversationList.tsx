@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
-import { Search, Edit, Menu, MoreVertical, Users, Radio, Trash2, RefreshCw, Home, Settings, Link2, Bookmark } from 'lucide-react';
+import { useLongPress } from '@/hooks/useLongPress';
+import { Archive, ArchiveRestore, Search, Edit, Menu, MoreVertical, Users, Radio, Trash2, RefreshCw, Home, Settings, Link2, Bookmark } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Avatar } from './Avatar';
@@ -21,6 +22,9 @@ interface ConversationListProps {
   onSelect: (id: string) => void;
   onNewChat: () => void;
   onMenuClick: () => void;
+  archived: ConversationWithDetails[];
+  onArchive: (id:string) => void;
+  onUnarchive: (id:string) => void;
   onDeleteConversation?: (conversationId: string) => void;
   getUserRole?: (conversationId: string) => string | null;
   onRefresh?: () => Promise<void>;
@@ -40,7 +44,7 @@ export function ConversationList({
   onSelect,
   onNewChat,
   onMenuClick,
-  onDeleteConversation,
+  onDeleteConversation, archived, onArchive, onUnarchive,
   getUserRole,
   onRefresh,
   onOpenFindFriends,
@@ -104,8 +108,8 @@ export function ConversationList({
 
   const progress = Math.min(pullDistance / threshold, 1);
 
-  const [filter, setFilter] = useState<'all' | 'unread' | 'group' | 'channel'>('all');
-  const filteredConversations = conversations.filter(conv => filter === 'all' || (filter === 'unread' ? (conv.unreadCount || 0) > 0 : conv.type === filter));
+  const [filter, setFilter] = useState<'all' | 'unread' | 'group' | 'channel' | 'archived'>('all');
+  const filteredConversations = filter === 'archived' ? archived : conversations.filter(conv => filter === 'all' || (filter === 'unread' ? (conv.unreadCount || 0) > 0 : conv.type === filter));
 
   const formatTime = (dateString: string) => {
     const date = new Date(dateString);
@@ -120,19 +124,27 @@ export function ConversationList({
     return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
   };
 
-  const handleDelete = (e: React.MouseEvent, conversationId: string) => {
-    e.stopPropagation();
-    onDeleteConversation?.(conversationId);
-  };
-
-  const isAdmin = (conversationId: string) => {
-    const role = getUserRole?.(conversationId);
-    return role === 'admin' || role === 'owner';
-  };
-
-  const renderConversationItem = (conv: ConversationWithDetails, index: number) => {
-    const animationDelay = `${index * 50}ms`;
-    
+  const [menu, setMenu] = useState<string | null>(null);
+  const bind = useLongPress();
+  const actions = (conv:ConversationWithDetails) => (
+    <DropdownMenu open={menu === conv.id} onOpenChange={open => setMenu(open ? conv.id : null)}>
+      <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
+        <Button aria-label="Chat options" variant="ghost" size="icon" className="h-10 w-10 text-muted-foreground">
+          <MoreVertical className="h-5 w-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onClick={e => e.stopPropagation()}>
+        <DropdownMenuItem className="min-h-11" onSelect={() => (conv.is_archived ? onUnarchive : onArchive)(conv.id)}>
+          {conv.is_archived ? <ArchiveRestore className="mr-2 h-4 w-4"/> : <Archive className="mr-2 h-4 w-4"/>}
+          {conv.is_archived ? 'Unarchive' : 'Archive'}
+        </DropdownMenuItem>
+        <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => onDeleteConversation?.(conv.id)}>
+          <Trash2 className="mr-2 h-4 w-4"/>Delete for me
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const renderConversationItem = (conv: ConversationWithDetails) => {
     // Group conversation rendering
     if (conv.type === 'group') {
       const lastMessageTime = conv.lastMessage?.created_at || conv.updated_at;
@@ -143,14 +155,14 @@ export function ConversationList({
         <div
           key={conv.id}
           onClick={() => onSelect(conv.id)}
-          style={{ animationDelay }}
+          {...bind(() => setMenu(conv.id))}
           className={cn(
             'flex items-center gap-3 p-3.5 cursor-pointer transition-colors group rounded-[1.25rem] mx-3 my-2 bg-card/70',
             'border border-transparent',
             'hover:bg-secondary',
             'hover:border-border',
             'active:scale-[0.99]',
-            'animate-fade-in opacity-0 [animation-fill-mode:forwards]',
+            'select-none',
             selectedId === conv.id && 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary/30 shadow-lg shadow-primary/10'
           )}
         >
@@ -172,28 +184,7 @@ export function ConversationList({
                 <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                   {formatTime(lastMessageTime)}
                 </span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <MoreVertical className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {isAdmin(conv.id) && (
-                      <DropdownMenuItem
-                        onClick={(e) => handleDelete(e, conv.id)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Delete Group
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                {actions(conv)}
               </div>
             </div>
             <p className="text-sm text-muted-foreground truncate">
@@ -216,14 +207,14 @@ export function ConversationList({
         <div
           key={conv.id}
           onClick={() => onSelect(conv.id)}
-          style={{ animationDelay }}
+          {...bind(() => setMenu(conv.id))}
           className={cn(
             'flex items-center gap-3 p-3.5 cursor-pointer transition-colors group rounded-[1.25rem] mx-3 my-2 bg-card/70',
             'border border-transparent',
             'hover:bg-secondary',
             'hover:border-border',
             'active:scale-[0.99]',
-            'animate-fade-in opacity-0 [animation-fill-mode:forwards]',
+            'select-none',
             selectedId === conv.id && 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary/30 shadow-lg shadow-primary/10'
           )}
         >
@@ -245,28 +236,7 @@ export function ConversationList({
                 <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                   {formatTime(lastMessageTime)}
                 </span>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <MoreVertical className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {isAdmin(conv.id) && (
-                      <DropdownMenuItem
-                        onClick={(e) => handleDelete(e, conv.id)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Delete Channel
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                {actions(conv)}
               </div>
             </div>
             <p className="text-sm text-muted-foreground truncate">
@@ -281,9 +251,7 @@ export function ConversationList({
 
     // Regular direct conversation rendering
     const otherParticipant = conv.participants.find(p => p.user_id !== user?.id);
-    if (!otherParticipant?.profile) return null;
-
-    const { profile: otherProfile } = otherParticipant;
+    const otherProfile = otherParticipant?.profile ?? { user_id:otherParticipant?.user_id || '', full_name:'Unavailable contact', username:'Contact', avatar_url:null, last_seen:null };
     const displayName = otherProfile.full_name || otherProfile.username;
     const lastMessageTime = conv.lastMessage?.created_at || conv.updated_at;
     const lastMessageText = conv.lastMessage?.content || 'No messages yet';
@@ -292,14 +260,14 @@ export function ConversationList({
       <div
         key={conv.id}
         onClick={() => onSelect(conv.id)}
-        style={{ animationDelay }}
+        {...bind(() => setMenu(conv.id))}
         className={cn(
           'flex items-center gap-3 p-3.5 cursor-pointer transition-colors group rounded-[1.25rem] mx-3 my-2 bg-card/70',
           'border border-transparent',
           'hover:bg-secondary',
           'hover:border-border',
           'active:scale-[0.99]',
-          'animate-fade-in opacity-0 [animation-fill-mode:forwards]',
+          'select-none',
           selectedId === conv.id && 'bg-gradient-to-r from-primary/20 to-primary/10 border-primary/30 shadow-lg shadow-primary/10'
         )}
       >
@@ -317,26 +285,7 @@ export function ConversationList({
               <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                 {formatTime(lastMessageTime)}
               </span>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={(e) => handleDelete(e, conv.id)}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete Chat
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {actions(conv)}
             </div>
           </div>
           <p className="text-sm text-muted-foreground truncate">
@@ -412,7 +361,7 @@ export function ConversationList({
           <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{conversations.length} chats</span>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Filter conversations">
-          {([{ id: 'all', label: 'All chats' }, { id: 'unread', label: 'Unread' }, { id: 'group', label: 'Groups' }, { id: 'channel', label: 'Channels' }] as const).map(tab => (
+          {([{ id: 'all', label: 'All chats' }, { id: 'unread', label: 'Unread' }, { id: 'group', label: 'Groups' }, { id: 'channel', label: 'Channels' }, { id:'archived',label:'Archived' }] as const).map(tab => (
             <button key={tab.id} onClick={() => setFilter(tab.id)} aria-pressed={filter === tab.id} className={cn('shrink-0 rounded-full border px-4 py-2.5 text-xs font-semibold transition-colors', filter === tab.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground')}>{tab.label}</button>
           ))}
         </div>
@@ -456,7 +405,7 @@ export function ConversationList({
             renderSkeleton()
           ) : filteredConversations.length === 0 ? (
             <div className="p-4 text-center text-muted-foreground">
-              <p>{filter === 'all' ? 'Your circle starts here.' : filter === 'unread' ? 'All caught up. No unread chats.' : `No ${filter === 'group' ? 'groups' : 'channels'} here yet.`}</p>
+              <p>{filter === 'all' ? 'Your circle starts here.' : filter === 'unread' ? 'All caught up. No unread chats.' : filter === 'archived' ? 'No archived chats.' : `No ${filter === 'group' ? 'groups' : 'channels'} here yet.`}</p>
               <Button
                 variant="link"
                 onClick={onNewChat}
@@ -466,7 +415,7 @@ export function ConversationList({
               </Button>
             </div>
           ) : (
-            filteredConversations.map((conv, index) => renderConversationItem(conv, index))
+            filteredConversations.map(renderConversationItem)
           )}
         </div>
       </div>

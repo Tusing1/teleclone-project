@@ -1,7 +1,7 @@
 import { toast } from 'sonner';
 import { android, alerts } from '@/lib/android';
 import { publicOrigin } from '@/lib/mobile';
-import { useState, useEffect, createContext, useContext, ReactNode } from 'react';
+import { useState, useEffect, useRef, createContext, useContext, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -43,39 +43,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   },[]);
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const activeUser = useRef<string>();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Set up auth state listener FIRST
+    let loadedId: string | undefined;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if(event==='SIGNED_OUT')remember();
         else if(session?.user)remember(session.user.id);
+        activeUser.current = session?.user?.id;
         setSession(session);
         setUser(session?.user ?? null);
         
-        // Defer profile fetch with setTimeout
+        setLoading(false);
+        if (session?.user && loadedId === session.user.id && event !== "USER_UPDATED") return;
+        loadedId = session?.user?.id;
+        setProfile(null);
         if (session?.user) {
           setTimeout(() => {
-            fetchProfile(session.user.id);
+            if (loadedId === session.user.id) void fetchProfile(session.user.id);
           }, 0);
         } else {
-          setProfile(null);
           queryClient.clear(); // Never retain another account’s plaintext message cache.
         }
       }
     );
-
-    // THEN check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchProfile(session.user.id);
-      }
-      setLoading(false);
-    });
 
     return () => subscription.unsubscribe();
   }, []);
@@ -87,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('user_id', userId)
       .maybeSingle();
 
-    if (!error && data) {
+    if (!error && data && userId === activeUser.current) {
       setProfile(data as Profile);
       // Last seen is historical; live presence is never inferred from a login flag.
       await supabase

@@ -22,6 +22,7 @@ public class StudyFilesPlugin extends Plugin {
     @PluginMethod public void file(PluginCall call) {
         try {
             Store store = new Store(getContext().getFilesDir(),call.getString("owner"));
+            store.storage=getContext().getSystemService(android.os.storage.StorageManager.class);
             JSONObject value=store.execute(call.getData());
             call.resolve(new JSObject(value.toString()));
         } catch(Exception e) {
@@ -31,6 +32,14 @@ public class StudyFilesPlugin extends Plugin {
 
     static final class Store {
         private final File folder;
+        private android.os.storage.StorageManager storage;
+        private long available() {
+            if (android.os.Build.VERSION.SDK_INT >= 26 && storage != null) {
+                try { return storage.getAllocatableBytes(storage.getUuidForPath(folder)); }
+                catch (IOException | SecurityException ignored) { /* Fall through to the volume. */ }
+            }
+            return new android.os.StatFs(folder.getAbsolutePath()).getAvailableBytes();
+        }
         private static final int CHUNK=262144, MAX_HEADER=65536;
         Store(File root,String owner) throws Exception {
             if(!UUID.fromString(owner).toString().equals(owner)) throw new IOException();
@@ -80,7 +89,7 @@ public class StudyFilesPlugin extends Plugin {
                     remove(tmp);break;
                 case "start": {
                     long size=input.getLong("size");
-                    if(size<0 || size>5L*1024*1024*1024 || size>folder.getUsableSpace()) throw new IOException();
+                    if(size<0 || size>5L*1024*1024*1024 || size>available()) throw new IOException();
                     byte[] bytes=new JSONObject().put("url",url).put("name",input.getString("name"))
                         .put("size",size).put("type",input.getString("type")).put("savedOffline",true)
                         .put("cachedAt",input.getLong("cachedAt")).toString().getBytes(StandardCharsets.UTF_8);

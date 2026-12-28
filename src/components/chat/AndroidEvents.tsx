@@ -36,10 +36,30 @@ export function AndroidEvents() {
     void open();
     return () => {active=false; handles.forEach(h=>void h.then(listener=>listener.remove()));};
   },[owner,loading,navigate]);
-  return <SafetyDialog owner={owner}/>;
+  const [offer,setOffer]=useState(false);
+  useEffect(()=>{
+    setOffer(false);
+    if (!android || loading || !owner || localStorage.getItem('alerts-offered:'+owner)) return;
+    let current=true;
+    void device.status().then(s=>{
+      if(current && !s.owner && s.configured) setOffer(true);
+    }).catch(()=>{});
+    return ()=>{current=false;};
+  },[owner,loading]);
+  function dismiss(){
+    localStorage.setItem('alerts-offered:'+owner,'1');
+    setOffer(false);
+  }
+  return <>
+    <SafetyDialog owner={owner}/>
+    {owner && offer && <aside className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-sm rounded-2xl border bg-card p-4 text-card-foreground shadow-xl">
+      <AndroidAlerts owner={owner} onEnabled={dismiss}/>
+      <Button className="mt-2" variant="ghost" onClick={dismiss}>Later in Settings</Button>
+    </aside>}
+  </>;
 }
 
-export function AndroidAlerts({owner}:{owner:string}) {
+export function AndroidAlerts({owner,onEnabled}:{owner:string;onEnabled?:()=>void}) {
   const [enabled,setEnabled] = useState(false);
   const [busy,setBusy] = useState(true);
   useEffect(()=>{
@@ -51,7 +71,13 @@ export function AndroidAlerts({owner}:{owner:string}) {
     try {
       await alerts(owner,enabled?'disable':'enable');
       setEnabled(!enabled);
-    } catch(e) {toast.error(e instanceof Error ? e.message : 'Check Android notification settings.');}
+      if (!enabled) onEnabled?.();
+    } catch(e) {
+      const status=await device.status().catch(()=>null);
+      toast.error(e instanceof Error ? e.message : 'Check Android notification settings.',status && !status.allowed ? {
+        action:{label:'Open settings',onClick:()=>void device.notificationSettings().catch(()=>toast.error('Open Android settings for StudyGram.'))}
+      } : undefined);
+    }
     finally {setBusy(false);}
   };
   return <section className="space-y-2">

@@ -7,7 +7,7 @@ export function useEncryption() {
   const { user } = useAuth();
   const id = user?.id;
   const state = useSyncExternalStore(subscribeEncryption, () => encryptionSnapshot(id));
-  useEffect(() => { if (id) void loadEncryption(id); }, [id]);
+  useEffect(() => { if (id && !encryptionSnapshot(id).initialized) void loadEncryption(id); }, [id]);
   const initializeEncryption = useCallback(() => id ? loadEncryption(id, true) : Promise.resolve(false), [id]);
   const encryptForUser = useCallback((message: string, recipientId: string) => {
     if (!id) return Promise.reject(new Error('Sign in before sending a message.'));

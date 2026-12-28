@@ -8,14 +8,16 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { GlobalAudioProvider } from "@/hooks/useGlobalAudio";
 import { PresenceProvider } from '@/hooks/usePresence';
 import Index from "./pages/Index";
-import SharedProfile from "./pages/SharedProfile";
-import Auth from "./pages/Auth";
-import Install from "./pages/Install";
-import Invite from "./pages/Invite";
-import HelpSupport from "./pages/HelpSupport";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import NotFound from "./pages/NotFound";
 import { useState, lazy, Suspense } from "react";
+const SharedProfile = lazy(() => import("./pages/SharedProfile"));
+import Auth from "./pages/Auth";
+const Install = lazy(() => import("./pages/Install"));
+const Invite = lazy(() => import("./pages/Invite"));
+const HelpSupport = lazy(() => import("./pages/HelpSupport"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+import NotFound from "./pages/NotFound";
+import { AndroidPlayer } from './components/chat/AndroidPlayer';
+import { android } from './lib/android';
 import { AndroidEvents } from './components/chat/AndroidEvents';
 import { IncomingCallListener } from "@/components/chat/IncomingCallListener";
 
@@ -48,9 +50,11 @@ const App = () => (
             <Toaster />
             <Sonner />
             <BrowserRouter>
+              {android && <AndroidPlayer/>}
               <LocalAccess>
               <AndroidEvents />
               <IncomingCallListener />
+              <Suspense fallback={<div className="min-h-dvh bg-background grid place-items-center" role="status">Opening…</div>}>
               <Routes>
                 {CallPreview && <Route path="/__call-preview" element={<Suspense fallback={null}><CallPreview /></Suspense>} />}
                 <Route path="/" element={<Index />} />
@@ -63,6 +67,7 @@ const App = () => (
                 <Route path="/privacy" element={<PrivacyPolicy />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              </Suspense>
               </LocalAccess>
             </BrowserRouter>
           </TooltipProvider>

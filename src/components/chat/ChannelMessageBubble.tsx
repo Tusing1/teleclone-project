@@ -1,4 +1,5 @@
 import { useLocalMedia } from '@/hooks/useLocalMedia';
+import { useLongPress } from '@/hooks/useLongPress';
 import { useState } from 'react';
 import { MessageWithSender, Profile } from '@/types/chat';
 import { LinkPreview, extractUrls } from './LinkPreview';
@@ -64,6 +65,8 @@ export function ChannelMessageBubble({
   activeStreamId, sourceName
 }: ChannelMessageBubbleProps) {
   const { user } = useAuth();
+  const [menuOpen,setMenuOpen] = useState(false);
+  const bind = useLongPress();
   const [mediaOpen, setMediaOpen] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const isOwn = message.sender_id === user?.id;
@@ -276,13 +279,13 @@ export function ChannelMessageBubble({
   };
 
   return (
-    <div className="flex items-start gap-2 group">
+    <div {...bind(() => setMenuOpen(true))} className="flex items-start gap-2 group">
       {mediaOpen && message.file_url && <MediaViewer open onClose={() => setMediaOpen(false)} url={message.file_url} fileName={message.file_name || 'Shared image.jpg'} />}
       {/* Main message bubble */}
       <div className="max-w-[85%] md:max-w-[70%] relative flex-1">
         {/* More options button - 3 dots */}
         <div className="absolute -right-10 top-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-          <DropdownMenu>
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"

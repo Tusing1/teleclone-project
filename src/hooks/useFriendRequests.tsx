@@ -95,58 +95,10 @@ export function useFriendRequests() {
       const request = incomingRequests.find(r => r.id === requestId);
       if (!request) return null;
 
-      // Update request status
-      const { error: updateError } = await supabase
-        .from('friend_requests')
-        .update({ status: 'accepted', responded_at: new Date().toISOString() })
-        .eq('id', requestId);
-
-      if (updateError) throw updateError;
-
-      // Reuse an existing DM, otherwise create it through the authenticated server.
-      // Check if a direct conversation already exists between these two users
-      const { data: existingParticipants } = await supabase
-        .from('conversation_participants')
-        .select('conversation_id')
-        .eq('user_id', user.id);
-
-      let conversationId: string | null = null;
-
-      if (existingParticipants) {
-        for (const p of existingParticipants) {
-          // First verify this is a DIRECT conversation
-          const { data: convData } = await supabase
-            .from('conversations')
-            .select('type')
-            .eq('id', p.conversation_id)
-            .single();
-
-          if (convData?.type !== 'direct') continue;
-
-          const { data: otherParticipant } = await supabase
-            .from('conversation_participants')
-            .select('*')
-            .eq('conversation_id', p.conversation_id)
-            .eq('user_id', request.sender_id)
-            .maybeSingle();
-
-          if (otherParticipant) {
-            // Direct conversation exists, use its ID
-            conversationId = p.conversation_id;
-            break;
-          }
-        }
-      }
-
-      // Create new conversation if none exists
-      if (!conversationId) {
-        const { data, error } = await supabase.functions.invoke('create-conversation', {
-          body: { participantId: request.sender_id },
-        });
-        if (error || !data?.id) throw error || new Error('No conversation returned');
-        conversationId = data.id;
-      }
-
+      const {data:conversationId,error} = await supabase.rpc('study_direct_chat',{
+        peer:request.sender_id, request_id:requestId
+      });
+      if (error || !conversationId) throw error || new Error('No conversation returned');
       toast.success('Friend request accepted!');
       requestListeners.forEach(refresh=>refresh());
       return conversationId;

@@ -21,9 +21,42 @@ public class DeliveryTest {
         assertFalse(FirebaseMessaging.getInstance().isAutoInitEnabled());
     }
     @Test public void localServicesArePrivate() throws Exception {
-        for (Class<?> cls:new Class[]{StudyMessaging.class,AudioService.class}) {
+        for (Class<?> cls:new Class[]{StudyMessaging.class,AudioService.class,PlaybackService.class}) {
             ServiceInfo info=context.getPackageManager().getServiceInfo(new ComponentName(context,cls),0);
             assertFalse(info.exported);
+        }
+    }
+    private android.app.Notification playbackNotice(boolean present) throws Exception {
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        for(int n=0;n<60;n++){
+            android.app.Notification found=null;
+            for(android.service.notification.StatusBarNotification item:nm.getActiveNotifications()){
+                if(item.getId()==PlaybackService.ID) found=item.getNotification();
+            }
+            if((found!=null)==present) return found;
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Player notification did not reach requested state");
+    }
+    @Test public void localPlaybackSessionLifecycle() throws Exception {
+        android.content.Intent i=new android.content.Intent(context,PlaybackService.class);
+        try(androidx.test.core.app.ActivityScenario<MainActivity> activity=androidx.test.core.app.ActivityScenario.launch(MainActivity.class)){
+            try {
+                i.putExtra("playing",true).putExtra("position",3000L).putExtra("duration",60000L)
+                    .putExtra("title","Offline test");
+                androidx.core.content.ContextCompat.startForegroundService(context,i);
+                android.app.Notification notice=playbackNotice(true);
+                android.media.session.MediaSession.Token token=notice.extras.getParcelable(android.app.Notification.EXTRA_MEDIA_SESSION);
+                assertNotNull(token);
+                android.media.session.MediaController controller=new android.media.session.MediaController(context,token);
+                assertEquals(60000L,controller.getMetadata().getLong(android.media.MediaMetadata.METADATA_KEY_DURATION));
+                assertEquals(android.media.session.PlaybackState.STATE_PLAYING,controller.getPlaybackState().getState());
+                assertTrue((controller.getPlaybackState().getActions() & android.media.session.PlaybackState.ACTION_SEEK_TO)!=0);
+                context.startService(i.putExtra("playing",false));
+                for(int n=0;n<40 && controller.getPlaybackState().getState()!=android.media.session.PlaybackState.STATE_PAUSED;n++) Thread.sleep(50);
+                assertEquals(android.media.session.PlaybackState.STATE_PAUSED,controller.getPlaybackState().getState());
+            } finally { context.stopService(i); }
+            assertNull(playbackNotice(false));
         }
     }
     @Test public void rejectInvalidOrWrongOwnerWithoutPosting() {

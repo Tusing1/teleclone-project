@@ -18,7 +18,13 @@ export async function getRecipientPublicKey(id: string): Promise<string | null> 
 }
 export function loadEncryption(id: string, create = false): Promise<boolean> {
   const active = pending.get(id);
-  if (active) return active;
+  if (active) {
+    if (!create) return active;
+    return active.then(ok => {
+      if (ok || encryptionSnapshot(id).error) return ok;
+      return loadEncryption(id,true);
+    });
+  }
   const operation = async () => {
     let privateKey: CryptoKey | null = null;
     let publicKey: string | null = null;
@@ -66,12 +72,12 @@ async function sharedKey(privateKey: CryptoKey, peer: string) {
   return key;
 }
 export async function encryptForAccount(id: string, recipientId: string, content: string) {
+  if (!encryptionSnapshot(id).initialized) await loadEncryption(id,true);
   const session = encryptionSnapshot(id);
   if (!session.privateKey || !session.publicKey || session.error) throw new Error(session.error || 'Encryption is still starting. Please retry.');
-  const ownPublished = await getRecipientPublicKey(id);
+  const [ownPublished,recipientPublicKey] = await Promise.all([getRecipientPublicKey(id),getRecipientPublicKey(recipientId)]);
   if (!ownPublished || publicKeyIdentity(ownPublished) !== publicKeyIdentity(session.publicKey)) throw new Error('Your encryption key changed on another device. Message was not sent.');
-  const recipientPublicKey = await getRecipientPublicKey(recipientId);
-  if (!recipientPublicKey) throw new Error('This contact has not set up encryption yet. Message was not sent.');
+  if (!recipientPublicKey) throw new Error('This contact has not set up encryption yet. Ask them to open StudyGram while online, then retry.');
   const { ciphertext, iv } = await encryptMessage(content, await sharedKey(session.privateKey, recipientPublicKey));
   return { encryptedContent: ciphertext, metadata: { iv, senderPublicKey: session.publicKey, recipientPublicKey } };
 }

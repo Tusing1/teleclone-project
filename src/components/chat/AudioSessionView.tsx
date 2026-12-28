@@ -110,6 +110,38 @@ export function AudioSessionView(props: AudioSessionProps) {
     return () => { track.removeEventListener('ended', stop); stop(); };
   },[localStream,props.silent]);
   const leave = () => run('leave', async () => { await onLeave(); if (!props.silent) playEndTone(); });
+  const [output,setOutput]=useState({route:'',options:['Phone','Speaker']});
+  const chooseOutput = (route:string) => device.output({route}).then(setOutput)
+    .catch(()=>toast.error('Could not switch audio. Check your headset or choose another output.'));
+  useEffect(()=>{
+    if (!android || !direct || props.silent) return;
+    void chooseOutput('auto');
+    return ()=>{ void device.output({route:'reset'}).catch(()=>{}); };
+  },[direct,props.silent]);
+  const handleControl = useRef((action:string)=>{});
+  handleControl.current = action => {
+    if (action === 'mute' && !isMuted) void run('mute',onToggleMute);
+    if (action === 'leave') void leave();
+  };
+  useEffect(()=>{
+    if (!android || props.silent) return;
+    const sub=device.addListener('callControl',event=>handleControl.current(event.action));
+    return ()=>{void sub.then(h=>h.remove());};
+  },[props.silent]);
+  useEffect(()=>{
+    if (!onMinimize || props.silent) return;
+    if (isMinimized) {
+      document.body.classList.add('session-minimized');
+      return ()=>document.body.classList.remove('session-minimized');
+    }
+    const minimize=(event:Event)=>{
+      if(panel) setPanel(null);
+      else onMinimize();
+      event.preventDefault();
+    };
+    window.addEventListener('studygram-minimize',minimize);
+    return ()=>window.removeEventListener('studygram-minimize',minimize);
+  },[onMinimize,isMinimized,panel,props.silent]);
   const control = (label: string, icon: React.ReactNode, action: Action, active = false) => <button type="button" className={cn('sg-call-control', active && 'sg-call-control-active')} disabled={!!pending} aria-pressed={active} onClick={() => void run(label, action)}><span>{pending === label ? <Loader2 className="animate-spin" size={22} /> : icon}</span><small>{label}</small></button>;
   return createPortal(<>
     <section ref={surface} tabIndex={-1} role={isMinimized ? 'region' : 'dialog'} aria-modal={isMinimized ? undefined : true} className={cn('sg-call-shell', isMinimized && 'sg-call-mini')} aria-label={direct ? 'Voice call' : 'Live audio room'}>
@@ -140,8 +172,14 @@ export function AudioSessionView(props: AudioSessionProps) {
         </main>
         <footer className="sg-call-footer">
           <p className="mb-4 text-center text-xs text-white/50" aria-live="polite">{isMuted ? 'Your microphone is off. Tap Unmute to speak.' : 'Your microphone is on. Others can hear you.'}</p>
+          {android && direct && <div role="group" aria-label="Audio output" className="mb-3 flex gap-1 rounded-full bg-white/10 p-1">
+            {output.options.map(route => <button key={route} aria-pressed={route===output.route}
+              className="min-h-10 rounded-full px-4 text-sm aria-pressed:bg-white aria-pressed:text-black"
+              onClick={()=>void chooseOutput(route)}>{route}</button>)}
+            <button aria-label="Refresh audio devices" className="min-h-10 px-3" onClick={()=>void chooseOutput('auto')}>↻</button>
+          </div>}
           <div className="sg-call-dock">
-            {control(deafened ? 'Hear audio' : 'Audio on', deafened ? <VolumeX size={22} /> : <Volume2 size={22} />, () => setDeafened(v => !v), deafened)}
+            {control(deafened ? 'Hear audio' : 'Silence', deafened ? <VolumeX size={22} /> : <Volume2 size={22} />, () => setDeafened(v => !v), deafened)}
             {props.onRaiseHand && control(props.handRaised ? 'Lower hand' : 'Raise hand', <Hand size={22} />, props.handRaised ? props.onLowerHand! : props.onRaiseHand, props.handRaised)}
             {control(isMuted ? 'Unmute' : 'Mute', isMuted ? <MicOff size={25} /> : <Mic size={25} />, async () => { await onToggleMute(); if (!props.silent) playControlTone(); }, !isMuted)}
             {canManage && (!isRecording || canStopRecording) && control(isRecording ? 'Stop & save' : 'Record', isRecording ? <Square size={20} fill="currentColor" /> : <Circle size={22} />, isRecording ? onStopRecording : () => { setConsent(false); setRecordTitle(title); setPanel('record'); }, isRecording)}

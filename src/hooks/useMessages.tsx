@@ -1,3 +1,4 @@
+import type {Tables, TablesInsert, TablesUpdate} from '@/integrations/supabase/types';
 import { useEffect, useCallback, useMemo } from 'react';
 import { useInfiniteQuery, useQueryClient, InfiniteData } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -15,12 +16,18 @@ export function useMessages(
   linkedDiscussionId?: string | null,
   recipientUserId?: string | null, // For direct messages to enable E2EE
   threadId?: string | null,
-  canPublish = true
+  canPublish = true,
+  historyIds?: string[], clearedAt?: string | null, visible = true
 ) {
   const { user, profile: ownProfile } = useAuth();
   const queryClient = useQueryClient();
-  const queryKey = ['messages', user?.id, conversationId, threadId || null];
-  const setMessages = (update: (previous: MessageWithSender[]) => MessageWithSender[]) => {
+  const { canDecrypt: encryptionReady, isLoading: encryptionLoading, error: encryptionError, encryptForUser, decryptMessage: decryptContent } = useEncryption();
+  const history = historyIds?.join(',') || conversationId || '';
+  const filter = history.includes(',') ? 'conversation_id=in.(' + history + ')' : 'conversation_id=eq.' + history;
+  const keyStatus = recipientUserId ? (encryptionReady ? 'ready' : encryptionError || 'waiting') : null;
+  const queryKey = useMemo(() => ['messages',user?.id,conversationId,threadId || null,history,clearedAt,keyStatus],
+    [user?.id,conversationId,threadId,history,clearedAt,keyStatus]);
+  const setMessages = useCallback((update: (previous: MessageWithSender[]) => MessageWithSender[]) => {
     queryClient.setQueryData<InfiniteData<MessagePage>>(queryKey, previous => {
       if (!previous) return previous;
       const allRows = previous.pages.flatMap(page => page.rows);
@@ -34,8 +41,7 @@ export function useMessages(
           .sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)),
       })) };
     });
-  };
-  const { canDecrypt: encryptionReady, isLoading: encryptionLoading, error: encryptionError, encryptForUser, decryptMessage: decryptContent } = useEncryption();
+  },[queryKey,queryClient]);
   const lockedContent = encryptionLoading ? '🔒 Unlocking encrypted message…' : encryptionError || '🔒 This encrypted message cannot be unlocked on this device.';
 
   const fetchCommentCounts = useCallback(async (messageIds: string[]) => {
@@ -61,7 +67,8 @@ export function useMessages(
       return { rows: [], nextCursor: null };
     }
 
-    let request = supabase.from('messages').select('*').eq('conversation_id', conversationId).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(PAGE_SIZE);
+    let request = supabase.from('messages').select('*').in('conversation_id', history.split(',')).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(PAGE_SIZE);
+    if (clearedAt) request = request.gt('created_at',clearedAt);
     if (threadId) request = request.eq('reply_to_channel_message_id', threadId);
     if (pageParam) request = request.or(`created_at.lt.${pageParam.createdAt},and(created_at.eq.${pageParam.createdAt},id.lt.${pageParam.id})`);
     const { data: messagesData, error } = await request;
@@ -109,15 +116,6 @@ export function useMessages(
 
     // Cached reads render immediately; refreshes keep the current messages visible.
 
-    // Mark unread messages from others as read
-    const unreadMessageIds = messagesData
-      .filter(m => m.sender_id !== user?.id && !m.is_read)
-      .map(m => m.id);
-
-    if (unreadMessageIds.length > 0) {
-      void supabase.from('messages').update({ is_read: true }).in('id', unreadMessageIds).then(() => {});
-    }
-
     // Views apply to channel posts only, not every DM on every navigation.
     if (linkedDiscussionId && user?.id) {
       void Promise.all(messagesData.filter(m => m.sender_id !== user.id).map(m =>
@@ -126,7 +124,7 @@ export function useMessages(
     }
     const oldest = messagesData[messagesData.length - 1];
     return { rows: decryptedMessages.reverse(), nextCursor: messagesData.length === PAGE_SIZE && oldest ? { createdAt: oldest.created_at, id: oldest.id } : null };
-  }, [conversationId, threadId, fetchCommentCounts, user?.id, encryptionReady, decryptContent, linkedDiscussionId, recipientUserId, lockedContent]);
+  }, [conversationId, threadId, fetchCommentCounts, user?.id, encryptionReady, decryptContent, linkedDiscussionId, recipientUserId, lockedContent, history, clearedAt]);
 
   const { data, isLoading: loading, error, refetch, fetchNextPage: loadOlder, hasNextPage: hasOlder, isFetchingNextPage: loadingOlder } = useInfiniteQuery({
     queryKey,
@@ -139,9 +137,22 @@ export function useMessages(
     refetchOnWindowFocus: true,
   });
   const messages = useMemo(() => data?.pages.flatMap(page => page.rows).sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)) || [], [data]);
+  const latest = messages.at(-1);
+  const incoming = latest && latest.sender_id !== user?.id ? latest.id : null;
+  const owner = user?.id;
   useEffect(() => {
-    if (conversationId && !encryptionLoading) void refetch();
-  }, [encryptionReady, encryptionLoading, encryptionError, conversationId, recipientUserId, refetch]);
+    if (!visible || !incoming || !owner || !history || threadId) return;
+    let stale = false;
+    const read = () => {
+      if (document.visibilityState !== 'visible') return;
+      void supabase.rpc('study_inbox_change',{chats:history.split(','),operation:'read'}).then(({error}) => {
+        if (!stale && !error) void queryClient.invalidateQueries({ queryKey:['conversations',owner] });
+      });
+    };
+    read();
+    document.addEventListener('visibilitychange',read);
+    return () => { stale = true; document.removeEventListener('visibilitychange',read); };
+  },[incoming,history,threadId,owner,visible,queryClient]);
 
   useEffect(() => {
     if (!linkedDiscussionId) return;
@@ -149,7 +160,7 @@ export function useMessages(
       event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${linkedDiscussionId}`,
     }, () => { void queryClient.invalidateQueries({ queryKey }); }).subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [conversationId, linkedDiscussionId, user?.id]);
+  }, [conversationId, linkedDiscussionId, user?.id,queryClient,queryKey]);
 
   // Subscribe to new messages
   useEffect(() => {
@@ -163,10 +174,11 @@ export function useMessages(
           event: 'INSERT',
           schema: 'public',
           table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`
+          filter
         },
         async (payload) => {
-          const newMessage = payload.new as any;
+          const newMessage = payload.new as Tables<'messages'>;
+          if (clearedAt && newMessage.created_at <= clearedAt) return;
           if (threadId && newMessage.reply_to_channel_message_id !== threadId) return;
           
           // Get sender profile
@@ -180,7 +192,7 @@ export function useMessages(
           let content = newMessage.is_encrypted ? lockedContent : newMessage.content;
           if (newMessage.is_encrypted && newMessage.encryption_metadata && encryptionReady) {
             try {
-              const decrypted = await decryptContent(newMessage.content, newMessage.encryption_metadata as EncryptionMetadata, newMessage.sender_id === user?.id, recipientUserId);
+              const decrypted = await decryptContent(newMessage.content, newMessage.encryption_metadata as unknown as EncryptionMetadata, newMessage.sender_id === user?.id, recipientUserId);
               if (decrypted) {
                 content = decrypted;
               } else {
@@ -202,13 +214,7 @@ export function useMessages(
 
           setMessages(prev => prev.some(m => m.id === messageWithSender.id) ? prev : [...prev, messageWithSender].sort((a,b) => a.created_at.localeCompare(b.created_at)));
 
-          // Mark message as read and record view if it's from someone else
-          if (newMessage.sender_id !== user?.id) {
-            await supabase
-              .from('messages')
-              .update({ is_read: true })
-              .eq('id', newMessage.id);
-            
+          if (linkedDiscussionId && newMessage.sender_id !== user?.id) {
             // Record view for this message
             try {
               await supabase.rpc('record_message_view', { 
@@ -227,13 +233,13 @@ export function useMessages(
           event: 'UPDATE',
           schema: 'public',
           table: 'messages',
-          filter: `conversation_id=eq.${conversationId}`
+          filter
         },
         (payload) => {
           void refetch();
         }
       )
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` }, payload => {
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter }, payload => {
         setMessages(previous => previous.filter(message => message.id !== payload.old.id));
       })
       .subscribe();
@@ -241,7 +247,7 @@ export function useMessages(
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [conversationId, threadId, user?.id, encryptionReady, decryptContent, recipientUserId, lockedContent]);
+  }, [conversationId, threadId, user?.id, encryptionReady, decryptContent, recipientUserId, lockedContent, history, clearedAt, filter,linkedDiscussionId,refetch,setMessages]);
 
   const sendMessage = async (
     content: string, 
@@ -258,20 +264,19 @@ export function useMessages(
 
     // Encryption failures must never silently send a private text in plaintext.
     if (recipientUserId && type === 'text' && finalContent) {
-      if (!encryptionReady || encryptionError) throw new Error(encryptionError || 'Encryption is still starting. Please retry.');
       const encrypted = await encryptForUser(finalContent, recipientUserId);
       finalContent = encrypted.encryptedContent;
       encryptionMetadata = encrypted.metadata;
       isEncrypted = true;
     }
 
-    const messageData: any = {
+    const messageData: TablesInsert<'messages'> = {
       conversation_id: conversationId,
       sender_id: user.id,
       content: finalContent,
       message_type: type,
       is_encrypted: isEncrypted,
-      encryption_metadata: encryptionMetadata,
+      encryption_metadata: encryptionMetadata ? {...encryptionMetadata} : null,
     };
 
     if (fileData) {
@@ -291,16 +296,20 @@ export function useMessages(
       .single();
 
     if (error) return null;
+    if (recipientUserId && !encryptionReady) {
+      void queryClient.invalidateQueries({queryKey:['messages',user.id,conversationId]});
+    }
     setMessages(previous => previous.some(message => message.id === data.id) ? previous : [...previous, {
       ...data, content, sender: ownProfile || { user_id: user.id } as Profile, commentCount: 0,
       message_type: data.message_type as MessageWithSender['message_type'],
     }]);
 
-    // Update conversation timestamp
-    await supabase
+    // Refresh the list without blocking the composer on a second round trip.
+    void queryClient.invalidateQueries({queryKey:['conversations', user.id]});
+    void supabase
       .from('conversations')
       .update({ updated_at: new Date().toISOString() })
-      .eq('id', conversationId);
+      .eq('id', conversationId).then(() => {});
 
     return data;
   };
@@ -370,25 +379,25 @@ export function useMessages(
 
   const updateMessage = async (message: MessageWithSender, content: string, replacement?: File) => {
     if (!canPublish) throw new Error('Only admins can share or edit channel posts.');
-    if (!user || message.conversation_id !== conversationId) throw new Error('Conversation unavailable.');
+    if (!user || !history.split(',').includes(message.conversation_id)) throw new Error('Conversation unavailable.');
     let finalContent = content.trim() || null;
     let metadata: EncryptionMetadata | null = null;
     if (message.is_encrypted) {
-      if (!recipientUserId || !encryptionReady || !finalContent) throw new Error('Unlock encryption before editing this message.');
+      if (!recipientUserId || !finalContent) throw new Error('Unlock encryption before editing this message.');
       const encrypted = await encryptForUser(finalContent, recipientUserId);
       if (!encrypted) throw new Error('Unable to encrypt the edited message.');
       finalContent = encrypted.encryptedContent;
       metadata = encrypted.metadata;
     }
-    const patch: any = { content: finalContent, is_encrypted: !!metadata, encryption_metadata: metadata };
+    const patch: TablesUpdate<'messages'> = { content: finalContent, is_encrypted: !!metadata, encryption_metadata: metadata ? {...metadata} : null };
     if (replacement) {
       const uploaded = await uploadFile(replacement);
       if (!uploaded) throw new Error('Upload failed. Use a supported file (images up to 10 MB, other files up to 25 MB).');
       Object.assign(patch, { file_url: uploaded.url, file_name: uploaded.name, file_size: uploaded.size, message_type: replacement.type.startsWith('image/') ? 'image' : 'file' });
     }
-    const { data, error } = await supabase.from('messages').update(patch).eq('id', message.id).eq('conversation_id', conversationId!).select('id').single();
+    const { data, error } = await supabase.from('messages').update(patch).eq('id', message.id).eq('conversation_id', message.conversation_id).select('id').single();
     if (error || !data) throw error || new Error('Message could not be updated.');
-    setMessages(previous => previous.map(row => row.id === message.id ? { ...row, ...patch, content: content.trim() || null } : row));
+    setMessages(previous => previous.map(row => row.id === message.id ? { ...row, ...patch, content: content.trim() || null } as MessageWithSender : row));
     void refetch();
   };
 

@@ -1,6 +1,9 @@
 package com.studygram.app;
 
 import android.Manifest;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.provider.Settings;
 import android.app.NotificationManager;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -43,6 +46,8 @@ public class StudyDevicePlugin extends Plugin {
     @Override protected void handleOnPause(){foreground=false;}
     @Override protected void handleOnDestroy(){
         getContext().stopService(new Intent(getContext(),AudioService.class));
+        getContext().stopService(new Intent(getContext(),PlaybackService.class));
+        resetOutput();
         if(live.get()==this) live.clear();
     }
     @Override protected void handleOnNewIntent(Intent i){capture(i);}
@@ -58,6 +63,83 @@ public class StudyDevicePlugin extends Plugin {
         JSObject payload=pending;
         pending=null;
         c.resolve(payload==null?new JSObject():payload);
+    }
+    static boolean control(String event,String command,long position){
+        StudyDevicePlugin p=live.get();
+        if(p==null || !p.hasListeners(event)) return false;
+        p.notifyListeners(event,new JSObject().put("action",command).put("position",position));
+        return true;
+    }
+    @PluginMethod public void notificationSettings(PluginCall c){
+        Intent i=Build.VERSION.SDK_INT>=26 ?
+            new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getContext().getPackageName()) :
+            new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getContext().getPackageName()));
+        try { getActivity().startActivity(i); c.resolve(); }
+        catch(RuntimeException e){ c.reject("Open StudyGram in Android notification settings."); }
+    }
+    @PluginMethod public void playback(PluginCall c){
+        Intent i=new Intent(getContext(),PlaybackService.class);
+        if(c.getBoolean("stop",false)){getContext().stopService(i); c.resolve();return;}
+        boolean playing=c.getBoolean("playing",false);
+        i.putExtra("playing",playing).putExtra("title",c.getString("title","StudyGram audio"))
+            .putExtra("duration",c.getLong("duration",0L)).putExtra("position",c.getLong("position",0L))
+            .putExtra("speed",c.getDouble("speed",1.0).floatValue());
+        try {
+            if(playing) ContextCompat.startForegroundService(getContext(),i);
+            else getContext().startService(i);
+            c.resolve();
+        } catch(RuntimeException e){ c.reject("Open StudyGram to resume the player."); }
+    }
+    private boolean routing, oldSpeaker;
+    private void resetOutput(){
+        if(!routing) return;
+        routing=false;
+        AudioManager manager=getContext().getSystemService(AudioManager.class);
+        try {
+            if(Build.VERSION.SDK_INT>=31) manager.clearCommunicationDevice();
+            else manager.setSpeakerphoneOn(oldSpeaker);
+            manager.setMode(AudioManager.MODE_NORMAL);
+        } catch(RuntimeException ignored){}
+    }
+    @PluginMethod public void output(PluginCall c){
+        getActivity().runOnUiThread(()->{
+            String choice=c.getString("route","auto");
+            if(choice.equals("reset")){resetOutput();c.resolve();return;}
+            AudioManager manager=getContext().getSystemService(AudioManager.class);
+            try {
+                if(!routing){
+                    oldSpeaker=manager.isSpeakerphoneOn();
+                    manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                    routing=true;
+                }
+                JSArray options=new JSArray();
+                if(Build.VERSION.SDK_INT>=31){
+                    AudioDeviceInfo ear=null,speaker=null,external=null;
+                    for(AudioDeviceInfo d:manager.getAvailableCommunicationDevices()){
+                        int type=d.getType();
+                        if(type==AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) ear=d;
+                        else if(type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker=d;
+                        else if(type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type==AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            type==AudioDeviceInfo.TYPE_WIRED_HEADSET || type==AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                            type==AudioDeviceInfo.TYPE_USB_HEADSET || type==AudioDeviceInfo.TYPE_HEARING_AID) external=d;
+                    }
+                    if(ear!=null) options.put("Phone");
+                    if(speaker!=null) options.put("Speaker");
+                    if(external!=null) options.put("Headset");
+                    AudioDeviceInfo selected=choice.equals("Speaker") ? speaker : choice.equals("Phone") ? ear :
+                        choice.equals("Headset") ? external : external!=null ? external : ear!=null ? ear : speaker;
+                    if(selected==null || !manager.setCommunicationDevice(selected)){
+                        c.reject("Output unavailable. Check connected devices and retry.");return;
+                    }
+                    choice=selected==ear ? "Phone" : selected==speaker ? "Speaker" : "Headset";
+                } else {
+                    options.put("Phone / wired");options.put("Speaker");
+                    manager.setSpeakerphoneOn(choice.equals("Speaker"));
+                    choice=manager.isSpeakerphoneOn() ? "Speaker" : "Phone / wired";
+                }
+                c.resolve(new JSObject().put("route",choice).put("options",options));
+            } catch(RuntimeException e){resetOutput();c.reject("Audio output unavailable on this device.");}
+        });
     }
     @PluginMethod public void audio(PluginCall c){
         getActivity().runOnUiThread(()->{

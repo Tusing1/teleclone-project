@@ -1,4 +1,5 @@
 import { useLocalMedia } from '@/hooks/useLocalMedia';
+import { useLongPress } from '@/hooks/useLongPress';
 import { useState, useMemo } from 'react';
 import { MessageWithSender } from '@/types/chat';
 import { SafetyActions } from './Safety';
@@ -53,6 +54,7 @@ export function MessageBubble({
   onOpenBrowser, sourceName, sourceConversationId
 }: MessageBubbleProps) {
   const { user } = useAuth();
+  const bind = useLongPress();
   const [mediaOpen, setMediaOpen] = useState(false);
   const isOwn = message.sender_id === user?.id;
   const visualMedia = !!message.file_url && (message.message_type === 'image' || /\.(mp4|mov|m4v)(\?|$)/i.test(message.file_url));
@@ -177,6 +179,7 @@ export function MessageBubble({
         'flex gap-1 px-3 py-1 animate-fade-in group',
         isOwn ? 'justify-end' : 'justify-start'
       )}
+      {...bind(() => setMenuOpen(true))}
       onMouseEnter={() => setShowMenu(true)}
       onMouseLeave={() => {
         if (!menuOpen) setShowMenu(false);
