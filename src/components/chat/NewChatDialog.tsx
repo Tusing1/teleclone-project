@@ -1,3 +1,4 @@
+import { StudyArt } from '@/components/StudyArt';
 import { useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -41,7 +42,10 @@ export function NewChatDialog({ open, onClose, onSelectUser }: NewChatDialogProp
 
   return (
     <Dialog open={open} onOpenChange={() => onClose()}>
-      <DialogContent className="sm:max-w-md p-0">
+      <DialogContent className="sm:max-w-md p-0" onOpenAutoFocus={event=>{
+        // On touch devices, show contacts before opening the keyboard.
+        if(window.matchMedia('(pointer: coarse)').matches)event.preventDefault();
+      }}>
         <DialogHeader className="p-4 border-b border-border">
           <DialogTitle>New Message</DialogTitle>
         </DialogHeader>
@@ -74,6 +78,7 @@ export function NewChatDialog({ open, onClose, onSelectUser }: NewChatDialogProp
             </div>
           ) : displayUsers.length === 0 ? (
             <div className="p-4 text-center text-muted-foreground">
+              <StudyArt scene={search.trim()?'search':'requests'} className="mb-2 max-h-[21dvh]" />
               {search.trim() ? 'No connections found' : 'Tap Connect to share your profile link.'}
             </div>
           ) : (

@@ -16,6 +16,19 @@ import java.util.UUID;
 @RunWith(AndroidJUnit4.class)
 public class DeliveryTest {
     private final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+    @Test public void invitationSharesAndCopiesKeepAllBits() {
+        String code="4bedf8ab-17e5-4934-a33b-46b956a8ea8d";
+        String prefix="https://studdybuddyapp.com/";
+        String quiz=StudyDevicePlugin.invitationUrl(code,true,false);
+        assertEquals(prefix+"q#S-34qxflSTSjO0a5VqjqjQ",quiz);
+        assertEquals(prefix+"p#S-34qxflSTSjO0a5VqjqjQ",StudyDevicePlugin.invitationUrl(code,false,false));
+        assertEquals(prefix+"i#q83vABI0Vng",StudyDevicePlugin.invitationUrl("abcdef0012345678",false,true));
+        assertEquals(prefix+"invite/Other-01",StudyDevicePlugin.invitationUrl("Other-01",false,true));
+        android.content.ClipData clip=StudyDevicePlugin.invitationClip(quiz);
+        assertEquals(quiz,clip.getItemAt(0).getText().toString());
+        assertTrue(clip.getDescription().getExtras().getBoolean("android.content.extra.IS_SENSITIVE"));
+    }
+
     @Test public void distinctHighPriorityAudioAndMessageCues() throws Exception {
         if(android.os.Build.VERSION.SDK_INT<26)return;
         StudyMessaging.channels(context);

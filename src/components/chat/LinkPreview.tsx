@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Image as Picture } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { invitationLabel } from '@/lib/profileLinks';
+import { StudyArt } from '@/components/StudyArt';
 import { approvedPreview } from '@/lib/linkPolicy';
 import { basicLinkPreview, loadLinkPreview } from '@/lib/linkPreview';
 import { useAuth } from '@/hooks/useAuth';
@@ -21,7 +23,8 @@ export function LinkPreview({ url, className, onOpenBrowser, encrypted, saver, r
   const [requested, setRequested] = useState(false);
   const [imageError, setImageError] = useState(false);
   const anchor = useRef<HTMLAnchorElement>(null);
-  const allowNetwork = !readOnly && !saver && (!encrypted || requested);
+  const invite=invitationLabel(url);
+  const allowNetwork = !invite && !readOnly && !saver && (!encrypted || requested);
 
   useEffect(() => {
     let active = true;
@@ -56,7 +59,7 @@ export function LinkPreview({ url, className, onOpenBrowser, encrypted, saver, r
         onClick={event => { if (!readOnly && onOpenBrowser) { event.preventDefault(); onOpenBrowser(url); } }}
         className="flex min-w-0 items-stretch gap-2.5 p-2 text-left hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
         <span className="relative grid w-[32%] max-w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-gradient-to-br from-primary/25 to-primary/5 text-2xl font-bold text-primary" aria-hidden>
-          {preview.image && !imageError ? (
+          {invite ? <StudyArt scene={invite==='Channel invitation'?'broadcast':'requests'} className="w-full"/> : preview.image && !imageError ? (
             <img src={preview.image} alt="" draggable={false} decoding="async" onError={() => setImageError(true)}
               className={cn('pointer-events-none absolute inset-0 size-full', preview.iconOnly ? 'object-contain p-2' : 'object-cover')} />
           ) : host[0]?.toUpperCase()}
@@ -66,8 +69,8 @@ export function LinkPreview({ url, className, onOpenBrowser, encrypted, saver, r
             <span className="truncate" dir="rtl"><bdi dir="ltr">{destination.protocol === 'http:' && 'http://'}{host}</bdi></span>
             {!readOnly && <ExternalLink aria-hidden className="size-3 shrink-0" />}
           </span>
-          <bdi className="line-clamp-2 text-sm font-semibold leading-[1.18rem]">{preview.title}</bdi>
-          {preview.description && <bdi className="line-clamp-1 text-xs text-muted-foreground">{preview.description}</bdi>}
+          <bdi className="line-clamp-2 text-sm font-semibold leading-[1.18rem]">{invite||preview.title}</bdi>
+          {!invite && preview.description && <bdi className="line-clamp-1 text-xs text-muted-foreground">{preview.description}</bdi>}
         </span>
       </a>
       {showRequest && (

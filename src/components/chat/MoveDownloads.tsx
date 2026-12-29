@@ -17,6 +17,12 @@ export function MoveDownloads(){
   const [saved,setSaved]=useState<string[]>([]);
   const [error,failed]=useState(false);
   const [summary,setSummary]=useState('');
+  const start=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const frame=requestAnimationFrame(()=>start.current?.scrollIntoView({block:'nearest'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[open]);
   const active=useRef(true);
   const lock=useRef(false);
   const {saveOffline,getDownloadedFiles,getFileInfo}=useFileCache();
@@ -58,7 +64,7 @@ export function MoveDownloads(){
     {open&&<section className="space-y-3 rounded-xl bg-card p-3 text-sm">
       <p>Keep the preview installed. Create a checklist here, then sign in to the Play app with the same account and open this setting. Choose files to save again using data or Wi-Fi.</p>
       <p className="text-muted-foreground">The private list keeps message IDs for 7 days. It excludes automatic copies. PDF notes, drafts and files without an accessible post stay in the original app.</p>
-      <Button className="w-full" onClick={()=>act('prepare')} disabled={busy}>{state.expires?'Replace':'Create'} checklist from saved files</Button>
+      <div ref={start} className="scroll-my-4"><Button className="w-full min-h-11 h-auto whitespace-normal" onClick={()=>act('prepare')} disabled={busy}>{state.expires?'Replace':'Create'} checklist from saved files</Button></div>
       {busy&&<p role="status">Checking saved files…</p>}
       {error&&<p role="alert">{navigator.onLine?'Couldn’t complete this step. Check access and free space.':'You’re offline. Reconnect to check the list.'}</p>}
       {summary&&<p role="status">{summary}</p>}

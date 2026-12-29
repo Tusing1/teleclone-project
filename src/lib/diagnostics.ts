@@ -6,7 +6,7 @@ export const issueLabels={
   'android-crash':'Android crash','native-crash':'Native crash','android-anr':'App stopped responding',
 } as const;
 export type Issue=keyof typeof issueLabels;
-const version='2.0.0';
+const version='2.0.1';
 const platform=Capacitor.getPlatform();
 const enabled='studygram:reports-consent';
 const recent='studygram:device-diagnostics';

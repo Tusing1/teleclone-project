@@ -62,3 +62,59 @@ test('move checklist returns only accessible files to the owner, rechecks member
  await db.exec('reset role');await db.exec(cleanup);await as(owner);assert.equal((await move('prepare',[url])).count,1);
  await move('clear');assert.deepEqual(await move('list'),{});
 });
+
+test('a passing guest and accepting owner get one direct chat, even after a retry',async()=>{
+  // Run the shipped direct chat transaction against fictional relationships only.
+  await db.exec(`reset role;
+    create table public.conversations(id uuid primary key default gen_random_uuid(),type text,created_by uuid,created_at timestamptz default now());
+    create table public.conversation_participants(conversation_id uuid,user_id uuid,role text,primary key(conversation_id,user_id));
+    create table public.user_swipes(swiper_id uuid,swiped_id uuid,direction text);
+    create table study_privacy.inbox_state(owner_id uuid,chat_id uuid,hidden boolean,archived boolean);
+    create function public.is_conversation_member(a uuid,c uuid) returns boolean language sql as
+    $$ select exists(select from public.conversation_participants where conversation_id=c and user_id=a) $$;`);
+  const migration=readFileSync('supabase/migrations/20261228152115_studygram_inbox.sql','utf8');
+  const start=migration.indexOf('create function study_privacy.direct_chat(');
+  const end=migration.indexOf('-- Keep normal row policies',start);
+  assert.ok(start>=0&&end>start);
+  await db.exec(migration.slice(start,end));
+  const pair=[crypto.randomUUID(),crypto.randomUUID()];
+  for(const id of pair){
+    await db.query('insert into auth.users values($1)',[id]);
+    await db.query("insert into profiles values($1,'fictional','Practice',null)",[id]);
+  }
+  const [host,guest]=pair;
+  const accept=(peer,id)=>query('select public.study_direct_chat($1,$2) r',[peer,id]);
+  await as(host);
+  const {code}=await rpc('save',config);
+  await as(guest);
+  assert.equal((await rpc('view',{code})).state,'ready');
+  // Four matches out of five hits the cutoff exactly.
+  assert.equal((await rpc('score',{code,answers:[0,0,1,0,1]})).state,'pass');
+  await as(host);
+  assert.equal((await rpc('requests')).total,0);
+  await as(guest);
+  assert.equal((await rpc('send',{code})).state,'pending');
+  assert.equal((await rpc('send',{code})).state,'pending');
+  await as(host);
+  const {incoming,total}=await rpc('requests');
+  assert.equal(total,1);
+  const {id,quiz,sender_id}=incoming[0];
+  assert.ok(quiz);
+  assert.equal(sender_id,guest);
+  await as(guest);
+  await assert.rejects(accept(host,id));
+  await as(student);
+  await assert.rejects(accept(guest,id));
+  await as(host);
+  const chat=await accept(guest,id);
+  assert.ok(chat);
+  assert.equal(await accept(guest,id),chat);
+  assert.equal((await rpc('requests')).total,0);
+  await as(guest);
+  assert.equal(await accept(host,null),chat);
+  for(const action of ['view','send','score'])assert.equal((await rpc(action,{code})).state,'accepted');
+  await db.exec('reset role');
+  assert.equal(await query('select count(*)::int r from conversations'),1);
+  assert.equal(await query('select count(*)::int r from conversation_participants'),2);
+  assert.equal(await query("select count(*)::int r from friend_requests where status='accepted' and sender_id=$1",[guest]),1);
+});

@@ -4,7 +4,7 @@ import {Copy,Link2,Share2} from 'lucide-react';
 import {android,device} from '@/lib/android';
 import {toast} from 'sonner';
 import {supabase} from '@/integrations/supabase/client';
-import {profileBase,profileCode} from '@/lib/profileLinks';
+import {shortLink,profileCode} from '@/lib/profileLinks';
 import {handlePageDuringCall} from '@/lib/callNavigation';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
@@ -16,7 +16,7 @@ export function ProfileLinksDialog({open,onClose}:{open:boolean;onClose:()=>void
   const [failed,setFailed]=useState(false);
   const [received,setReceived]=useState('');
   const navigate=useNavigate();
-  const url=code?profileBase+code:'';
+  const url=code?shortLink('profile',code):'';
   async function manage(action:'read'|'create'|'rotate'|'revoke'){
     if((action==='rotate'||action==='revoke')&&!window.confirm('The current link will stop working immediately. Existing connections and requests will stay. Continue?'))return;
     setBusy(true);
@@ -32,7 +32,7 @@ export function ProfileLinksDialog({open,onClose}:{open:boolean;onClose:()=>void
   useEffect(()=>{if(open)void manage('read')},[open]);
   async function share(copy:boolean){
     try{
-      if(!copy && android)await device.shareProfile({code:code!});
+      if(android){await device.shareProfile({code:code!,copy});if(copy)toast.success('Profile link copied')}
       else if(!copy && navigator.share)await navigator.share({title:'Connect on StudyGram',url});
       else {await navigator.clipboard.writeText(url);toast.success('Profile link copied');}
     }catch(e){if((e as Error).name!=='AbortError')toast.error('Select the link to copy it manually.');}
@@ -42,7 +42,8 @@ export function ProfileLinksDialog({open,onClose}:{open:boolean;onClose:()=>void
       <DialogHeader><DialogTitle className="flex items-center gap-2"><Link2 className="text-primary"/>Share my profile</DialogTitle>
       <DialogDescription>Anyone with your link can sign in to see your name, username and photo. You decide whether to accept each request.</DialogDescription></DialogHeader>
       {busy?<p role="status">Checking link…</p>:failed?<Button variant="secondary" onClick={()=>manage('read')}>Unable to load link. Retry</Button>:url?<div className="space-y-3">
-        <Input readOnly aria-label="Your profile link" onFocus={e=>e.target.select()} value={url}/>
+        <Input readOnly className="select-text font-mono text-sm" aria-label="Your profile link" onFocus={e=>e.target.select()} onClick={e=>e.currentTarget.select()} value={url}/>
+        <p className="text-xs text-muted-foreground">Tap the link to select it for manual copying.</p>
         <div className="flex gap-2"><Button className="flex-1" onClick={()=>share(true)}><Copy/>Copy link</Button>
         {(android||typeof navigator.share==='function')&&<Button variant="secondary" onClick={()=>share(false)}><Share2/>Share</Button>}</div>
         <div className="flex justify-between"><Button variant="ghost" onClick={()=>manage('rotate')}>Replace link</Button>

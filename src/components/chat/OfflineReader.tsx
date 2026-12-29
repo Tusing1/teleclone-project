@@ -5,6 +5,7 @@ import type {ConversationWithDetails, MessageWithSender} from '@/types/chat';
 import {inboxKey, threadKey, lastScreen, rememberScreen} from '@/lib/recentChats';
 import {useRecent} from '@/hooks/useRecent';
 import {Avatar} from './Avatar';
+import {compactMessage} from '@/lib/linkLabels';
 import {messageCards} from '@/lib/messageLinks';
 import {LinkPreview} from './LinkPreview';
 import {DeliveryTicks} from './DeliveryTicks';
@@ -14,7 +15,7 @@ function OfflineMessage({message}: {message: MessageWithSender}) {
     ? {text:fileLabel(message.content || message.file_name || 'Attachment'),urls:[]}
     : messageCards(message.content || '',false);
   return <>
-    {text && <div className="whitespace-pre-wrap break-words">{text}</div>}
+    {text && <div className="whitespace-pre-wrap break-words">{message.file_url?text:compactMessage(text)}</div>}
     {urls.map(url=><LinkPreview key={url} url={url} encrypted={message.is_encrypted} readOnly/>)}
   </>;
 }

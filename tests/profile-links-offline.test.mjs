@@ -51,3 +51,40 @@ test('saved files migrate without network access and survive a fresh offline rea
  auth={user:null};assert.equal((await start().getDownloadedFiles()).length,0);
  auth={user:{id:'second'}};assert.equal((await start().getDownloadedFiles()).length,0);
 });
+
+test('short profile, quiz and invitation links preserve every byte and open older formats',()=>{
+ const {shortLink,studyLink,invitationCode,invitationPath,profileCode}=compile('lib/profileLinks.ts',{},{btoa,atob});
+ const id='4bedf8ab-17e5-4934-a33b-46b956a8ea8d', origin='https://studdybuddyapp.com/';
+ assert.equal(shortLink('quiz',id),origin+'q#S-34qxflSTSjO0a5VqjqjQ');
+ assert.equal(shortLink('profile',id),origin+'p#S-34qxflSTSjO0a5VqjqjQ');
+ assert.equal(shortLink('invite','abcdef0012345678'),origin+'i#q83vABI0Vng');
+ assert.equal(invitationCode('invite','/i','#q83vABI0Vng'),'abcdef0012345678');
+ assert.equal(invitationPath(shortLink('invite','abcdef0012345678')),'/i#q83vABI0Vng');
+ assert.equal(shortLink('invite','OldCode-01'),origin+'invite/OldCode-01');
+ for(let i=0;i<100;i++){
+  const code=crypto.randomUUID();
+  for(const kind of ['profile','quiz']){
+   const url=shortLink(kind,code);
+   assert.equal(url.length,51);
+   assert.equal(studyLink(url).code,code);
+   assert.equal(studyLink(origin+kind+'#'+code).code,code);
+   assert.equal(invitationPath(url),'/'+kind+'#'+code);
+   assert.equal(profileCode(url),kind==='profile'?code:null);
+  }
+ }
+ for(const suffix of ['p#S-34qxflSTSjO0a5VqjqjR','q#invalid','q#S-34qxflSTSjO0a5VqjqjQ?x','i#q83vABI0Vng#'])assert.equal(invitationPath(origin+suffix),null);
+});
+
+test('compact link display keeps the destination visible and copying retains full URLs',()=>{
+ const profile=compile('lib/profileLinks.ts',{},{btoa,atob});
+ const links=compile('lib/messageLinks.ts',{},{URL});
+ const labels=compile('lib/linkLabels.ts',{'./profileLinks':profile,'./messageLinks':links},{URL});
+ const url='https://example.org/course/this-is-a-long-filename.pdf?utm_campaign=test#p42';
+ const text='Read '+url+' today.';
+ assert.equal(labels.compactMessage(text),'Read example.org/course/… today.');
+ assert.equal(links.splitMessageLinks(text)[1].url,url);
+ const quiz=profile.shortLink('quiz',crypto.randomUUID());
+ assert.equal(labels.linkLabel(quiz),'Study quiz · studdybuddyapp.com');
+ assert.equal(labels.linkLabel(quiz.replace('.com/','.com.example.org/')),'studdybuddyapp.com.example.org/q/…');
+ assert.equal(labels.linkLabel('https://example.org'),'https://example.org');
+});

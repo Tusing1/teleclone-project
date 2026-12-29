@@ -191,7 +191,7 @@ export default function Auth() {
       <div className="w-full max-w-[410px] my-auto rounded-3xl bg-card p-5 sm:p-8 shadow-[0_8px_50px_hsl(226_30%_20%/.09)]">
         {/* Logo */}
         <div className="text-center mb-6">
-          <BrandMark className="mx-auto mb-4 size-[68px]" />
+          <StudyArt scene="welcome" className="mb-2 w-[124px] sm:w-36" />
           <h1 className="text-[26px] font-bold leading-tight tracking-tight text-foreground">StudyGram</h1>
           <p className="text-muted-foreground mt-2">
             {isSignUp ? 'Create your account' : 'Sign in to your chats'}
@@ -338,4 +338,4 @@ export default function Auth() {
     </div>
   );
 }
-import { BrandMark } from '@/components/BrandMark';
+import { StudyArt } from '@/components/StudyArt';

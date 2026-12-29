@@ -2,7 +2,7 @@
 const origins=new Set(['https://studdybuddyapp.com','https://www.studdybuddyapp.com','https://localhost','capacitor://localhost']);
 const kinds=new Set(['startup','render','script','promise','android-crash','native-crash','android-anr']);
 const platforms=new Set(['android','web','ios']);
-const versions=new Set(['1.9.9','2.0.0']);
+const versions=new Set(['1.9.9','2.0.0','2.0.1']);
 export default {
   async fetch(req,env) {
     const origin=req.headers.get('Origin');

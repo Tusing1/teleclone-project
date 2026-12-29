@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { invitationCode } from '@/lib/profileLinks';
+import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
@@ -7,7 +8,9 @@ import { Loader2, Link2, UserPlus, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function Invite() {
-  const { code } = useParams<{ code: string }>();
+  const { code: legacy } = useParams<{ code: string }>();
+  const {pathname,hash}=useLocation();
+  const code=legacy??invitationCode('invite',pathname,hash);
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);

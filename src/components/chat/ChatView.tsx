@@ -1,3 +1,4 @@
+import { StudyArt } from '@/components/StudyArt';
 import {fileLabel} from '@/lib/media';
 import {scrollToLatest,centerMessage} from '@/lib/threadScroll';
 import { useSessionHistory } from '@/hooks/useSessionHistory';
@@ -11,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, useMemo, useRef, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
 import { ThreadSearch } from './ThreadTools';
 import { dayLabel } from '@/lib/messageDate';
-import { Bell, Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, MessageCircle, Phone, User, Bookmark, X } from 'lucide-react';
+import { Bell, Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, Phone, User, Bookmark, X } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Composer } from './Composer';
@@ -700,7 +701,7 @@ export function ChatView({
         ) : timeline.length === 0 ? (
           <div className="grid h-full place-items-center px-5">
             <div className="flex max-w-xs flex-col items-center rounded-2xl bg-card/90 p-5 text-center shadow-sm">
-              {isSavedMessages?<Bookmark className="mb-3 size-7 text-primary"/>:<MessageCircle className="mb-3 size-7 text-primary"/>}
+              <StudyArt className="mb-2 w-32 max-h-[23dvh]" scene={isSavedMessages?'files':isChannel?'broadcast':'chats'}/>
               <p className="font-semibold">{isSavedMessages?'Your saved messages':isChannel?'No posts yet':'No messages yet'}</p>
               <p className="mt-1 text-sm text-muted-foreground">{isSavedMessages?'Keep notes, files and forwarded messages here.':isChannel?(canSendMessages?'Publish the first post.':'Posts will appear here.'):'Send a message to start the conversation.'}</p>
             </div>

@@ -10,7 +10,7 @@ export const device = registerPlugin<{
   reminder(options:{owner:string;id:string;time:number}):Promise<void>;
   cancelReminders(options:{owner:string}):Promise<void>;
   mute(options:{owner:string;chat:string;until:number}):Promise<void>;
-  shareProfile(options:{code:string;quiz?:boolean}):Promise<void>;
+  shareProfile(options:{code:string;quiz?:boolean;copy?:boolean;invite?:boolean}):Promise<void>;
   status(): Promise<{configured:boolean; allowed:boolean; owner:string; renew:boolean}>;
   token(options:{prompt:boolean}): Promise<{token:string}>;
   activate(options:{owner:string}): Promise<void>;

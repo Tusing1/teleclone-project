@@ -26,4 +26,3 @@ export const bank=[
 ]
 ;
 export const defaults:Config={items:[0,1,2,3,4].map(id=>({id,choices:id===2?[0,1]:[0]})),cut:4};
-export const quizBase='https://studdybuddyapp.com/quiz#';

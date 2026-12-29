@@ -1,3 +1,5 @@
+import { compactMessage } from '@/lib/linkLabels';
+import { StudyArt } from '@/components/StudyArt';
 import {fileLabel} from '@/lib/media';
 import { BellOff, Folder, Pin, PinOff } from 'lucide-react';
 import { sessionNotice } from '@/lib/sessionNotice';
@@ -92,7 +94,7 @@ function Preview({chat, me}: {chat: ConversationWithDetails; me?: string}) {
   return <>
     {message.sender_id === me && <span className="font-medium text-primary">You</span>}
     {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
-    <bdi className="truncate">{message.is_encrypted ? 'Encrypted message' : attachment || (message.file_url?fileLabel(message.content || message.file_name || 'Attachment'):message.content) || 'Message'}</bdi>
+    <bdi className="truncate">{message.is_encrypted ? 'Encrypted message' : attachment || (message.file_url?fileLabel(message.content || message.file_name || 'Attachment'):compactMessage(message.content || '')) || 'Message'}</bdi>
   </>;
 }
 
@@ -294,7 +296,7 @@ export function ConversationList({
     (!needle || key.includes(needle) || peer?.username?.toLocaleLowerCase().includes(needle))
   ).sort((a,b)=>(prefs.rooms[b.chat.id]?.pin||0)-(prefs.rooms[a.chat.id]?.pin||0));
   const active = filters.find(item => item.id === filter)!;
-  const Illustration = needle ? Search : active.icon;
+  const scene = needle ? 'search' : filter==='channel' ? 'broadcast' : filter==='archived' ? 'files' : filter==='unread' ? 'clear' : filter==='group' ? 'requests' : 'chats';
   const closeSearch = () => {
     setSearching(false);
     setQuery('');
@@ -384,9 +386,7 @@ export function ConversationList({
           )}
           {loading ? <InboxSkeleton /> : visible.length === 0 ? (
             <section className="my-auto flex flex-col items-center gap-2 px-5 py-8 text-center">
-              <span className="mb-2 grid size-16 place-items-center rounded-full bg-accent text-primary">
-                <Illustration aria-hidden className="size-8" strokeWidth={1.6} />
-              </span>
+              <StudyArt scene={scene} className="w-44 max-h-[25dvh]" />
               <h2 role="status" className="text-lg font-semibold tracking-tight">{needle ? 'No matching chats' : active.empty}</h2>
               <p className="max-w-[16rem] text-sm leading-5 text-muted-foreground">
                 {needle ? 'Try another name or change the filter.' :

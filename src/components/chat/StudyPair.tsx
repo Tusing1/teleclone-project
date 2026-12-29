@@ -1,5 +1,5 @@
 export function Pair(){
- return <svg aria-hidden viewBox="0 0 196 166" className="pointer-events-none absolute right-1 top-1 w-[49%] max-w-[165px] -rotate-[4deg]" fill="none" stroke="#272244" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+ return <svg aria-hidden viewBox="0 0 196 166" className="pointer-events-none absolute right-1 top-2 w-[47%] max-w-[151px] -rotate-[4deg]" fill="none" stroke="#272244" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
  <ellipse cx="100" cy="147" rx="72" ry="9" fill="#6644b3" opacity=".16" stroke="none"/>
  <path d="M85 133l-4 12 8 1m-36-18-6 13-9-1m87-5 2 11h-8m36-20 7 15 9-1" strokeWidth="4"/>
  <g transform="rotate(-13 58 89)">

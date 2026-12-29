@@ -1,3 +1,4 @@
+import { StudyArt } from '@/components/StudyArt';
 import {fileLabel} from '@/lib/media';
 import { useEffect, useState } from 'react';
 import { HardDrive, Loader2, Trash2 } from 'lucide-react';
@@ -44,7 +45,7 @@ export function DownloadedFilesDialog({ onClose }: { onClose: () => void }) {
       <Button onClick={async()=>{try{await clearAutomatic();setConfirm(false);}catch{toast.error('Could not clear automatic copies.');}}}>Clear automatic</Button></div></div>}
     <div className="overflow-y-auto min-h-0 space-y-2">{loading ? <Loader2 className="animate-spin mx-auto my-8" /> : error ? <p className="text-sm text-destructive p-6">Could not read device storage. Reopen StudyGram or check available space.</p> : shown.length ? shown.map(file => <div key={file.url} className="flex items-center gap-2"><div className="flex-1 min-w-0"><DownloadedFile file={file} /></div>
         {auto && <Button size="sm" variant="secondary" onClick={()=>void saveOffline(file.url,file.name).then(()=>toast.success('Saved offline')).catch(()=>toast.error('Unable to keep file.'))}>Keep</Button>}
-        <Button variant="ghost" size="icon" aria-label={`Remove offline copy of ${fileLabel(file.name)}`} onClick={() => setRemoving(file)}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button></div>) : <p className="text-sm text-muted-foreground p-6 text-center">{query?'No files match your search.':auto?'No automatic copies.':'Choose Save offline on a file to keep it here.'}</p>}</div>
+        <Button variant="ghost" size="icon" aria-label={`Remove offline copy of ${fileLabel(file.name)}`} onClick={() => setRemoving(file)}><Trash2 className="h-4 w-4 text-muted-foreground" /></Button></div>) : <div className="text-sm text-muted-foreground p-5 text-center"><StudyArt scene={query?'search':'files'} className="mb-3 w-32 max-h-[22dvh]"/>{query?'No files match your search.':auto?'No automatic copies.':'Choose Save offline on a file to keep it here.'}</div>}</div>
     <AlertDialog open={!!removing} onOpenChange={open => { if (!open && !deleting) setRemoving(null); }}><AlertDialogContent><AlertDialogTitle>Remove device copy?</AlertDialogTitle><AlertDialogDescription>{removing && fileLabel(removing.name)} will need downloading again. The original message and cloud file stay intact.</AlertDialogDescription><AlertDialogFooter><AlertDialogCancel disabled={deleting}>Keep file</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={async event => {
       event.preventDefault(); if (!removing) return;
       setDeleting(true);

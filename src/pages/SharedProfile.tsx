@@ -5,7 +5,7 @@ import {useEffect,useState} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {useAuth} from '@/hooks/useAuth';
 import {supabase} from '@/integrations/supabase/client';
-import {validCode} from '@/lib/profileLinks';
+import {invitationCode,validCode} from '@/lib/profileLinks';
 import {Button} from '@/components/ui/button';
 import {Avatar} from '@/components/chat/Avatar';
 
@@ -18,7 +18,8 @@ const statusText={
 export default function SharedProfile(){
   const {user,loading}=useAuth();
   const navigate=useNavigate();
-  const code=useLocation().hash.slice(1);
+  const {pathname,hash}=useLocation();
+  const code=invitationCode('profile',pathname,hash);
   return <main className="grid min-h-dvh place-items-center bg-background p-5 text-foreground">
     <section className="mx-auto w-full max-w-sm space-y-5 rounded-3xl border bg-card p-7 text-center shadow-sm">
       <h1 className="font-semibold text-lg">StudyGram profile</h1>

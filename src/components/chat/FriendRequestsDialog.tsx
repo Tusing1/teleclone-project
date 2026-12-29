@@ -1,6 +1,7 @@
+import { StudyArt } from '@/components/StudyArt';
 import {ConnectSafety} from './ConnectSafety';
 import { useRef, useState } from 'react';
-import { UserPlus, Check, X, MessageSquare, Clock, Loader2 } from 'lucide-react';
+import { UserPlus, RefreshCw, Check, X, MessageSquare, Clock, Loader2 } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -54,6 +55,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
           </DialogDescription>
         </DialogHeader>
 
+        {!error&&<Button variant="ghost" size="sm" className="justify-self-center text-primary" disabled={busy||loading} onClick={()=>void refetch()}><RefreshCw size={15}/>Refresh requests</Button>}
         {error&&<Button variant="secondary" onClick={()=>void refetch()}>Requests may be out of date. Refresh</Button>}
         {pendingCount>incomingRequests.length&&<p>Showing the latest {incomingRequests.length} of {pendingCount} requests.</p>}
         <ScrollArea className="max-h-[60dvh] [&>div]:max-h-[60dvh]">
@@ -62,8 +64,8 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
           ) : incomingRequests.length === 0 ? (
-            <div className="text-center py-12">
-              <UserPlus className="h-12 w-12 mx-auto mb-3 text-muted-foreground opacity-50" />
+            <div className="text-center py-5">
+              {!error&&<StudyArt scene="requests" className="mb-3 max-h-[22dvh]"/>}
               <p className="text-muted-foreground">{error?'Couldn’t load requests':'No pending requests'}</p>
               <p className="text-xs text-muted-foreground mt-1">
                 When someone sends you a request, it will appear here
@@ -88,6 +90,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                       />
                       <div className="flex-1 min-w-0">
                         <p className="font-medium truncate">{displayName}</p>
+                        {profile?.username&&<p className="break-all text-sm text-muted-foreground">@{profile.username}</p>}
                         <p className="text-xs text-muted-foreground flex items-center gap-1">
                           <Clock className="h-3 w-3" />
                           {formatDistanceToNow(new Date(request.created_at), { addSuffix: true })}
@@ -109,7 +112,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                       <Button
                         variant="default"
                         size="sm"
-                        className="flex-1"
+                        className="flex-1 min-h-11"
                         disabled={busy}
                         onClick={() => handleAccept(request.id)}
                       >
@@ -119,7 +122,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                       <Button
                         variant="outline"
                         size="sm"
-                        className="flex-1"
+                        className="flex-1 min-h-11"
                         disabled={busy}
                         onClick={() => handleAccept(request.id,false)}
                       >

@@ -2,6 +2,7 @@ import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState } from
 import { Download, Forward, Image as ImageIcon, Loader2, Play } from 'lucide-react';
 import type { MessageWithSender } from '@/types/chat';
 import { cn } from '@/lib/utils';
+import { linkLabel } from '@/lib/linkLabels';
 import { googleMeetUrl, messageCards, splitMessageLinks } from '@/lib/messageLinks';
 import { useChatTools } from '@/hooks/useChatTools';
 import {useOfflineStatus} from '@/hooks/useOfflineStatus';
@@ -153,7 +154,7 @@ export function BubbleContent({
           if (!link) return post ? part : formattedPart(part);
           if (groupLinks && googleMeetUrl(link)) return <MeetLink key={index} url={link} />;
           return (
-            <a key={index} data-hold-link draggable={false} href={link} target={onOpenBrowser ? undefined : '_blank'} rel="noopener noreferrer"
+            <a key={index} data-hold-link draggable={false} href={link} title={link} target={onOpenBrowser ? undefined : '_blank'} rel="noopener noreferrer"
               onClick={event => {
                 if (onOpenBrowser) {
                   event.preventDefault();
@@ -161,7 +162,7 @@ export function BubbleContent({
                 }
               }}
               className={cn('underline underline-offset-2', own ? 'text-message-out-foreground' : 'text-primary')}>
-              {part}
+              {linkLabel(link,part)}
             </a>
           );
         })}

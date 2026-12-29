@@ -84,12 +84,40 @@ public class StudyDevicePlugin extends Plugin {
     private boolean permitted(){return NotificationManagerCompat.from(getContext()).areNotificationsEnabled();}
     private JSObject pending;
     private boolean foreground;
+    static String invitationUrl(String code, boolean quiz, boolean invite) {
+        String base="https://studdybuddyapp.com/";
+        if (invite && !code.matches("[0-9a-f]{16}")) {
+            if (!code.matches("[A-Za-z0-9_-]{4,128}")) throw new IllegalArgumentException();
+            return base+"invite/"+code;
+        }
+        if (!invite && !code.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))
+            throw new IllegalArgumentException();
+        String hex=code.replace("-","");
+        byte[] bytes=new byte[hex.length()/2];
+        for(int i=0;i<bytes.length;i++) bytes[i]=(byte)Integer.parseInt(hex.substring(2*i,2*i+2),16);
+        return base+(invite?"i#":quiz?"q#":"p#")+android.util.Base64.encodeToString(bytes,
+            android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
+    }
+
+    static android.content.ClipData invitationClip(String link) {
+        android.content.ClipData clip=android.content.ClipData.newPlainText("StudyGram invitation",link);
+        android.os.PersistableBundle extras=new android.os.PersistableBundle();
+        extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
+        clip.getDescription().setExtras(extras);
+        return clip;
+    }
+
     @PluginMethod public void shareProfile(PluginCall call) {
         try {
-            String code=java.util.UUID.fromString(call.getString("code")).toString();
             boolean quiz=Boolean.TRUE.equals(call.getBoolean("quiz",false));
+            String link=invitationUrl(call.getString("code"),quiz,Boolean.TRUE.equals(call.getBoolean("invite",false)));
+            if (Boolean.TRUE.equals(call.getBoolean("copy",false))) {
+                getContext().getSystemService(android.content.ClipboardManager.class).setPrimaryClip(invitationClip(link));
+                call.resolve();
+                return;
+            }
             Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT,quiz?"https://studdybuddyapp.com/quiz#"+code:"https://studdybuddyapp.com/profile#"+code);
+                .putExtra(Intent.EXTRA_TEXT,link);
             getActivity().startActivity(Intent.createChooser(share,quiz?"Share study quiz":"Share my StudyGram profile"));
             call.resolve();
         } catch(Exception error) { call.reject("Copy your link instead."); }

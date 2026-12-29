@@ -1,4 +1,5 @@
-import { publicOrigin } from '@/lib/mobile';
+import { shortLink } from '@/lib/profileLinks';
+import {android,device} from '@/lib/android';
 import { useState, useEffect, useCallback } from 'react';
 import { Link2, Plus, Copy, Trash2, Users, Clock, UserX } from 'lucide-react';
 import {
@@ -55,6 +56,7 @@ export function ChannelInviteLinksDialog({
   const [selectedLink, setSelectedLink] = useState<InviteLink | null>(null);
   const [linkUses, setLinkUses] = useState<InviteLinkUse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [manual,setManual]=useState('');
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [maxUses, setMaxUses] = useState<string>('');
@@ -75,6 +77,7 @@ export function ChannelInviteLinksDialog({
   }, [conversationId]);
 
   useEffect(() => {
+    setManual('');
     if (open) void fetchLinks();
   }, [open, fetchLinks]);
 
@@ -138,10 +141,14 @@ export function ChannelInviteLinksDialog({
     }
   };
 
-  const handleCopyLink = (code: string) => {
-    const link = `${publicOrigin()}/invite/${code}`;
-    navigator.clipboard.writeText(link);
-    toast.success('Link copied to clipboard');
+  const handleCopyLink = async (code: string) => {
+    const link=shortLink('invite',code);
+    setManual('');
+    try {
+      if(android)await device.shareProfile({code,invite:true,copy:true});
+      else await navigator.clipboard.writeText(link);
+      toast.success('Link copied to clipboard');
+    } catch { setManual(link); }
   };
 
   const handleDeleteLink = async (linkId: string) => {
@@ -201,6 +208,9 @@ export function ChannelInviteLinksDialog({
             Create and manage invite links for your channel.
           </DialogDescription>
         </DialogHeader>
+        {manual&&<label className="text-sm">Tap the link to copy it manually
+          <input readOnly className="sg-field select-text" value={manual} onClick={e=>e.currentTarget.select()} onFocus={e=>e.currentTarget.select()}/>
+        </label>}
 
         <div className="space-y-4 py-2">
           {/* Create new link */}

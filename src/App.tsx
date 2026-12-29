@@ -66,6 +66,9 @@ const App = () => (
               <Routes>
                 {CallPreview && <Route path="/__call-preview" element={<Suspense fallback={null}><CallPreview /></Suspense>} />}
                 <Route path="/" element={<AccountInbox />} />
+                <Route path="/q" element={<StudyQuiz/>} />
+                <Route path="/p" element={<SharedProfile />} />
+                <Route path="/i" element={<Invite />} />
                 <Route path="/quiz" element={<StudyQuiz/>} />
                 <Route path="/profile" element={<SharedProfile />} />
                 <Route path="/auth" element={<Auth />} />

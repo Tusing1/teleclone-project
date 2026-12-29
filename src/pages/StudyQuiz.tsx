@@ -4,16 +4,18 @@ import {useLocation,useNavigate} from 'react-router-dom';
 import {useAuth} from '@/hooks/useAuth';
 import {Button} from '@/components/ui/button';
 import {ConnectSafety} from '@/components/chat/ConnectSafety';
+import { StudyArt } from '@/components/StudyArt';
 import {Pair} from '@/components/chat/StudyPair';
 import {QuizQuestions} from '@/components/chat/QuizQuestions';
 import {connect,connectError,requestKey,type Result} from '@/lib/connect';
-import {validCode} from '@/lib/profileLinks';
+import {invitationCode,validCode} from '@/lib/profileLinks';
 import {toast} from 'sonner';
 import {ShieldCheck,LockKeyhole} from 'lucide-react';
 
 export default function StudyQuiz(){
   const {user,loading}=useAuth();
-  const code=useLocation().hash.slice(1);
+  const {pathname,hash}=useLocation();
+  const code=invitationCode('quiz',pathname,hash);
   const nav=useNavigate();
   return <main className="h-dvh overflow-y-auto bg-background text-foreground px-4 py-12">
     <section className="mx-auto max-w-sm space-y-4">
@@ -57,13 +59,18 @@ function Guest({uid,code}:{uid:string;code:string}){
       <div className="relative isolate bg-gradient-to-br from-[#e6dfff] to-[#b9a1ff] text-[#251b43] p-5 rounded-3xl min-h-40 grid items-center"><Pair/><h2 className="text-2xl font-bold leading-tight">Would we<br/>study well<br/>together?</h2></div>
       <p>{data.questions?.length} questions · One try every 24 hours. The creator won’t see your individual answers. A pass lets you ask to connect.</p>
       <Button className="w-full rounded-xl h-12" onClick={()=>play(true)}>Start quiz</Button></>)}
-    {state==='pass'&&<><h2 className="text-2xl font-semibold">Your study styles fit!</h2><p>Send your name, username, photo and passing result? You can chat once your request is accepted.</p>
+    {state==='pass'&&<><StudyArt scene="clear" className="max-h-[23dvh]"/><h2 className="text-2xl font-semibold">Your study styles fit!</h2><p>Send your name, username, photo and passing result? You can chat once your request is accepted.</p>
       <Button disabled={busy} className="w-full" onClick={()=>submit('send')}>Send friend request</Button></>}
     {state==='miss'&&<><h2 className="text-xl font-semibold">Different study routines</h2><p>The creator won’t be notified. You can try again after 24 hours if the link is still active.</p><Button onClick={()=>home('hub')}>Create my own quiz</Button></>}
     {state==='pending'&&<p><ShieldCheck className="inline"/> Request sent. You can chat when they accept.</p>}
     {state==='incoming'&&<Button onClick={()=>home('requests')}>Review their request</Button>}
-    {state==='accepted'&&<Button onClick={()=>home('contacts')}>Already connected · Open contacts</Button>}
-    <p className="text-sm text-muted-foreground"><LockKeyhole className="inline" size={15}/> Only the result is kept for this quiz. Your choices are checked privately.</p>
+    {state==='accepted'&&<div className="text-center space-y-3">
+      <StudyArt scene="clear" className="w-40 max-h-[26dvh]"/>
+      <h2 className="text-xl font-bold">You’re already connected</h2>
+      <p className="text-sm text-muted-foreground">This quiz is for new connections. You can already chat with @{data.username}.</p>
+      <Button className="w-full min-h-11" onClick={()=>home('contacts')}>Open contacts</Button>
+    </div>}
+    {['ready','pass','miss'].includes(state)&&<p className="text-sm text-muted-foreground"><LockKeyhole className="inline" size={15}/> Your answers are checked privately. StudyGram keeps the result and attempt time.</p>}
     <ConnectSafety source="quiz" token={code} onBlocked={()=>nav('/',{replace:true})}/>
   </>;
 }

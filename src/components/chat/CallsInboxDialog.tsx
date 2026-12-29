@@ -1,3 +1,4 @@
+import { StudyArt } from '@/components/StudyArt';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ export function CallsInboxDialog({ open, onClose, onOpenConversation, conversati
       <div className="max-h-[65dvh] overflow-y-auto">
         {isError ? <Button variant="ghost" onClick={() => void refetch()}>Couldn’t load calls. Retry</Button> :
           isPending ? <p role="status">Checking recent calls…</p> : !calls.length ?
-            <p className="p-6 text-center text-muted-foreground">No calls yet</p> :
+            <div className="px-4 py-6 text-center"><StudyArt scene="calls" className="mb-3 max-h-[22dvh]"/><p className="font-semibold">No calls yet</p><p className="mt-1 text-sm text-muted-foreground">Start a call from a chat to see it here.</p></div> :
           calls.map(call => {
             const chat = conversations.find(c => c.id === call.conversation_id || c.historyIds?.includes(call.conversation_id));
             const direct = chat?.type === 'direct';

@@ -6,8 +6,8 @@ import {useAuth} from '@/hooks/useAuth';
 import {useFriendRequests} from '@/hooks/useFriendRequests';
 import {android,device} from '@/lib/android';
 import {handlePageDuringCall} from '@/lib/callNavigation';
-import {bank,defaults,connect,connectError,quizBase,quizKey,type Quiz,type Config} from '@/lib/connect';
-import {studyLink} from '@/lib/profileLinks';
+import {bank,defaults,connect,connectError,quizKey,type Quiz,type Config} from '@/lib/connect';
+import {shortLink,studyLink} from '@/lib/profileLinks';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Dialog,DialogTitle,DialogContent,DialogDescription} from '@/components/ui/dialog';
@@ -54,9 +54,9 @@ export function ConnectHub({close,profile,requests,interests}:Props){
   }
   async function share(copy:boolean){
     if(!quiz||Date.parse(quiz.expires)<=Date.now()){toast.error('Renew your quiz link first.');return}
-    const url=quizBase+quiz.code;
+    const url=shortLink('quiz',quiz.code);
     try{
-      if(!copy&&android)await device.shareProfile({code:quiz.code,quiz:true});
+      if(android){await device.shareProfile({code:quiz.code,quiz:true,copy});if(copy)toast.success('Quiz link copied')}
       else if(!copy&&navigator.share)await navigator.share({title:'Would we study well together?',url});
       else{await navigator.clipboard.writeText(url);toast.success('Quiz link copied')}
     }catch(e){if((e as Error).name!=='AbortError')toast.error('Select and copy the link manually.')}
@@ -93,13 +93,13 @@ export function ConnectHub({close,profile,requests,interests}:Props){
         <section className="relative isolate rounded-3xl overflow-hidden p-4 bg-gradient-to-br from-[#e6dfff] to-[#b9a1ff] text-[#251b43]">
           <span className="inline-flex items-center gap-1 rounded-full bg-white/50 px-2 py-1 text-xs font-semibold"><BookOpen size={15}/>Study quiz</span>
           <Pair/>
-          <h3 className="my-3 text-[clamp(22px,6vw,27px)] leading-[1.04] tracking-tight font-bold">{active?<>Your quiz<br/>is ready.<br/>{quiz?.items.length} questions</>:<>Would we<br/>study well<br/>together?</>}</h3>
+          <h3 className="relative my-3 text-[clamp(21px,6vw,27px)] leading-[1.04] tracking-tight font-bold">{active?<>Your quiz<br/>is ready.<br/>{quiz?.items.length} questions</>:<>Would we<br/>study well<br/>together?</>}</h3>
           <p className="relative text-[13px] mb-3">{active?quiz?.cut+' matches required · 7-day link':quiz?'Your link expired. Renew it anytime.':'Choose your questions and share a link.'}</p>
           <Button className="w-full rounded-2xl bg-[#291c50] text-white hover:bg-[#392674] h-11" disabled={mine.isLoading||mine.isPaused} onClick={()=>mine.isError?void mine.refetch():active?setScreen('share'):edit()}>{mine.isError?'Refresh quiz':mine.isPaused?'Connect to load quiz':mine.isLoading?'Checking quiz…':active?'View my quiz link':quiz?'Renew quiz':'Create my quiz'}<ArrowRight/></Button>
         </section>
         <Button className="w-full text-primary" variant="ghost" onClick={()=>{setSample(undefined);setScreen('sample')}}><Eye/>{quiz?'Try my quiz':'Try a sample quiz'}</Button>
         <div className="flex items-center justify-between"><h3 className="font-semibold">Friend requests {pendingCount||''}</h3>
-          <Button variant="ghost" className="text-primary" onClick={requests}>View all</Button></div>
+          <Button variant="ghost" className="text-primary" onClick={()=>{void refetch({cancelRefetch:false});requests()}}>View all</Button></div>
         <div className="rounded-2xl bg-card border divide-y overflow-hidden">
           {error&&<button className="sg-sidebar-row" onClick={()=>void refetch()}>Requests may be out of date. Refresh</button>}
           {!error&&!pendingCount&&<p className="text-muted-foreground p-4 text-sm">{loading?'Checking requests…':'No pending requests'}</p>}
@@ -132,11 +132,12 @@ export function ConnectHub({close,profile,requests,interests}:Props){
         <h3 className="font-semibold">Minimum matches · {draft.cut} of {draft.items.length}</h3>
         <div className="flex gap-1">{draft.items.map((_,i)=><button key={i} className="rounded-xl flex-1 min-h-11 border aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={draft.cut===i+1} onClick={()=>setDraft({...draft,cut:i+1})}>{i+1}</button>)}</div>
         <p className="text-muted-foreground text-sm"><LockKeyhole className="inline" size={15}/> Only you see your answer key. A pass allows a request. You still choose who can chat.</p>
-        <Button className="w-full h-12 rounded-xl" disabled={busy} onClick={()=>update()}>{version?'Replace quiz link':'Create 7-day link'}<ArrowRight/></Button>
+        <p className="text-sm text-muted-foreground">Only new contacts can take your quiz. Friends keep their existing connection.</p>
       </>}
       {screen==='share'&&quiz&&<>
-        <p>Anyone with this link can sign in to see your username and take your quiz. It expires {new Date(quiz.expires).toLocaleString()}.</p>
-        <Input readOnly value={quizBase+quiz.code} aria-label="Quiz link" onFocus={e=>e.target.select()}/>
+        <p>Signed-in guests with this link can see your username. Only new contacts can take the quiz. It expires {new Date(quiz.expires).toLocaleString()}.</p>
+        <Input readOnly className="select-text font-mono text-sm" value={shortLink('quiz',quiz.code)} aria-label="Quiz link" onClick={e=>e.currentTarget.select()} onFocus={e=>e.target.select()}/>
+        <p className="text-xs text-muted-foreground">Tap the link to select it for manual copying.</p>
         <div className="flex gap-2"><Button className="flex-1" onClick={()=>share(true)}><Copy/>Copy link</Button>{(android||typeof navigator.share==='function')&&<Button onClick={()=>share(false)}><Share2/>Share</Button>}</div>
         <Button className="w-full" variant="outline" onClick={edit}><PenLine/>Edit quiz</Button>
         <Button className="w-full text-destructive" variant="ghost" disabled={busy} onClick={()=>update(true)}>Turn off link</Button>
@@ -158,6 +159,9 @@ export function ConnectHub({close,profile,requests,interests}:Props){
         </>}
       </>}
       </div>
+      {screen==='edit'&&<footer className="shrink-0 border-t bg-background px-4 py-3">
+        <Button className="w-full h-12 rounded-xl" disabled={busy} onClick={()=>update()}>{busy?'Creating link…':version?'Replace quiz link':'Create 7-day link'}<ArrowRight/></Button>
+      </footer>}
     </DialogContent>
   </Dialog>
 }
