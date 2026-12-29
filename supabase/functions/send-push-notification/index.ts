@@ -26,15 +26,20 @@ serve(async req => {
       const { data: call, error } = await db.from('calls').select('id, conversation_id, started_by, started_at, is_active').eq('id', input.call_id).single();
       if (error || !call || !call.is_active || call.started_by !== user.id) return reply({ error: 'Call is unavailable or not yours' }, 403);
       if (Date.now() - new Date(call.started_at).getTime() > 120000) return reply({ error: 'Call invite has expired' }, 409);
-      const [{ data: conversation }, { data: caller }, { data: members, error: membersError }] = await Promise.all([
+      // Check with the caller session, including bans inherited from a channel.
+      const { data: activeRole, error: roleError } = await auth.rpc('conversation_actor_role', { target_conversation: call.conversation_id });
+      if (roleError || !activeRole) return reply({ error: 'Not authorized' }, 403);
+      const [{ data: conversation, error: roomError }, { data: caller }, { data: members, error: membersError }, { data: bans, error: bansError }] = await Promise.all([
         db.from('conversations').select('name, type').eq('id', call.conversation_id).single(),
         db.from('profiles').select('full_name, username').eq('user_id', user.id).single(),
-        db.from('conversation_participants').select('user_id, role').eq('conversation_id', call.conversation_id)
+        db.from('conversation_participants').select('user_id, role').eq('conversation_id', call.conversation_id),
+        db.from('channel_banned_users').select('user_id').eq('conversation_id', call.conversation_id)
       ]);
-      if (membersError) throw membersError;
+      if (membersError || roomError || !conversation || bansError || !bans) return reply({ error: 'Call membership unavailable' }, 503);
+      const excluded = new Set(bans.map(row => row.user_id));
       const host = members?.find(member => member.user_id === user.id);
-      if (!host || (conversation?.type !== 'direct' && !['owner', 'admin'].includes(host.role))) return reply({ error: 'Not authorized' }, 403);
-      recipients = [...new Set((members || []).map(member => member.user_id))].filter(id => id !== user.id);
+      if (!host || excluded.has(user.id) || host.role !== activeRole || (conversation.type !== 'direct' && !['owner', 'admin'].includes(activeRole))) return reply({ error: 'Not authorized' }, 403);
+      recipients = Array.from(new Set<string>((members || []).map(member => member.user_id))).filter(id => id !== user.id && !excluded.has(id));
       const name = caller?.full_name || caller?.username || 'A member';
       title = conversation?.type === 'direct' ? name : conversation?.name || 'Study session';
       body = conversation?.type === 'direct' ? 'Incoming voice call' : name + ' started a live audio session';

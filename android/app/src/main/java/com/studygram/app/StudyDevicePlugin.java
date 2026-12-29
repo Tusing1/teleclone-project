@@ -106,7 +106,7 @@ public class StudyDevicePlugin extends Plugin {
     @Override protected void handleOnPause(){foreground=false;}
     @Override protected void handleOnDestroy(){
         getContext().stopService(new Intent(getContext(),AudioService.class));
-        getContext().stopService(new Intent(getContext(),PlaybackService.class));
+        if (live.get()==this && playbackRequested) PlaybackService.requestStop(getContext());
         resetOutput();
         if(live.get()==this) live.clear();
     }
@@ -137,15 +137,24 @@ public class StudyDevicePlugin extends Plugin {
         try { getActivity().startActivity(i); c.resolve(); }
         catch(RuntimeException e){ c.reject("Open StudyGram in Android notification settings."); }
     }
+    private volatile boolean playbackRequested;
     @PluginMethod public void playback(PluginCall c){
         Intent i=new Intent(getContext(),PlaybackService.class);
-        if(c.getBoolean("stop",false)){getContext().stopService(i); c.resolve();return;}
+        if(c.getBoolean("stop",false)){
+            if(playbackRequested) PlaybackService.requestStop(getContext());
+            playbackRequested=false;
+            c.resolve();
+            return;
+        }
         boolean playing=c.getBoolean("playing",false);
         i.putExtra("playing",playing).putExtra("title",c.getString("title","StudyGram audio"))
             .putExtra("duration",c.getLong("duration",0L)).putExtra("position",c.getLong("position",0L))
             .putExtra("speed",c.getDouble("speed",1.0).floatValue());
         try {
-            if(playing) ContextCompat.startForegroundService(getContext(),i);
+            if(playing) {
+                ContextCompat.startForegroundService(getContext(),i);
+                playbackRequested=true;
+            }
             else getContext().startService(i);
             c.resolve();
         } catch(RuntimeException e){ c.reject("Open StudyGram to resume the player."); }

@@ -7,7 +7,7 @@ import ts from 'typescript';
 function loadFunction(name, { env = {}, user = { id: 'me' }, db, fetch, push } = {}) {
   let handler;
   const source = ts.transpileModule(readFileSync(new URL('../supabase/functions/' + name + '/index.ts', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS }, reportDiagnostics: true,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 }, reportDiagnostics: true,
   });
   assert.equal(source.diagnostics.filter(row => row.category === ts.DiagnosticCategory.Error).length, 0);
   const client = { auth: { getUser: async () => ({ data: { user }, error: null }) }, ...db };
@@ -97,4 +97,41 @@ test('push never sends a request to arbitrary endpoints', async () => {
   const { run, sent } = pushHarness({ endpoints: ['https://untrusted.test'] });
   assert.equal((await (await run({ user_id: 'me' })).json()).failed, 1);
   assert.equal(sent.length, 0);
+});
+function callHarness({activeRole='admin',role='admin',bans=[],type='channel',failed=false}={}){
+  const sent=[],recipients=[];
+  const rows={
+    calls:{id:'c',conversation_id:'room',started_by:'me',started_at:new Date().toISOString(),is_active:true},
+    conversations:{type,name:'Class'},profiles:{username:'Host'},
+    conversation_participants:[{user_id:'me',role},{user_id:'listener',role:'member'},{user_id:'former',role:'member'}],
+    channel_banned_users:bans.map(user_id=>({user_id})),
+    push_subscriptions:[{endpoint:'https://fcm.googleapis.com/send/test',id:'device'}]
+  };
+  const db={rpc:async(name,args)=>{
+    assert.equal(name,'conversation_actor_role');assert.equal(args.target_conversation,'room');
+    return {data:activeRole,error:null};
+  },from(table){
+    const query={
+      select(){return query},eq(){return query},single(){return query},
+      in(column,ids){recipients.push(...ids);return query},
+      then(resolve,reject){return Promise.resolve({data:rows[table],error:failed && table==='channel_banned_users'?{}:null}).then(resolve,reject)}
+    };
+    return query;
+  }};
+  const run=loadFunction('send-push-notification',{env:{VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test'},db,push:async()=>sent.push(1)});
+  return {run:()=>run({call_id:'c'}),sent,recipients};
+}
+test('web call invites fail closed for removed, banned, demoted or unverified hosts',async()=>{
+  for(const opts of [{activeRole:null},{bans:['me']},{activeRole:'member'},{activeRole:'member',role:'member'},{failed:true}]){
+    const h=callHarness(opts);
+    assert.equal((await h.run()).status,opts.failed?503:403);
+    assert.deepEqual(h.sent,[]);assert.deepEqual(h.recipients,[]);
+  }
+});
+test('verified hosts and direct callers keep alerts, excluding banned recipients',async()=>{
+  for(const opts of [{},{role:'owner',activeRole:'owner'},{role:'member',activeRole:'member',type:'direct'}]){
+    const h=callHarness({...opts,bans:['former']});
+    assert.equal((await h.run()).status,200);
+    assert.equal(h.sent.length,1);assert.deepEqual(h.recipients,['listener']);
+  }
 });

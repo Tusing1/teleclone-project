@@ -19,7 +19,7 @@ test('isolated channel authority, discussion sync, private reactions and attenda
  const defs={
   conversations:'type text,name text,description text,avatar_url text,created_by uuid,created_at timestamptz default now(),updated_at timestamptz,linked_discussion_id uuid,is_archived boolean,pinned_message_id uuid,subscriber_count integer default 0',
   conversation_participants:"conversation_id uuid,user_id uuid,role text default 'member',unique(conversation_id,user_id)",
-  messages:'sender_id uuid,conversation_id uuid,created_at timestamptz default now(),content text',
+  messages:'sender_id uuid,conversation_id uuid,is_read boolean default false,created_at timestamptz default now(),content text',
   channel_banned_users:'conversation_id uuid,user_id uuid,banned_by uuid',
   friend_requests:'sender_id uuid,receiver_id uuid,status text', study_blocks:'user_id uuid,blocked_id uuid',
   call_participants:'user_id uuid,call_id uuid,joined_at timestamptz,left_at timestamptz,is_muted boolean',
@@ -52,6 +52,23 @@ test('isolated channel authority, discussion sync, private reactions and attenda
  insert into calls(id,conversation_id) values('${call}','${channel}');
  insert into friend_requests(sender_id,receiver_id,status) values('${owner}','${peer}','accepted'),('${owner}','${other}','pending');`);
  await db.exec(migration);
+ await db.exec(text('supabase/migrations/20251222133057_a0dda201-e185-45e8-afd9-83f1e668b4ba.sql'));
+ await db.exec('grant all on discussion_restricted_members to authenticated');
+ await db.exec(text('supabase/migrations/20261229053500_studygram_moderation_integrity.sql'));
+ await as(owner);
+ assert.equal((await q('insert into messages(sender_id,conversation_id,is_read) values($1,$2,true) returning is_read',owner,channel))[0].is_read,false);
+ assert.equal((await q("update messages set is_read=true,content='edited' where id=$1 returning is_read,content",msg))[0].is_read,false);
+ assert.equal((await q('select content from messages where id=$1',msg))[0].content,'edited');
+ await as(admin);
+ const restrict=(by,id=channel)=>`insert into discussion_restricted_members(conversation_id,user_id,restricted_by) values('${id}','${peer}','${by}')`;
+ await deny(restrict(owner));
+ await db.exec(restrict(admin));
+ await deny(`update discussion_restricted_members set restricted_by='${owner}'`);
+ await deny(`update discussion_restricted_members set user_id='${other}'`);
+ assert.equal((await q("update discussion_restricted_members set reason='test' returning restricted_by"))[0].restricted_by,admin);
+ await as(peer);
+ assert.equal((await q('select * from discussion_restricted_members')).length,1);
+ assert.equal((await q('delete from discussion_restricted_members returning id')).length,0);
  await as(admin);
  await deny(`update conversations set linked_discussion_id='${group}' where id='${channel}'`);
  await deny(`update conversations set name='rename' where id='${channel}'`);
@@ -91,6 +108,10 @@ test('isolated channel authority, discussion sync, private reactions and attenda
  await q('insert into channel_banned_users(conversation_id,user_id,banned_by) values($1,$2,$3)',channel,admin,owner);
  await as(admin);
  await deny(`select study_sync_discussion('${channel}',null,'sync_all')`);
+ assert.equal((await q("update discussion_restricted_members set reason='forbidden' returning id")).length,0);
+ assert.equal((await q("delete from discussion_restricted_members returning id")).length,0);
+ assert.equal((await q("select * from discussion_restricted_members")).length,0);
+ await deny(restrict(admin,discussion));
  await deny(`insert into scheduled_calls(conversation_id,created_by) values('${channel}','${admin}')`);
  assert.equal((await q("delete from messages where id=$1 returning id",msg)).length,0);
  assert.equal((await q("select * from conversations where id=$1",channel)).length,0);

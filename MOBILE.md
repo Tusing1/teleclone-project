@@ -9,6 +9,9 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 - Emoji totals are grouped on the server and refresh while the conversation is open. Other members’ individual reactions and read receipts stay private. Older clients may show only their own reactions until updated.
 - Message and attendance times use the server clock. Membership, contact and admin checks run inside database transactions. Tests use isolated synthetic data for access rules.
 - The self-service deletion request was tested with a disposable account and fulfilled by an administrator. Recovery email links still need a verified end-to-end test. One older encrypted message in the test chat was unavailable on both devices. The real accounts and previous uploads were preserved.
+- The playback service now handles immediate stops and clears late notifications without removing the next track’s controls. Both phones retained three original offline downloads each.
+- Legacy direct chats and Saved Messages use the signed-in account and the same transactional setup as the current app. A moderator must be active and use their own identity. Senders cannot change a recipient’s unread flag. Web call invitations check current authority before looking up delivery subscriptions.
+- 188 automated checks, 17 Android tests, TypeScript and release lint passed. The signed bundle validated, and its generated packages opened to sign-in in airplane mode.
 - Keep the preview installed. The Play package has its own downloads and key storage. Do not roll out publicly until the remaining launch review items are addressed.
 
 ## New in 1.9.3

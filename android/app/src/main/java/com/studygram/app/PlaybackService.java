@@ -12,6 +12,16 @@ public final class PlaybackService extends Service {
     static final String CHANNEL = "study_playback";
     static final int ID = 302;
     private MediaSession session;
+    // Keep cleanup from a previous session from removing a newer player's controls.
+    private static long sessionNumber;
+    private long number;
+    static void requestStop(Context context) {
+        // Serialize a quick tap on Stop behind the pending foreground start.
+        // stopService() between enqueue and startForeground() can crash Android.
+        Intent stop = new Intent(context,PlaybackService.class).setAction("finish-playback");
+        try { context.startService(stop); }
+        catch (IllegalStateException background) { context.stopService(stop); }
+    }
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable expire = this::stopSelf;
     private boolean playing;
@@ -25,6 +35,7 @@ public final class PlaybackService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public void onCreate() {
         super.onCreate();
+        number = ++sessionNumber;
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL,"Audio player",NotificationManager.IMPORTANCE_LOW));
@@ -51,6 +62,10 @@ public final class PlaybackService extends Service {
     }
     @Override public int onStartCommand(Intent i,int flags,int startId) {
         if (i == null) { stopSelf(); return START_NOT_STICKY; }
+        if ("finish-playback".equals(i.getAction())) {
+            stopSelfResult(startId);
+            return START_NOT_STICKY;
+        }
         if (i.getAction()!=null) {
             if (session.isActive()) command(i.getAction(),0); else stopSelf();
             return START_NOT_STICKY;
@@ -84,7 +99,10 @@ public final class PlaybackService extends Service {
                 if (Build.VERSION.SDK_INT>=29) startForeground(ID,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
                 else startForeground(ID,n);
             } else {
-                stopForeground(STOP_FOREGROUND_DETACH);
+                // Keep the paused notice tied to the service so teardown also
+                // retires a pending notification update on slow devices.
+                if (Build.VERSION.SDK_INT >= 33) stopForeground(STOP_FOREGROUND_LEGACY);
+                else stopForeground(false);
                 getSystemService(NotificationManager.class).notify(ID,n);
                 handler.postDelayed(expire,300000);
             }
@@ -96,7 +114,13 @@ public final class PlaybackService extends Service {
         unregisterReceiver(unplug);
         session.release();
         stopForeground(STOP_FOREGROUND_REMOVE);
-        getSystemService(NotificationManager.class).cancel(ID);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.cancel(ID);
+        // Android can finish posting the paused update after the first cancel.
+        final long closing = number;
+        handler.postDelayed(() -> {
+            if (sessionNumber == closing) manager.cancel(ID);
+        }, 750);
         super.onDestroy();
     }
 }

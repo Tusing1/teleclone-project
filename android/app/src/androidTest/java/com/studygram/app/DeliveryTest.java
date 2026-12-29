@@ -84,6 +84,23 @@ public class DeliveryTest {
             assertNull(playbackNotice(false));
         }
     }
+    @Test public void rapidStopDoesNotLeaveStalePlayerControls() throws Exception {
+        android.content.Intent i=new android.content.Intent(context,PlaybackService.class)
+            .putExtra("playing",true).putExtra("title","Stop test");
+        try(androidx.test.core.app.ActivityScenario<MainActivity> activity=androidx.test.core.app.ActivityScenario.launch(MainActivity.class)){
+            androidx.core.content.ContextCompat.startForegroundService(context,i);
+            PlaybackService.requestStop(context);
+            Thread.sleep(1200);
+            assertNull(playbackNotice(false));
+            context.startService(i);
+            android.app.Notification current=playbackNotice(true);
+            assertEquals("Stop test",current.extras.getString(android.app.Notification.EXTRA_TITLE));
+            Thread.sleep(950);
+            assertNotNull(playbackNotice(true));
+            PlaybackService.requestStop(context);
+            assertNull(playbackNotice(false));
+        } finally { context.stopService(i); }
+    }
     @Test public void lockStartsCoveredWhenEnabled(){
         android.content.SharedPreferences prefs=context.getSharedPreferences("study_lock",0);
         boolean old=prefs.getBoolean("required",false);
