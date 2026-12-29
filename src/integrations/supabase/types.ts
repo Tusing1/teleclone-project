@@ -1181,6 +1181,12 @@ export type Database = {
         Args: { target_conversation: string; target_user: string }
         Returns: boolean
       }
+      study_active_alert_recipients: {
+        Args: { candidates: string[]; room: string }
+        Returns: {
+          user_id: string
+        }[]
+      }
       study_chat_device: {
         Args: { p_device: string; p_primary: string; p_remove?: boolean }
         Returns: boolean
