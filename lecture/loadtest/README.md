@@ -1,5 +1,11 @@
 # StudyGram lecture capacity
 
+## Listener queue and recovery
+
+The pilot still allows 12 people including the host. Regular calls remain the default. The Worker now allows up to 12 new negotiations at once and prioritizes validated answers within the existing total of 24 concurrent exchanges. This leaves room to complete connections during a burst. The two queues share one limit of 320 waiting operations. A 410 response only counts as successful cleanup when closing a track that is already gone.
+
+Both local harnesses cover 25, 100, 150 and 300 students plus the host. In `clients.mjs`, `answerP95Ms` and `answerWorstMs` measure successful answer requests during initial joins. The join times include any simulated loss and recovery. Set `RECOVERY=1` to drop every tenth initial answer reply and disconnect every fourth listener after two guests join. These scenarios exercise signaling and authorization with synthetic services. They do not measure time to first audio or change live capacity.
+
 ## 1.9.8 reliability checks
 
 All 18 local scenarios for joining, delayed signaling, recovery and the SQLite Worker runtime passed. The live pilot still has **12 total seats**, a 15-minute time limit and a separate opt-in entry point. Regular calls are still the default. [Machine-readable results](reliability.json)

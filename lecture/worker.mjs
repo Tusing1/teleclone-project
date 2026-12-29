@@ -95,6 +95,8 @@ export class Lecture {
     this.inFlight = new Set();
     this.mediaSlots = 0;
     this.waiters = [];
+    this.answers = [];
+    this.starting = 0;
     this.observers=new Map();
   }
   // The simulation overrides this getter in a local subclass only. No request,
@@ -160,17 +162,31 @@ export class Lecture {
     const links=r.links.filter(l=>l.seat===person.seat);
     await this.store.put('seat:'+r.teacher+':'+person.seat,{person,links});
   }
-  async media(fn) {
-    // Bound the number of concurrent SFU exchanges during an arrival burst.
-    if (this.mediaSlots>=24) {
-      check(this.waiters.length < 320,429,'Audio is busy. Please retry.');
-      await new Promise(resolve=>this.waiters.push(resolve));
-    } else this.mediaSlots++;
+  // ICE checks start as soon as the listener sets its local description.
+  // Keep capacity available to finish those handshakes during a join burst.
+  pumpMedia() {
+    while (this.mediaSlots < 24) {
+      const answer = this.answers.length > 0;
+      if (!answer && (this.starting >= 12 || !this.waiters.length)) return;
+      const start = (answer ? this.answers : this.waiters).shift();
+      this.mediaSlots++;
+      if (!answer) this.starting++;
+      start();
+    }
+  }
+  async media(fn, answer = false) {
+    // An answer can use reserved headroom even when the start queue is full.
+    const immediate = this.mediaSlots < 24 && (answer || this.starting < 12);
+    check(immediate || this.waiters.length + this.answers.length < 320,429,'Audio is busy. Please retry.');
+    await new Promise(resolve => {
+      (answer ? this.answers : this.waiters).push(resolve);
+      this.pumpMedia();
+    });
     try { return await fn(); }
     finally {
-      const next=this.waiters.shift();
-      if (next) next();
-      else this.mediaSlots--;
+      this.mediaSlots--;
+      if (!answer) this.starting--;
+      this.pumpMedia();
     }
   }
   async rtc(path, body, method='POST') {
@@ -178,6 +194,12 @@ export class Lecture {
       method, headers:{Authorization:'Bearer ' + this.env.SFU_SECRET, 'Content-Type':'application/json'},
       body: body ? JSON.stringify(body) : undefined, redirect:'manual', signal:AbortSignal.timeout(6000),
     });
+    // A peer that already disconnected has no remaining track to close.
+    // Only explicit cleanup treats 'Gone' as success. Never mask setup failures.
+    if (res.status === 410 && method === 'PUT' && path.endsWith('/tracks/close')) {
+      await res.body?.cancel().catch(()=>{});
+      return {};
+    }
     check(res.ok, 502, 'Could not connect lecture audio');
     const data = await res.json();
     check(!data.errorCode && !data.tracks?.some(t => t.errorCode), 502, 'Audio track unavailable');
@@ -307,7 +329,7 @@ export class Lecture {
     const result=await this.run(()=>this.prepare(actor,input));
     if(input.action==='sync' && input.wait===true && result.unchanged)return this.watch(result);
     if (result.perform) {
-      try { return await this.media(result.perform); }
+      try { return await this.media(result.perform, input.action === 'answer'); }
       finally { this.inFlight.delete(result.key); }
     }
     if (input.action==='leave' || input.action==='demote') await this.drain(5);

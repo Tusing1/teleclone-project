@@ -197,3 +197,54 @@ test('a waiting listener gets only a refresh hint, never a stale permission to r
   await assert.rejects(act(a,'sync',state.seat),{status:410});
   assert.equal(service.observers.size,0);
 });
+
+test('new arrivals leave headroom for answers, with FIFO within each queue and a fixed combined bound',async()=>{
+  const room=new Lecture({storage:{}},{});
+  let done;
+  const pending=new Promise(resolve=>{done=resolve});
+  const started=[];
+  const block=(label,answer=false)=>room.media(async()=>{started.push(label);await pending;},answer);
+  const offers=Array.from({length:14},(_,i)=>block('offer'+i));
+  await Promise.resolve();
+  assert.equal(room.mediaSlots,12);
+  assert.equal(room.waiters.length,2);
+  const answers=Array.from({length:14},(_,i)=>block('answer'+i,true));
+  await Promise.resolve();
+  assert.equal(room.mediaSlots,24);
+  assert.equal(room.answers.length,2);
+  assert.equal(started[12],'answer0');
+  done();
+  await Promise.all([...offers,...answers]);
+  assert.deepEqual(started.slice(24),['answer12','answer13','offer12','offer13']);
+  assert.equal(room.mediaSlots,0);
+  assert.equal(room.starting,0);
+});
+test('a saturated start queue admits ready answers and failed work releases its slot',async()=>{
+  const room=new Lecture({storage:{}},{});
+  let finish;
+  const work=new Promise(resolve=>{finish=resolve});
+  const all=Array.from({length:332},(_,i)=>room.media(async()=>{
+    await work;
+    if(i===0)throw Error('simulated network failure');
+  }));
+  assert.equal(room.waiters.length,320);
+  await assert.rejects(room.media(()=>{}),{status:429});
+  assert.equal(await room.media(()=>42,true),42);
+  const blocked=Array.from({length:12},()=>room.media(()=>work,true));
+  await assert.rejects(room.media(()=>{},true),{status:429});
+  finish();
+  const results=await Promise.allSettled([...all,...blocked]);
+  assert.equal(results.filter(r=>r.status==='rejected').length,1);
+  assert.equal(room.starting+room.mediaSlots+room.waiters.length+room.answers.length,0);
+});
+test('an expired cleanup is terminal but expired setup and failed cleanup still report errors',async()=>{
+  const room=new Lecture({storage:{}},{SFU_ID:'fake',SFU_SECRET:'fake'});
+  const original=globalThis.fetch;
+  try{
+    globalThis.fetch=async()=>new Response(null,{status:410});
+    assert.deepEqual(await room.rtc('test/tracks/close',{},'PUT'),{});
+    await assert.rejects(room.rtc('test/renegotiate',{},'PUT'),{status:502});
+    globalThis.fetch=async()=>new Response(null,{status:503});
+    await assert.rejects(room.rtc('test/tracks/close',{},'PUT'),{status:502});
+  }finally{globalThis.fetch=original;}
+});

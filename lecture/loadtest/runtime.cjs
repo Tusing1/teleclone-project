@@ -52,4 +52,4 @@ async function test(size){
  assert.ok((await post(teacher,'status')).available);
  console.log(JSON.stringify({size,ms,passed:true}));
 }
-(async()=>{try{for(const n of [25,100,300])await test(n)}finally{await mf.dispose()}})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{try{for(const n of [25,100,150,300])await test(n)}finally{await mf.dispose()}})().catch(e=>{console.error(e);process.exitCode=1});

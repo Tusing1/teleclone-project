@@ -36,6 +36,7 @@ async function trial(size,shared) {
   const room=crypto.randomUUID(), teacher=crypto.randomUUID();
   const stats={students:size,network:shared?'shared':'separate',delayMs:delay,peakRTC:0,requests:0,
     throttled:0,authCalls:0,bytes:0,writtenBytes:0,publications:0,listens:0,answers:0,closed:0};
+  const answerTimes=[];
   const db=new Map(),users=new Map(), pending=new Set(),streams=new Set(),deadlines=[];
   let active=0,service;
   const ctx={storage:{
@@ -110,6 +111,7 @@ async function trial(size,shared) {
       stats.bytes+=Buffer.byteLength(raw);
       const ms=performance.now()-start;
       deadlines.push(ms);
+      if(response.ok && JSON.parse(req.body).action==='answer')answerTimes.push(ms);
       assert.ok(ms<(JSON.parse(req.body).wait?32000:18000),'Client timeout');
       return new Response(raw,{status:response.status});
     };
@@ -156,6 +158,9 @@ async function trial(size,shared) {
   const syncStart=performance.now();
   await Promise.all(students.map(d=>d.app.action('sync')));
   stats.firstSyncMs=Math.round(performance.now()-syncStart);
+  assert.equal(answerTimes.length,size);
+  stats.answerP95Ms=pct(answerTimes);
+  stats.answerWorstMs=Math.round(Math.max(...answerTimes));
   stats.joinP95Ms=pct(joins);
   stats.joinWorstMs=Math.round(Math.max(...joins));
   stats.initialBytes=stats.bytes;
@@ -263,7 +268,7 @@ async function trial(size,shared) {
 }
 const realFetch=globalThis.fetch;
 try {
-  for(const size of [25,100,300]) {
+  for(const size of [25,100,150,300]) {
     for (const shared of [true,false]) {
       if(process.env.SHARED_ONLY && !shared)continue;
       console.log(JSON.stringify(await trial(size,shared)));
