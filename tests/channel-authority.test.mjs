@@ -23,7 +23,7 @@ test('isolated channel authority, discussion sync, private reactions and attenda
   channel_banned_users:'conversation_id uuid,user_id uuid,banned_by uuid',
   friend_requests:'sender_id uuid,receiver_id uuid,status text', study_blocks:'user_id uuid,blocked_id uuid',
   call_participants:'user_id uuid,call_id uuid,joined_at timestamptz,left_at timestamptz,is_muted boolean',
-  calls:'conversation_id uuid',scheduled_calls:'conversation_id uuid,created_by uuid,title text,description text,scheduled_at timestamptz,call_type text,is_cancelled boolean',
+  calls:'conversation_id uuid',scheduled_calls:'conversation_id uuid,created_by uuid,title text,description text,scheduled_at timestamptz,call_type text,is_cancelled boolean default false',
   channel_invite_links:'conversation_id uuid,created_by uuid,name text,max_uses integer,uses_count integer default 0,expires_at timestamptz,is_active boolean',
   invite_link_uses:'invite_link_id uuid,user_id uuid',
   message_views:'user_id uuid,message_id uuid',message_reactions:'user_id uuid,message_id uuid,emoji text',
@@ -52,6 +52,38 @@ test('isolated channel authority, discussion sync, private reactions and attenda
  insert into calls(id,conversation_id) values('${call}','${channel}');
  insert into friend_requests(sender_id,receiver_id,status) values('${owner}','${peer}','accepted'),('${owner}','${other}','pending');`);
  await db.exec(migration);
+ const streak=text('supabase/migrations/20251226064043_63b2a525-ce04-46c6-aaee-ba36dfa16c8b.sql');
+ await db.exec(streak.slice(0,streak.indexOf('-- Create token_purchases table')));
+ await db.exec('create table profiles(user_id uuid);grant all on login_streaks,profiles to authenticated');
+ await db.exec(streak.slice(streak.indexOf('CREATE OR REPLACE FUNCTION public.initialize_user_login_streak'),streak.indexOf('-- Initialize login_streaks for existing users')));
+ await db.exec('create policy "Members can view scheduled calls" on scheduled_calls for select to authenticated using(true)');
+ await db.exec(text('supabase/migrations/20261229120000_studygram_streak_schedule.sql'));
+ await as(peer);
+ await q('insert into profiles values($1)',peer);
+ assert.equal((await q('select current_streak from login_streaks'))[0].current_streak,0);
+ await deny('update login_streaks set current_streak=5');
+ await deny("insert into login_streaks(user_id) values(auth.uid())");
+ await deny('delete from login_streaks');
+ await as(owner);
+ assert.equal((await q('select * from login_streaks')).length,0);
+ const [scheduled]=await q("insert into scheduled_calls(conversation_id,created_by,title) values($1,$2,'class') returning id",channel,owner);
+ await as(peer);
+ assert.equal((await q('select * from scheduled_calls')).length,1);
+ assert.equal((await q('update scheduled_calls set is_cancelled=true returning id')).length,0);
+ await as(admin);
+ const cancelled=await q('update scheduled_calls set is_cancelled=true where conversation_id=$1 and id=$2 returning id',channel,scheduled.id);
+ assert.deepEqual(cancelled,[scheduled]);
+ for(const who of [admin,owner,peer]){
+   await as(who);
+   assert.equal((await q('select * from scheduled_calls')).length,0);
+   assert.equal((await q('update scheduled_calls set is_cancelled=false returning id')).length,0);
+ }
+ await db.exec('reset role');
+ assert.deepEqual(await q('select title,is_cancelled from scheduled_calls'),[{title:'class',is_cancelled:true}]);
+ await q('update login_streaks set current_streak=3');
+ await as(peer);
+ assert.equal((await q('select current_streak from login_streaks'))[0].current_streak,3);
+ await db.exec('reset role');
  await db.exec(text('supabase/migrations/20251222133057_a0dda201-e185-45e8-afd9-83f1e668b4ba.sql'));
  await db.exec('grant all on discussion_restricted_members to authenticated');
  await db.exec(text('supabase/migrations/20261229053500_studygram_moderation_integrity.sql'));

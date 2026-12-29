@@ -12,6 +12,7 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 - The playback service now handles immediate stops and clears late notifications without removing the next track’s controls. Both phones retained three original offline downloads each.
 - Legacy direct chats and Saved Messages use the signed-in account and the same transactional setup as the current app. A moderator must be active and use their own identity. Senders cannot change a recipient’s unread flag. Web call invitations check current authority before looking up delivery subscriptions.
 - Both invitation lookup and redemption now reject links from banned creators. Call signals use server time. Clear chat hides older server messages, reaction totals and private file references for that member. New messages and other members’ access remain. Owners keep their files, as do members with another visible reference. Previously issued file links can last up to 30 minutes. Downloaded copies and legacy public URLs are unchanged.
+- Streak totals are server-controlled. Signup still initializes the streak record. Scheduled calls can be cancelled normally. Cancelled schedules are hidden from the app, including from moderators.
 - 189 automated checks, 17 Android tests, TypeScript and release lint passed. The signed bundle validated, and its generated packages opened to sign-in in airplane mode.
 - Keep the preview installed. The Play package has its own downloads and key storage. Do not roll out publicly until the remaining launch review items are addressed.
 
