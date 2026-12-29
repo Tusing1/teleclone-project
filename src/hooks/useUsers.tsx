@@ -3,13 +3,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
 import { Profile } from '@/types/chat';
 
-export function useUsers() {
+export function useUsers(acceptedOnly = false) {
   const { user } = useAuth();
   const [users, setUsers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user) return;
+    let active=true;
     const fetchUsers = async () => {
       if (!user) return;
 
@@ -19,9 +20,9 @@ export function useUsers() {
         .neq('user_id', user.id)
         .order('username');
 
-      if (!error && data) {
-        setUsers(data as Profile[]);
-      }
+      const allowed = acceptedOnly ? new Set(((await supabase.rpc('study_group_contacts')).data ?? []).map(p=>p.user_id)) : null;
+      if(!active)return;
+      if (!error && data) setUsers((allowed ? data.filter(p=>allowed.has(p.user_id)) : data) as Profile[]);
       setLoading(false);
     };
 
@@ -46,9 +47,10 @@ export function useUsers() {
       .subscribe();
 
     return () => {
+      active=false;
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, acceptedOnly]);
 
   const searchUsers = async (query: string): Promise<Profile[]> => {
     if (!user || !query.trim()) return [];

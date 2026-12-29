@@ -53,34 +53,9 @@ export function AddMembersDialog({
     
     setLoading(true);
     
-    // Get users we have conversations with (contacts)
-    const { data: conversations } = await supabase
-      .from('conversation_participants')
-      .select('conversation_id')
-      .eq('user_id', user.id);
-
-    if (!conversations || conversations.length === 0) {
-      setLoading(false);
-      setContacts([]);
-      return;
-    }
-
-    const conversationIds = conversations.map(c => c.conversation_id);
-
-    // Get other participants from these conversations
-    const { data: participants } = await supabase
-      .from('conversation_participants')
-      .select('user_id')
-      .in('conversation_id', conversationIds)
-      .neq('user_id', user.id);
-
-    if (!participants || participants.length === 0) {
-      setLoading(false);
-      setContacts([]);
-      return;
-    }
-
-    const contactUserIds = [...new Set(participants.map(p => p.user_id))];
+    const {data}=await supabase.rpc('study_group_contacts');
+    const contactUserIds=(data ?? []).map(row=>row.user_id);
+    if(!contactUserIds.length){setContacts([]);setLoading(false);return;}
 
     // Fetch profiles excluding already existing participants
     const { data: profiles } = await supabase
@@ -148,7 +123,7 @@ export function AddMembersDialog({
             Add Members
           </DialogTitle>
           <DialogDescription>
-            Add contacts to this {conversationType === 'channel' ? 'channel' : 'group'}.
+            Add accepted contacts to this {conversationType === 'channel' ? 'channel' : 'group'}.
           </DialogDescription>
         </DialogHeader>
 

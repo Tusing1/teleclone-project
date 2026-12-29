@@ -1197,6 +1197,8 @@ export type Database = {
         Args: { peer: string; request_id?: string }
         Returns: string
       }
+      study_group_contacts: { Args: Record<PropertyKey, never>; Returns: { user_id: string }[] }
+      study_reaction_totals: { Args: { ids: string[] }; Returns: { message_id: string; emoji: string; total: number; mine: boolean }[] }
       study_inbox: { Args: Record<PropertyKey, never>; Returns: Json }
       study_inbox_change: {
         Args: { chats: string[]; operation: string }

@@ -19,37 +19,17 @@ export function useReactions(conversationId: string | null) {
   const fetchReactions = useCallback(async (messageIds: string[]) => {
     if (!messageIds.length || !user) return;
 
-    const { data } = await supabase
-      .from('message_reactions')
-      .select('*')
-      .in('message_id', messageIds);
-
-    if (data) {
-      const grouped: MessageReactions = {};
-      
-      messageIds.forEach(messageId => {
-        const messageReactions = data.filter(r => r.message_id === messageId);
-        const emojiCounts: { [emoji: string]: { count: number; userReacted: boolean } } = {};
-        
-        messageReactions.forEach(reaction => {
-          if (!emojiCounts[reaction.emoji]) {
-            emojiCounts[reaction.emoji] = { count: 0, userReacted: false };
-          }
-          emojiCounts[reaction.emoji].count++;
-          if (reaction.user_id === user.id) {
-            emojiCounts[reaction.emoji].userReacted = true;
-          }
-        });
-        
-        grouped[messageId] = Object.entries(emojiCounts).map(([emoji, data]) => ({
-          emoji,
-          count: data.count,
-          userReacted: data.userReacted
-        }));
-      });
-      
-      setReactions(prev => ({ ...prev, ...grouped }));
+    const grouped: MessageReactions = {};
+    for (let i=0; i<messageIds.length; i+=500) {
+      const ids=messageIds.slice(i,i+500);
+      const {data,error}=await supabase.rpc('study_reaction_totals',{ids});
+      if(error || !data)return;
+      for(const id of ids)grouped[id]=[];
+      for(const row of data) {
+        grouped[row.message_id]?.push({emoji:row.emoji,count:Number(row.total),userReacted:row.mine});
+      }
     }
+    setReactions(prev=>({...prev,...grouped}));
   },[user]);
 
   const toggleReaction = async (messageId: string, emoji: string) => {
@@ -141,6 +121,18 @@ export function useReactions(conversationId: string | null) {
 
   const current = useRef(reactions);
   current.current = reactions;
+  // Other people's identities stay private. Refresh only aggregate counts
+  // while this thread is visible and keep live events for our own device.
+  useEffect(()=>{
+    if(!conversationId || !user)return;
+    setReactions({});
+    const refresh=()=>{
+      if(document.visibilityState==='visible' && navigator.onLine)void fetchReactions(Object.keys(current.current));
+    };
+    const id=window.setInterval(refresh,45000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{window.clearInterval(id);document.removeEventListener('visibilitychange',refresh);};
+  },[conversationId,fetchReactions,user]);
   // Subscribe to realtime updates
   useEffect(() => {
     if (!conversationId) return;

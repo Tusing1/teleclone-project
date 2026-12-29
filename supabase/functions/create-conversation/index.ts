@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
       })
     }
 
-    let discussionId = null
+
 
     // For "saved" type or self-chat, create "Message Yourself" conversation
     if (type === 'saved' || (type === 'direct' && (!memberIds || memberIds.length === 0))) {
@@ -242,107 +242,17 @@ Deno.serve(async (req) => {
       })
     }
 
-    // For channels with discussion enabled, create discussion group first
-    if (type === 'channel' && enableDiscussion) {
-      const { data: discussion, error: discError } = await supabaseAdmin
-        .from('conversations')
-        .insert({
-          type: 'group',
-          name: `${name} Discussion`,
-          description: `Discussion group for ${name} channel`,
-          created_by: user.id
-        })
-        .select()
-        .single()
-
-      if (discError) {
-        console.error('Discussion creation error:', discError)
-      } else {
-        discussionId = discussion.id
-        console.log('Discussion group created:', discussionId)
-
-        // Add owner to discussion
-        await supabaseAdmin
-          .from('conversation_participants')
-          .insert({ conversation_id: discussionId, user_id: user.id, role: 'owner' })
-      }
-    }
-
-    // Create the main conversation (channel or group)
-    const { data: conversation, error: convError } = await supabaseAdmin
-      .from('conversations')
-      .insert({
-        type,
-        name: name || null,
-        description: description || null,
-        created_by: user.id,
-        linked_discussion_id: discussionId
-      })
-      .select()
-      .single()
-
-    if (convError) {
-      console.error('Conversation creation error:', convError)
-      return new Response(JSON.stringify({ error: convError.message }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      })
-    }
-
-    console.log('Conversation created:', conversation.id)
-
-    // Add participants
-    const participants = [
-      { conversation_id: conversation.id, user_id: user.id, role: 'owner' }
-    ]
-
-    // Also add to discussion group if it exists
-    const discussionParticipants = discussionId ? [
-      { conversation_id: discussionId, user_id: user.id, role: 'owner' }
-    ] : []
-
-    if (memberIds && memberIds.length > 0) {
-      memberIds.forEach((id: string) => {
-        participants.push({ conversation_id: conversation.id, user_id: id, role: 'member' })
-        // Also add to discussion group
-        if (discussionId) {
-          discussionParticipants.push({ conversation_id: discussionId, user_id: id, role: 'member' })
-        }
-      })
-    }
-
-    const { error: participantError } = await supabaseAdmin
-      .from('conversation_participants')
-      .insert(participants)
-
-    if (participantError) {
-      console.error('Participant error:', participantError)
-    }
-
-    // Add members to discussion group
-    if (discussionParticipants.length > 1) {
-      const { error: discPartError } = await supabaseAdmin
-        .from('conversation_participants')
-        .insert(discussionParticipants.slice(1)) // Owner already added above
-
-      if (discPartError) {
-        console.error('Discussion participant error:', discPartError)
-      }
-    }
-
-    console.log('Participants added successfully')
-
-    return new Response(JSON.stringify({ 
-      id: conversation.id,
-      discussionId 
-    }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    if (type !== 'group' && type !== 'channel') return Response.json({error:'Invalid room type'}, {status:400,headers:corsHeaders})
+    // Use the caller session, with database-enforced contact and block checks.
+    const {data: room, error: roomError} = await supabaseUser.rpc('study_create_room', {
+      kind:type, title:name ?? '', details:description ?? null, peers:memberIds ?? [],
+      discussion:type === 'channel' && enableDiscussion === true
     })
-
+    if (roomError || !room?.id) return Response.json({error:'Choose accepted contacts and a room name'}, {status:403,headers:corsHeaders})
+    return Response.json({id:room.id, discussionId:room.discussionId ?? null}, {status:200,headers:corsHeaders})
   } catch (error: unknown) {
     console.error('Error:', error)
-    const message = error instanceof Error ? error.message : 'Unknown error'
+    const message = 'Could not create conversation'
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }

@@ -23,7 +23,7 @@ interface CreateGroupDialogProps {
 }
 
 export function CreateGroupDialog({ open, onClose, onCreateGroup }: CreateGroupDialogProps) {
-  const { users, loading } = useUsers();
+  const { users, loading } = useUsers(true);
   const [step, setStep] = useState<'details' | 'members'>('details');
   const [groupName, setGroupName] = useState('');
   const [description, setDescription] = useState('');
@@ -88,7 +88,7 @@ export function CreateGroupDialog({ open, onClose, onCreateGroup }: CreateGroupD
           <DialogDescription>
             {step === 'details' 
               ? 'Enter group details to get started.'
-              : 'Add members to your group.'}
+              : 'Choose accepted contacts for your group.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -171,7 +171,7 @@ export function CreateGroupDialog({ open, onClose, onCreateGroup }: CreateGroupD
               {loading ? (
                 <div className="text-center py-8 text-muted-foreground">Loading...</div>
               ) : filteredUsers.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">No users found</div>
+                <div className="text-center py-8 text-muted-foreground">No matching contacts. Connect by profile link first.</div>
               ) : (
                 <div className="space-y-1">
                   {filteredUsers.map(user => (

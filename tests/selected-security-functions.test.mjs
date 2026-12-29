@@ -28,7 +28,17 @@ test('a direct chat requires an accepted friendship or two likes', () => {
 const me='00000000-0000-4000-8000-000000000001', peer='00000000-0000-4000-8000-000000000002';
 function handler(name,{role=null,target=true,ban=false,friend=false,likes=false,user={id:me}}={}) {
  let run; const writes=[];
- const client={auth:{getUser:async()=>({data:{user},error:null})},from:table=>{
+ const client={rpc: async (name,args)=>{
+   if(name==='study_sync_discussion') {
+     if(ban || !target || !rules.canSyncDiscussion(role,args.peer===me,args.operation))return {data:false,error:{code:'42501'}};
+     writes.push([name,args]); return {data:true,error:null};
+   }
+   if(name==='study_create_room') {
+     if(args.peers.length&&!friend)return {data:null,error:{code:'42501'}};
+     writes.push([name,args]); return {data:{id:'room'},error:null};
+   }
+   throw Error('Unexpected operation');
+ },auth:{getUser:async()=>({data:{user},error:null})},from:table=>{
   const q={select(){return this},eq(){return this},or(){return this},limit(){return this},maybeSingle(){this.one=true;return this},single(){this.one=true;return this},in(){return this},order(){return this},insert(v){writes.push([table,v]);return this},then(resolve,reject){
    let data=[];
    if(table==='conversation_participants') data=this.one ? (role?{role,id:'membership'}:null):[];
@@ -70,4 +80,19 @@ test('profile JSON is checked before being used as study details',()=>{
  assert.equal(studies.readStudyDetails({course:'Science'}),null);
  const value={course:'Science',qualification:'Diploma',calendar_year:2026,year_of_study:1,semester:1};
  assert.equal(studies.readStudyDetails(value).course,'Science');
+});
+
+test('room creation uses session RPC and never inserts members with a privileged client',async()=>{
+  for(const friend of [false,true]){
+    const h=handler('create-conversation',{friend});
+    assert.equal((await h.run({name:'Class',type:'group',memberIds:[peer]})).status, friend?200:403);
+    assert.equal(h.writes.length,friend?1:0);
+    if(friend)assert.equal(h.writes[0][0],'study_create_room');
+  }
+});
+test('discussion sync accepts no caller-selected destination or role',async()=>{
+  const h=handler('sync-discussion-members',{role:'member'});
+  assert.equal((await h.run({channelId:peer,userId:me,action:'add',discussionId:me,role:'owner'})).status,200);
+  assert.equal(h.writes[0][0],'study_sync_discussion');
+  assert.deepEqual(Object.keys(h.writes[0][1]).sort(),['operation','peer','room']);
 });
