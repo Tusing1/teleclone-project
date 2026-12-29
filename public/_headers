@@ -1,6 +1,10 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+/forgot-password
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow
+
 /reset-password
   Referrer-Policy: no-referrer
   Cache-Control: no-store

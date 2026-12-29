@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => ({
         clientsClaim: true,
         // Recovery must reach the current deployment even when an older inbox
         // remains open. Offline chats, PDFs and saved downloads keep their cache.
-        navigateFallbackDenylist: [/^\/reset-password\/?(?:\?|$)/],
+        navigateFallbackDenylist: [/^\/(?:forgot|reset)-password\/?(?:\?|$)/],
         // Do not cache authenticated Supabase responses across accounts.
         // Media offline copies are kept by the account-scoped private file cache.
         runtimeCaching: [],
