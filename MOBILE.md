@@ -1,6 +1,19 @@
-# StudyGram Android 1.9.9 release notes
+# StudyGram Android 2.0.0 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
+
+## New in 2.0.0
+
+- Open **Connect** to try a practice quiz, share a profile or create a quiz with 3 to 6 questions. Choose the answers that fit your study habits and how many must match. Share only with people you want to invite. You can replace or turn off your link. It expires after seven days.
+- Each guest signs in. The server checks their answers and keeps the result and attempt time without keeping their answers. A match lets a guest send a friend request. The owner still chooses whether to accept. Guests who miss the cutoff can retry after 24 hours. Independent profile links continue to work.
+- **Settings → Storage and downloads → Move my downloads** creates an optional seven-day checklist for the same account. It keeps up to 500 message IDs. Open it on the other installation and choose **Save offline** for each file. This uses data and rechecks access. Keep the preview installed for local downloads, PDF notes, drafts and unavailable originals.
+- Signing out warns about pending work and offers **Review outbox**. Interests are optional. Regular calls remain the default.
+
+### Connect operations
+
+The database migration is in `supabase/migrations/20261229195218_studygram_connect_quiz.sql`. Apply once before rolling out clients. Check for the two RPCs and the active hourly `studygram-connect-expiry` job in the database first. The Lovable production database already has them. Expiration is enforced when reading a list, independent of hourly cleanup. Administrators should review `study_privacy.connect_reports` alongside message reports. Reports are stored for review and do not send an email.
+
+Preview App Links are verified using the preview certificate. After Play App Signing is available, add a separate `com.studygram.app` entry with the SHA-256 fingerprint from the Play app signing certificate to `public/.well-known/assetlinks.json`. Preserve the preview entry. Verify quiz, profile and invitation links from an internal Play installation on both hostnames. The upload certificate does not establish this association.
 
 ## New in 1.9.9
 
@@ -169,8 +182,8 @@ The final preview also includes a session notice change and a media startup corr
 
 ## Installation and signing
 
-- StudyGram-1.9.9-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.9.9-play.aab uses com.studygram.app, version code 21, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-2.0.0-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
+- StudyGram-2.0.0-play.aab uses com.studygram.app, version code 22, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).

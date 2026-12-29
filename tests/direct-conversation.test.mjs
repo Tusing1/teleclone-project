@@ -31,6 +31,11 @@ function loadHook(name, response) {
       };
       if (path.includes('/supabase/client')) return { supabase };
       if (path.endsWith('/useAuth') || path === './useAuth') return { useAuth: () => ({ user: { id: 'host' } }) };
+      if (path === '@/lib/connect')return {requestKey:id=>['study-requests',id],connectError:()=> 'Failed'};
+      if (path === '@tanstack/react-query' && name==='useFriendRequests') return {
+        useQuery:()=>({data:{incoming:[{id:'request',sender_id:'friend'}],sent:[],total:1}}),
+        useQueryClient:()=>({invalidateQueries:async()=>{},cancelQueries:async()=>{},setQueryData(){}})
+      };
       if (path === '@tanstack/react-query') return { useQuery: () => ({ data: [], isLoading: false }), useQueryClient: () => ({ invalidateQueries: async () => {} }) };
       if (path === 'sonner') return { toast: { success() {}, error() {} } };
       if (path === '@/lib/savedMessages') return { getSavedMessages: async () => 'saved-test-chat' };

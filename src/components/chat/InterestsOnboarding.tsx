@@ -16,13 +16,15 @@ import { cn } from '@/lib/utils';
 import { availableInterests } from '@/lib/interests';
 
 interface InterestsOnboardingProps {
+    initial?:string[];
+    onSkip: () => void;
     open: boolean;
     onComplete: () => void;
     userId: string;
 }
 
-export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboardingProps) {
-    const [interests, setInterests] = useState<string[]>([]);
+export function InterestsOnboarding({ open, onComplete, userId, onSkip, initial }: InterestsOnboardingProps) {
+    const [interests, setInterests] = useState<string[]>(initial||[]);
     const [saving, setSaving] = useState(false);
 
     const toggleInterest = (interest: string) => {
@@ -63,7 +65,7 @@ export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboa
     };
 
     return (
-        <Dialog open={open} onOpenChange={() => { }}>
+        <Dialog open={open} onOpenChange={v=>{if(!v&&!saving)onSkip()}}>
             <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto [&>button]:hidden">
                 <DialogHeader className="text-center pr-0">
                     <div className="mx-auto size-12 bg-accent rounded-full flex items-center justify-center mb-2">
@@ -143,9 +145,10 @@ export function InterestsOnboarding({ open, onComplete, userId }: InterestsOnboa
                                     Saving…
                                 </>
                             ) : (
-                                'Enter StudyGram'
+                                'Save interests'
                             )}
                         </Button>
+                        <Button variant="ghost" className="w-full" disabled={saving} onClick={onSkip}>Skip for now</Button>
                     </div>
                 </div>
             </DialogContent>

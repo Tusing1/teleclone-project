@@ -1,3 +1,6 @@
+import {ConnectSafety} from '@/components/chat/ConnectSafety';
+import {useQueryClient} from '@tanstack/react-query';
+import {requestKey} from '@/lib/connect';
 import {useEffect,useState} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {useAuth} from '@/hooks/useAuth';
@@ -20,12 +23,15 @@ export default function SharedProfile(){
     <section className="mx-auto w-full max-w-sm space-y-5 rounded-3xl border bg-card p-7 text-center shadow-sm">
       <h1 className="font-semibold text-lg">StudyGram profile</h1>
       {!validCode(code)?<p>Invalid link. Ask for a new one.</p>:loading?<p>Loading…</p>:!user?<><p>Sign in to view this shared profile. Opening the link won’t send a request.</p>
-      <Button onClick={()=>{sessionStorage.setItem('pendingProfile',code);navigate('/auth',{replace:true})}}>Sign in or create account</Button></>:<ProfileCard key={user.id+code} code={code}/>}
+      <Button onClick={()=>{sessionStorage.removeItem('pendingQuiz');sessionStorage.removeItem('pendingInviteCode');sessionStorage.setItem('pendingProfile',code);navigate('/auth',{replace:true})}}>Sign in or create account</Button></>:<ProfileCard key={user.id+code} code={code}/>}
       <Button variant="ghost" className="block mx-auto" onClick={()=>navigate(user?'/':'/auth',{replace:true})}>Back to StudyGram</Button>
     </section>
   </main>;
 }
 function ProfileCard({code}:{code:string}){
+  const navigate=useNavigate();
+  const {user}=useAuth();
+  const client=useQueryClient();
   const [card,setCard]=useState<Card|null>(null);
   const [busy,setBusy]=useState(true);
   const [failed,setFailed]=useState(false);
@@ -34,6 +40,7 @@ function ProfileCard({code}:{code:string}){
     try{
       const {data,error}=await supabase.rpc('open_profile_link',{link_code:code,request_connection:send});
       if(error)throw error;
+      if(send)void client.invalidateQueries({queryKey:requestKey(user?.id)});
       setCard(data as Card|null);setFailed(false);
     }catch{setFailed(true);}
     finally{setBusy(false);}
@@ -45,5 +52,8 @@ function ProfileCard({code}:{code:string}){
   return <><Avatar name={card.name||card.username||'?'} src={card.photo?.startsWith(import.meta.env.VITE_SUPABASE_URL+'/storage/v1/object/public/')?card.photo:null} size="xl" className="mx-auto"/>
     <div><h2 className="text-xl font-bold break-words">{card.name||card.username}</h2><p className="text-muted-foreground break-words">@{card.username}</p></div>
     <p className="text-sm">{statusText[card.state]}</p>
-    {card.state==='available'&&<Button onClick={()=>read(true)}>Send friend request</Button>}</>;
+    {card.state==='available'&&<Button onClick={()=>read(true)}>Send friend request</Button>}
+    {card.state==='incoming'&&<Button onClick={()=>navigate('/',{state:{connect:'requests'}})}>Review request</Button>}
+    {card.state==='accepted'&&<Button onClick={()=>navigate('/',{state:{connect:'contacts'}})}>Open contacts</Button>}
+    {card.state!=='self'&&<ConnectSafety source="profile" token={code} onBlocked={()=>navigate('/',{replace:true})}/>}</>;
 }

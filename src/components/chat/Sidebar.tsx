@@ -1,5 +1,6 @@
+import {SignOutButton} from './SignOutButton';
 import {
-  Contact, Download, Link2, LogOut, Mic, Moon, Phone, Radio, Settings,
+  Contact, Download, Link2, Mic, Moon, Phone, Radio, Settings,
   Sun, UserRoundPlus, Users, type LucideIcon,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -13,6 +14,7 @@ import { BrandMark } from '@/components/BrandMark';
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  onReviewOutbox: () => void;
   onOpenContacts: () => void;
   onOpenCreateGroup: () => void;
   onOpenCreateChannel: () => void;
@@ -27,6 +29,7 @@ interface SidebarProps {
 export function Sidebar({
   open,
   onClose,
+  onReviewOutbox,
   onOpenContacts,
   onOpenCreateGroup,
   onOpenCreateChannel,
@@ -37,7 +40,7 @@ export function Sidebar({
   onOpenRecordings,
   onOpenDownloaded
 }: SidebarProps) {
-  const { profile, signOut } = useAuth();
+  const { profile } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pendingCount } = useFriendRequests();
   const darkMode = theme === 'dark';
@@ -120,9 +123,7 @@ export function Sidebar({
           </nav>
           <Separator />
           <div className="p-2">
-            <button type="button" className="sg-sidebar-row text-destructive hover:bg-destructive/10" onClick={async () => { await signOut(); onClose(); }}>
-              <LogOut aria-hidden />Sign out
-            </button>
+            <SignOutButton close={onClose} review={onReviewOutbox}/>
           </div>
         </div>
       </SheetContent>

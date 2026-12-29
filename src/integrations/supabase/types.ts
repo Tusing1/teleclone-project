@@ -1168,6 +1168,8 @@ export type Database = {
         Args: { invite_code: string }
         Returns: Json
       }
+      study_connect: { Args: { op: string; args?: Json }; Returns: Json }
+      study_move_files: { Args: { op: string; originals?: string[] }; Returns: Json }
       manage_profile_link: { Args: { action: string }; Returns: string }
       open_profile_link: {
         Args: { link_code: string; request_connection?: boolean }

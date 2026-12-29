@@ -24,7 +24,8 @@ export default function Invite() {
 
     if (!user) {
       // Store invite code and redirect to auth
-      console.log('🔗 No user found, storing invite code in session:', code);
+      sessionStorage.removeItem('pendingQuiz');
+      sessionStorage.removeItem('pendingProfile');
       sessionStorage.setItem('pendingInviteCode', code || '');
       navigate('/auth');
       return;
@@ -40,7 +41,6 @@ export default function Invite() {
       return;
     }
 
-    console.log('🔗 Validating invite code:', code);
     setLoading(true);
 
     try {
@@ -51,14 +51,12 @@ export default function Invite() {
       );
 
       if (linkError) {
-        console.error('❌ Database error fetching invite:', linkError);
         setError('Database error validating invite link');
         setLoading(false);
         return;
       }
 
       if (!result) {
-        console.warn('⚠️ Invite link not found in database:', code);
         setError('This invite link does not exist or has been deleted');
         setLoading(false);
         return;
@@ -68,7 +66,6 @@ export default function Invite() {
       const conversation = result.conversation;
       const isMember = result.is_member;
 
-      console.log('✅ Found invite link:', inviteLink);
 
       // Check if link is active
       if (!inviteLink.is_active) {
@@ -81,7 +78,6 @@ export default function Invite() {
       if (inviteLink.expires_at) {
         const expiryDate = new Date(inviteLink.expires_at);
         const now = new Date();
-        console.log('📅 Checking expiry:', { expiryDate, now, isExpired: expiryDate < now });
         if (expiryDate < now) {
           setError(`This invite link expired on ${expiryDate.toLocaleDateString()} at ${expiryDate.toLocaleTimeString()}`);
           setLoading(false);
@@ -116,7 +112,6 @@ export default function Invite() {
       });
       setLoading(false);
     } catch (err) {
-      console.error('Error validating invite:', err);
       setError('Something went wrong. Please try again.');
       setLoading(false);
     }
@@ -148,7 +143,6 @@ export default function Invite() {
 
       navigate('/', { state: { conversationId: result.conversation_id } });
     } catch (err: any) {
-      console.error('Error joining:', err);
       const message = err?.message || err?.details || 'Failed to join. Please try again.';
       toast.error(message);
       setJoining(false);

@@ -13,6 +13,11 @@ test('profile links only use the exact site and a random v4 fragment',()=>{
  const {profileCode,profileBase}=compile('lib/profileLinks.ts');
  const code='600f7c3a-63b5-4ef2-bb5d-f3334315fc51';
  assert.equal(profileCode(profileBase+code),code);
+ const {invitationPath}=compile('lib/profileLinks.ts');
+ assert.equal(profileCode('https://www.studdybuddyapp.com/profile#'+code),code);
+ assert.equal(invitationPath('https://studdybuddyapp.com/quiz#'+code),'/quiz#'+code);
+ assert.equal(invitationPath('https://www.studdybuddyapp.com/invite/Hello-01'),'/invite/Hello-01');
+ for(const url of ['https://studdybuddyapp.com.invalid/quiz#'+code,'https://studdybuddyapp.com/quiz?token='+code,'http://studdybuddyapp.com/profile#'+code,'https://studdybuddyapp.com/reset-password#'+code]) assert.equal(invitationPath(url),null);
  for(const link of [profileBase+'a',profileBase+code+'?ref=x',profileBase+code+'#',profileBase.replace('.com','.com.invalid')+code,profileBase.replace('https','http')+code,profileBase.replace('#','?code=')+code])assert.equal(profileCode(link),null);
 });
 test('saved files migrate without network access and survive a fresh offline reader for the same account',async()=>{

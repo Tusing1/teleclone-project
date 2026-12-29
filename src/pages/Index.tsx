@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/chat/EmptyState';
 import { ChatView } from '@/components/chat/ChatView';
 const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then(module => ({ default: module.NewChatDialog })));
 import { Sidebar } from '@/components/chat/Sidebar';
+const ConnectHub = lazy(() => import('@/components/chat/ConnectHub').then(m=>({default:m.ConnectHub})));
 const ProfileLinksDialog = lazy(() => import('@/components/chat/ProfileLinksDialog').then(module => ({ default: module.ProfileLinksDialog })));
 const CreateGroupDialog = lazy(() => import('@/components/chat/CreateGroupDialog').then(module => ({ default: module.CreateGroupDialog })));
 const CreateChannelDialog = lazy(() => import('@/components/chat/CreateChannelDialog').then(module => ({ default: module.CreateChannelDialog })));
@@ -77,6 +78,7 @@ export default function Index() {
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(()=>lastScreen(user?.id));
   const [showNewChat, setShowNewChat] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [connectOpen,setConnectOpen]=useState(false);
   const [showInviteFriends, setShowInviteFriends] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [showCreateChannel, setShowCreateChannel] = useState(false);
@@ -108,7 +110,8 @@ export default function Index() {
   const [forwardDialogMessage, setForwardDialogMessage] = useState<MessageWithSender | null>(null);
   const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(null);
   const [showInterestsOnboarding, setShowInterestsOnboarding] = useState(false);
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
+  const [reviewOutbox,setReviewOutbox]=useState(false);
 
   // Discussion group navigation state
   const [discussionContext, setDiscussionContext] = useState<{
@@ -125,7 +128,13 @@ export default function Index() {
 
   // Handle invite code from navigation state
   useEffect(() => {
-    const state = location.state as { inviteCode?: string; conversationId?: string } | null;
+    const state = location.state as { inviteCode?: string; conversationId?: string; connect?:string } | null;
+    if(state?.connect){
+      if(state.connect==='requests')setShowFriendRequests(true);
+      if(state.connect==='contacts')setShowNewChat(true);
+      if(state.connect==='hub')setConnectOpen(true);
+      window.history.replaceState({}, document.title);
+    }
     if (state?.inviteCode) {
       setPendingInviteCode(state.inviteCode);
       // Clear the state
@@ -150,15 +159,6 @@ export default function Index() {
     navigator.serviceWorker?.addEventListener('message', listener);
     return () => navigator.serviceWorker?.removeEventListener('message', listener);
   }, [location.search]);
-
-  // Handle mandatory interests onboarding
-  useEffect(() => {
-    if (!authLoading && user && profile) {
-      if (!profile.interests || profile.interests.length < 3) {
-        setShowInterestsOnboarding(true);
-      }
-    }
-  }, [authLoading, user, profile]);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768);
@@ -335,6 +335,7 @@ export default function Index() {
         <Sidebar
           open={showSidebar}
           onClose={() => setShowSidebar(false)}
+          onReviewOutbox={()=>{setReviewOutbox(true);setShowSettings(true)}}
           onOpenContacts={() => setShowNewChat(true)}
           onOpenCreateGroup={() => setShowCreateGroup(true)}
           onOpenCreateChannel={() => setShowCreateChannel(true)}
@@ -377,7 +378,7 @@ export default function Index() {
             onUnarchive={handleUnarchiveConversation}
             getUserRole={getUserRole}
             onRefresh={refetchConversations}
-            onOpenFindFriends={() => friendRequestsCount ? setShowFriendRequests(true) : setShowInviteFriends(true)}
+            onOpenFindFriends={() => setConnectOpen(true)}
             onOpenSavedMessages={handleOpenSavedMessages}
             onOpenMessageFriends={() => setShowNewChat(true)}
             onOpenEditProfile={() => setShowEditProfile(true)}
@@ -454,6 +455,10 @@ export default function Index() {
         />)}
 
 
+        {connectOpen&&<ConnectHub close={()=>setConnectOpen(false)}
+          profile={()=>{setConnectOpen(false);setShowInviteFriends(true)}}
+          requests={()=>{setConnectOpen(false);setShowFriendRequests(true)}}
+          interests={()=>{setConnectOpen(false);setShowInterestsOnboarding(true)}}/>}
         {showInviteFriends && (<ProfileLinksDialog
           open={showInviteFriends}
           onClose={() => setShowInviteFriends(false)}
@@ -515,9 +520,10 @@ export default function Index() {
 
         {showSettings && (<SettingsDialog
           open={showSettings}
-          onClose={() => setShowSettings(false)}
-          onEditProfile={() => { setShowSettings(false); setShowEditProfile(true); }}
-          onOpenDownloads={() => { setShowSettings(false); setShowDownloaded(true); }}
+          startPlanner={reviewOutbox}
+          onClose={() => {setReviewOutbox(false);setShowSettings(false)}}
+          onEditProfile={() => { setReviewOutbox(false); setShowSettings(false); setShowEditProfile(true); }}
+          onOpenDownloads={() => { setReviewOutbox(false); setShowSettings(false); setShowDownloaded(true); }}
         />)}
 
         {browserUrl && (<InAppBrowser
@@ -526,13 +532,13 @@ export default function Index() {
           onClose={() => setBrowserUrl(null)}
         />)}
         </Suspense>
-        {/* Interests Onboarding - Mandatory */}
-        {user && (
-          <InterestsOnboarding
-            open={showInterestsOnboarding}
+        {/* Optional interests from Connect */}
+        {user && showInterestsOnboarding && (
+          <InterestsOnboarding initial={profile?.interests||[]}
+            open={showInterestsOnboarding} onSkip={()=>setShowInterestsOnboarding(false)}
             onComplete={() => {
               setShowInterestsOnboarding(false);
-              window.location.reload(); // Refresh to get updated profile
+              void refreshProfile();
             }}
             userId={user.id}
           />

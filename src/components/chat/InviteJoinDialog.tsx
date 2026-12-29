@@ -54,14 +54,12 @@ export function InviteJoinDialog({ open, onClose, inviteCode, onJoined }: Invite
       );
 
       if (linkError) {
-        console.error('❌ Database error validating invite:', linkError);
         setError('Error connecting to group service');
         setLoading(false);
         return;
       }
 
       if (!result) {
-        console.warn('⚠️ Invite link not found:', inviteCode);
         setError('This invite link is invalid or has been deleted');
         setLoading(false);
         return;
@@ -116,7 +114,6 @@ export function InviteJoinDialog({ open, onClose, inviteCode, onJoined }: Invite
       });
       setLoading(false);
     } catch (err) {
-      console.error('Error validating invite:', err);
       setError('Something went wrong. Please try again.');
       setLoading(false);
     }
@@ -146,7 +143,6 @@ export function InviteJoinDialog({ open, onClose, inviteCode, onJoined }: Invite
       onJoined(result.conversation_id);
       onClose();
     } catch (err: any) {
-      console.error('Error joining:', err);
       // Extract error message from Postgres error if available
       const message = err.message || err.details || 'Failed to join. Please try again.';
       toast.error(message);

@@ -1,3 +1,4 @@
+import {ConnectSafety} from './ConnectSafety';
 import { useRef, useState } from 'react';
 import { UserPlus, Check, X, MessageSquare, Clock, Loader2 } from 'lucide-react';
 import {
@@ -20,16 +21,16 @@ interface FriendRequestsDialogProps {
 }
 
 export function FriendRequestsDialog({ open, onClose, onOpenConversation }: FriendRequestsDialogProps) {
-  const { incomingRequests, loading, acceptRequest, rejectRequest } = useFriendRequests();
+  const { incomingRequests, loading, error, refetch, pendingCount, acceptRequest, rejectRequest } = useFriendRequests();
 
   const lock = useRef(false);
   const [busy,setBusy] = useState(false);
-  const handleAccept = async (requestId: string) => {
+  const handleAccept = async (requestId: string,accept=true) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
-      const conversationId = await acceptRequest(requestId);
+      const conversationId = await (accept?acceptRequest(requestId):rejectRequest(requestId));
       if (conversationId) {
         onOpenConversation(conversationId);
         onClose();
@@ -53,7 +54,9 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-96">
+        {error&&<Button variant="secondary" onClick={()=>void refetch()}>Requests may be out of date. Refresh</Button>}
+        {pendingCount>incomingRequests.length&&<p>Showing the latest {incomingRequests.length} of {pendingCount} requests.</p>}
+        <ScrollArea className="max-h-[60dvh] [&>div]:max-h-[60dvh]">
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -61,7 +64,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
           ) : incomingRequests.length === 0 ? (
             <div className="text-center py-12">
               <UserPlus className="h-12 w-12 mx-auto mb-3 text-muted-foreground opacity-50" />
-              <p className="text-muted-foreground">No pending requests</p>
+              <p className="text-muted-foreground">{error?'Couldn’t load requests':'No pending requests'}</p>
               <p className="text-xs text-muted-foreground mt-1">
                 When someone sends you a request, it will appear here
               </p>
@@ -92,6 +95,7 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                       </div>
                     </div>
 
+                    {request.quiz&&<p className="text-sm font-medium text-primary">Passed your study quiz</p>}
                     {request.message && (
                       <div className="bg-background/50 rounded-lg p-3">
                         <div className="flex items-start gap-2">
@@ -117,12 +121,13 @@ export function FriendRequestsDialog({ open, onClose, onOpenConversation }: Frie
                         size="sm"
                         className="flex-1"
                         disabled={busy}
-                        onClick={() => rejectRequest(request.id)}
+                        onClick={() => handleAccept(request.id,false)}
                       >
                         <X className="h-4 w-4 mr-1" />
                         Decline
                       </Button>
                     </div>
+                    <ConnectSafety source="request" token={request.id}/>
                   </div>
                 );
               })}

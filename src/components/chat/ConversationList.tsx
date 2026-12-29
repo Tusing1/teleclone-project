@@ -6,7 +6,7 @@ import { useChatTools } from '@/hooks/useChatTools';
 import { android } from '@/lib/android';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Archive, ArchiveRestore, ArrowLeft, Bookmark, CheckCheck, Image as ImageIcon, Link2,
+  Archive, ArchiveRestore, ArrowLeft, Bookmark, CheckCheck, Image as ImageIcon,
   LockKeyhole, Menu, MessageCircle, MoreVertical, Paperclip, PenLine, Radio, RefreshCw,
   Search, Settings, Trash2, UserRoundPlus, Users, X,
 } from 'lucide-react';
@@ -421,12 +421,12 @@ export function ConversationList({
         <button type="button" aria-current="page" onClick={() => {choose('all');setSearching(false);setQuery('');}}>
           <MessageCircle aria-hidden className="fill-primary/15" /><span className="sg-dock-label">Chats</span>
         </button>
-        <button type="button" onClick={onOpenFindFriends} aria-label={pendingLikesCount ? 'Friend requests' : 'Share my profile'}>
+        <button type="button" onClick={onOpenFindFriends} aria-label={pendingLikesCount ? 'Connect, '+pendingLikesCount+' requests' : 'Connect'}>
           <span className="relative">
-            {pendingLikesCount ? <UserRoundPlus aria-hidden /> : <Link2 aria-hidden />}
+            <UserRoundPlus aria-hidden />
             {pendingLikesCount > 0 && <span className="sg-count absolute -right-3 -top-1.5 ring-2 ring-card">{pendingLikesCount > 99 ? '99+' : pendingLikesCount}</span>}
           </span>
-          <span className="sg-dock-label">{pendingLikesCount ? 'Requests' : 'Connect'}</span>
+          <span className="sg-dock-label">Connect</span>
         </button>
         <button type="button" onClick={onOpenMessageFriends || onNewChat} className="sg-compose" aria-label="New message">
           <PenLine aria-hidden />

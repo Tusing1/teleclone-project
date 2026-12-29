@@ -13,6 +13,8 @@ import { OutboxRunner } from '@/components/chat/Planner';
 import { OfflineReader } from "./components/chat/OfflineReader";
 import Index from "./pages/Index";
 import { useState, lazy, Suspense } from "react";
+import { InvitationEvents } from './components/chat/InvitationEvents';
+const StudyQuiz=lazy(()=>import('./pages/StudyQuiz'));
 const SharedProfile = lazy(() => import("./pages/SharedProfile"));
 import Auth from "./pages/Auth";
 const Install = lazy(() => import("./pages/Install"));
@@ -58,11 +60,13 @@ const App = () => (
               <LocalAccess>
               <OutboxRunner />
               <AndroidEvents />
+              {android&&<InvitationEvents/>}
               <IncomingCallListener />
               <Suspense fallback={<LaunchScreen/>}>
               <Routes>
                 {CallPreview && <Route path="/__call-preview" element={<Suspense fallback={null}><CallPreview /></Suspense>} />}
                 <Route path="/" element={<AccountInbox />} />
+                <Route path="/quiz" element={<StudyQuiz/>} />
                 <Route path="/profile" element={<SharedProfile />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/invite/:code" element={<Invite />} />

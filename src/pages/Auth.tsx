@@ -49,6 +49,9 @@ export default function Auth() {
 
   useEffect(() => {
     if (user) {
+      const quiz=sessionStorage.getItem('pendingQuiz');
+      sessionStorage.removeItem('pendingQuiz');
+      if(quiz&&validCode(quiz)){navigate('/quiz#'+quiz,{replace:true});return;}
       const pending=sessionStorage.getItem('pendingProfile');
       sessionStorage.removeItem('pendingProfile');
       if(pending && validCode(pending)){navigate('/profile#'+pending,{replace:true});return;}

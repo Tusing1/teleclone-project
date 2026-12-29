@@ -1,3 +1,4 @@
+import {MoveDownloads} from './MoveDownloads';
 import { PhoneLock,DataOptions } from './DeviceOptions';
 import { ChatKeyTransfer } from './ChatKeyTransfer';
 import { isNative } from '@/lib/mobile';
@@ -34,14 +35,15 @@ import { useTheme } from '@/hooks/useTheme';
 import { useNavigate } from 'react-router-dom';
 
 interface SettingsDialogProps {
+  startPlanner?: boolean;
   open: boolean;
   onClose: () => void;
   onEditProfile?: () => void;
   onOpenDownloads?: () => void;
 }
 
-export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }: SettingsDialogProps) {
-  const [page,setPage] = useState<'planner'|'storage'|'calls'|'key'|'safety'|'alerts'|'health'|null>(null);
+export function SettingsDialog({ startPlanner, open, onClose, onEditProfile, onOpenDownloads }: SettingsDialogProps) {
+  const [page,setPage] = useState<'planner'|'storage'|'calls'|'key'|'safety'|'alerts'|'health'|null>(startPlanner?'planner':null);
   const { user, profile } = useAuth();
   const recent=useRecentEnabled(user?.id);
   const { getCacheStats } = useFileCache();
@@ -165,6 +167,7 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
             <p className="text-xs text-muted-foreground">Lowering the limit won’t remove saved downloads. {isNative ? 'Android keeps offline files in private app storage. Clearing app data or uninstalling removes them.' : 'Clearing browser data or running out of site storage can remove downloads.'}</p>
             {!isNative && quotaMB !== null && quotaMB < budget * 1024 && <p className="text-xs text-amber-600">Your browser currently allows less than this limit ({Math.round(quotaMB)} MB total site quota).</p>}
             <Button variant="outline" className="w-full" onClick={onOpenDownloads}>View downloaded files</Button>
+              <MoveDownloads/>
           </section>}
           {page==='calls' && <section className="space-y-4">
             

@@ -1,0 +1,14 @@
+[
+  {
+    "target": {
+      "package_name": "com.studygram.app.preview",
+      "sha256_cert_fingerprints": [
+        "02:0D:1B:2B:6E:CE:C0:A6:49:82:D4:5F:CB:79:5C:6F:7A:08:59:98:F9:AB:58:85:21:B4:A7:BF:DD:F7:A1:9F"
+      ],
+      "namespace": "android_app"
+    },
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ]
+  }
+]

@@ -11,7 +11,7 @@ test('diagnostics accepts enumerated summaries only and purges expired counts',a
  let allowed=true;
  const env={RATE:{limit:async()=>({success:allowed})},HEALTH:{prepare:sql=>({bind:(...args)=>({run:()=>db.prepare(sql).run(...args)}),run:()=>db.prepare(sql).run()})}};
  const origin='https://localhost';
- const event={kind:'render',platform:'android',version:'1.9.9'};
+ const event={kind:'render',platform:'android',version:'2.0.0'};
  const send=async(data=event,source=origin,extra='')=>{
    const body=JSON.stringify(data);
    const r=await worker.fetch(new Request('https://example.invalid/count'+extra,{method:'POST',body,headers:{Origin:source,'Content-Type':'application/json','Content-Length':String(body.length)}}),env);
@@ -41,7 +41,7 @@ test('no event data leaves the device until opt in, no retroactive or private co
  exported.reportIssue('private content');const event=new Event('unhandledrejection');event.reason='token and private URL';
  target.dispatchEvent(event);target.dispatchEvent(event);
  assert.equal(sent.length,1);assert.equal(sent[0].credentials,'omit');assert.equal(sent[0].referrerPolicy,'no-referrer');
- assert.deepEqual(JSON.parse(sent[0].body),{platform:'web',version:'1.9.9',kind:'promise'});
+ assert.deepEqual(JSON.parse(sent[0].body),{platform:'web',version:'2.0.0',kind:'promise'});
  assert.ok(!JSON.stringify([...store]).includes('private'));
  exported.setSharing(false);exported.reportIssue('render');assert.equal(sent.length,1);
  assert.equal(exported.diagnostics().length,3);exported.clearReports();assert.equal(exported.diagnostics().length,0);

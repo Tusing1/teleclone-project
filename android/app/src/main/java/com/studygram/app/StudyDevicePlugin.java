@@ -87,9 +87,10 @@ public class StudyDevicePlugin extends Plugin {
     @PluginMethod public void shareProfile(PluginCall call) {
         try {
             String code=java.util.UUID.fromString(call.getString("code")).toString();
+            boolean quiz=Boolean.TRUE.equals(call.getBoolean("quiz",false));
             Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT,"https://studdybuddyapp.com/profile#"+code);
-            getActivity().startActivity(Intent.createChooser(share,"Share my StudyGram profile"));
+                .putExtra(Intent.EXTRA_TEXT,quiz?"https://studdybuddyapp.com/quiz#"+code:"https://studdybuddyapp.com/profile#"+code);
+            getActivity().startActivity(Intent.createChooser(share,quiz?"Share study quiz":"Share my StudyGram profile"));
             call.resolve();
         } catch(Exception error) { call.reject("Copy your link instead."); }
     }

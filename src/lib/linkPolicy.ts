@@ -8,7 +8,7 @@ export function internalAppPath(value: string, origin: string): string | null {
   if (!safe) return null;
   const url = new URL(safe);
   if (url.origin !== origin && !(STUDYGRAM_HOSTS.includes(url.hostname) && !url.port)) return null;
-  if (!/^\/(?:auth|install|help|privacy|profile)?\/?$/.test(url.pathname) && !/^\/invite\/[^/]+\/?$/.test(url.pathname)) return null;
+  if (!/^\/(?:auth|install|help|privacy|profile|quiz)?\/?$/.test(url.pathname) && !/^\/invite\/[^/]+\/?$/.test(url.pathname)) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
