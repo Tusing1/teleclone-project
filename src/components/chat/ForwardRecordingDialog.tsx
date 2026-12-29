@@ -1,3 +1,4 @@
+import {fileLabel} from '@/lib/media';
 import type { ConversationWithDetails } from '@/types/chat';
 import type { Recording } from '@/hooks/useRecordings';
 import { useAuth } from '@/hooks/useAuth';
@@ -20,7 +21,7 @@ export function ForwardRecordingDialog({
 }: ForwardRecordingDialogProps) {
   const { user } = useAuth();
   if (!open || !recording || !user) return null;
-  const preview = recording.recording_title || recording.livestream_title || 'Recording';
+  const preview = fileLabel(recording.recording_title || recording.livestream_title || 'Recording');
 
   const handleForward = async (conversationId: string) => {
     const { error } = await supabase.from('messages').insert({

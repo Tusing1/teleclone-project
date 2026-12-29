@@ -1,0 +1,9 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "studygram-link-previews",
+  "main": "index.ts",
+  "compatibility_date": "2026-10-08",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ratelimits": [{ "name": "PREVIEW_RATE", "namespace_id": "6100901", "simple": { "limit": 60, "period": 60 } }]
+}

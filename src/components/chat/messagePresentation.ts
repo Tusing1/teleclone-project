@@ -1,5 +1,5 @@
 import type { Message } from '@/types/chat';
-import { mediaKind } from '@/lib/media';
+import { fileLabel,mediaKind } from '@/lib/media';
 
 // Historical forwards have a text prefix, including a placeholder on uncaptioned files.
 // Strip only the exact transport markers for display. Keep the stored text untouched.
@@ -15,7 +15,7 @@ export function displayMessage(message: Message) {
   const duplicateTitle = kind === 'audio' && !!title &&
     (body === '🎙️ ' + title || (forwarded && body === 'Recording: ' + title));
 
-  return { forwarded, voice, text: placeholder || voice || duplicateTitle ? '' : body, kind };
+  return { forwarded, voice, text: placeholder || voice || duplicateTitle ? '' : kind==='audio' && (body===message.file_name || /^(?:🎙️ |Recording: )/.test(body)) ? fileLabel(body) : body, kind };
 }
 
 function attachmentType(type: string, url: string | null, name: string | null) {

@@ -34,3 +34,23 @@ test('long press opens once, consumes the tap and leaves scrolling and controls 
   dispose();
   assert.equal(timer,null);
 });
+
+test('auto scroll, search and pinned messages move just the thread, never the app shell',()=>{
+  const source=readFileSync(new URL('../src/lib/threadScroll.ts',import.meta.url),'utf8');
+  const api={};
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:api});
+  const list={scrollTop:0,scrollHeight:2325,clientHeight:556,getBoundingClientRect:()=>({top:163}),
+    scrollTo({top}){this.scrollTop=top;}};
+  const row={closest:q=>q==='[data-thread-scroll]'?list:null,getBoundingClientRect:()=>({top:363,height:36}),
+    scrollIntoView(){assert.fail('Do not scroll the outer shell');}};
+  api.scrollToLatest(list);
+  assert.equal(list.scrollTop,2325);
+  list.scrollTop=800;
+  api.centerMessage(row);
+  assert.equal(list.scrollTop,740);
+  for(const name of ['ChatView','DiscussionView']){
+    const code=readFileSync(new URL('../src/components/chat/'+name+'.tsx',import.meta.url),'utf8');
+    assert.match(code,/data-thread-scroll className="relative /);
+    assert.doesNotMatch(code,/scrollIntoView/);
+  }
+});

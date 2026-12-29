@@ -11,6 +11,7 @@
 }
 .sg-thread-row { scroll-margin-block: 16px; border-radius: 16px; }
 .sg-found { background-color:hsl(var(--primary)/.15); outline: 2px solid hsl(var(--primary)/.45); }
+.sg-message-row, .sg-message { position: relative; }
 .sg-message {
   border-radius: 17px;
   box-shadow: 0 1px 2px hsl(231 25% 12%/.10);
@@ -28,6 +29,25 @@
   .sg-message-row:hover .sg-message-tools { opacity: 1; }
 }
 .sg-message-tools:focus-visible, .sg-message-tools[data-state="open"] { opacity: 1; }
+/* The long-press target is the row itself. Keep a real Radix trigger as
+   an anchor and an accessible keyboard/screen-reader alternative. */
+@media (hover:none), (pointer:coarse) {
+  .sg-open-chat { padding-inline-end: 14px; }
+  .sg-hold-options:not(:focus-visible) {
+    position:absolute;
+    inset-inline-end:10px;
+    top:50%;
+    width:1px;
+    height:1px;
+    min-width:0;
+    min-height:0;
+    padding:0;
+    clip-path:inset(50%);
+    overflow:hidden;
+    opacity:0;
+    pointer-events:none;
+  }
+}
 .sg-pref-row { display:flex; align-items:center; gap: 12px; width:100%; min-height:54px; padding:8px 12px; text-align:left; }
 .sg-pref-row:is(button):hover { background:hsl(var(--secondary)); }
 .sg-pref-row:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:-2px; }

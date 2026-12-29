@@ -12,7 +12,7 @@ export function useLongPress() {
     onPointerDown(e) {
       cancel();
       suppress.current = null;
-      if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button,input,textarea,a,audio,video,[role="menu"]')) return;
+      if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button:not([data-hold-file]),input,textarea,a:not([data-hold-link]),audio,video,[role="menu"]')) return;
       const node = e.currentTarget;
       hold.current = {x:e.clientX,y:e.clientY,timer:window.setTimeout(() => {
         suppress.current = node;
@@ -26,7 +26,7 @@ export function useLongPress() {
     },
     onPointerUp:cancel, onPointerCancel:cancel, onPointerLeave:cancel,
     onContextMenu(e) {
-      if ((e.target as Element).closest('input,textarea,a,[role="menu"]')) return;
+      if ((e.target as Element).closest('input,textarea,a:not([data-hold-link]),[role="menu"]')) return;
       e.preventDefault();
       cancel();
       suppress.current = e.currentTarget;

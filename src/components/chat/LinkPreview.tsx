@@ -1,47 +1,79 @@
-import { useState, useEffect, useRef } from 'react';
-import { ExternalLink, Globe } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ExternalLink, Image as Picture } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { extractMessageUrls } from '@/lib/messageLinks';
+import { publicPreviewUrl } from '@/lib/linkPolicy';
 import { basicLinkPreview, loadLinkPreview } from '@/lib/linkPreview';
 import { useAuth } from '@/hooks/useAuth';
 
-export function LinkPreview({ url, className, onOpenBrowser }: { url: string; className?: string; onOpenBrowser?: (url: string) => void }) {
-  const { user } = useAuth();
+interface Props {
+  url: string;
+  className?: string;
+  onOpenBrowser?: (url: string) => void;
+  encrypted?: boolean;
+  saver?: boolean;
+  readOnly?: boolean;
+}
+
+export function LinkPreview({ url, className, onOpenBrowser, encrypted, saver, readOnly }: Props) {
+  const { user, offlineOwner } = useAuth();
+  const owner = user?.id || offlineOwner;
   const [preview, setPreview] = useState(() => basicLinkPreview(url));
+  const [requested, setRequested] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [faviconError, setFaviconError] = useState(false);
   const anchor = useRef<HTMLAnchorElement>(null);
+  const allowNetwork = !readOnly && !saver && (!encrypted || requested);
+
   useEffect(() => {
     let active = true;
-    setPreview(basicLinkPreview(url)); setImageError(false); setFaviconError(false);
-    // Only request metadata near the viewport, never for the entire chat history.
+    let visible = false;
+    const load = () => {
+      if (!visible) return;
+      void loadLinkPreview(url, { owner, encrypted, allowNetwork })
+        .then(data => { if (active) setPreview(data); }).catch(() => {});
+    };
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        void loadLinkPreview(url).then(data => { if (active) setPreview(data); }).catch(() => {});
-      }
+      visible = entries.some(entry => entry.isIntersecting);
+      if (visible) load();
     }, { rootMargin: '100px' });
     if (anchor.current) observer.observe(anchor.current);
-    return () => { active = false; observer.disconnect(); };
-  }, [url, user?.id]);
-  useEffect(() => { setImageError(false); setFaviconError(false); }, [preview?.image, preview?.favicon]);
+    if (allowNetwork) window.addEventListener('online', load);
+    return () => {
+      active = false;
+      observer.disconnect();
+      window.removeEventListener('online', load);
+    };
+  }, [url, owner, encrypted, allowNetwork]);
+  useEffect(() => { setImageError(false); }, [preview?.image]);
   if (!preview) return null;
-  return <a ref={anchor} href={preview.url} target={onOpenBrowser ? undefined : '_blank'} rel="noopener noreferrer"
-    onClick={event => { if (onOpenBrowser) { event.preventDefault(); onOpenBrowser(url); } }}
-    className={cn('block overflow-hidden rounded-2xl border border-border/40 bg-secondary/30 transition-colors hover:bg-secondary/50 group', className)}>
-    {preview.image && !imageError && <div className="relative aspect-[1.91/1] bg-secondary/50 overflow-hidden">
-      <img src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" className={cn('w-full h-full transition-transform duration-300 group-hover:scale-[1.02]', preview.siteName === 'StudyGram' ? 'object-contain p-5' : 'object-cover')} onError={() => setImageError(true)} />
-    </div>}
-    <div className="p-3 flex items-start gap-3">
-      <div className="shrink-0 w-9 h-9 rounded-xl bg-secondary flex items-center justify-center overflow-hidden">
-        {preview.favicon && !faviconError ? <img src={preview.favicon} alt="" loading="lazy" referrerPolicy="no-referrer" className="w-5 h-5 object-contain" onError={() => setFaviconError(true)} /> : <Globe className="w-5 h-5 text-sky-400" />}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-xs text-sky-500 mb-1"><span className="truncate">{preview.siteName}</span><ExternalLink className="w-3 h-3 shrink-0" /></div>
-        <p className="text-sm font-medium line-clamp-2">{preview.title}</p>
-        {preview.description && <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{preview.description}</p>}
-      </div>
+
+  const destination = new URL(url);
+  const host = destination.host.replace(/^www\./, '');
+  const showRequest = encrypted && !readOnly && !saver && !requested && !preview.image && publicPreviewUrl(url);
+  return (
+    <div className={cn('w-[20rem] max-w-full overflow-hidden rounded-xl border border-border/50 bg-card text-card-foreground', className)}>
+      <a ref={anchor} data-hold-link draggable={false} href={readOnly ? undefined : url} target={onOpenBrowser ? undefined : '_blank'}
+        rel="noopener noreferrer" title={url}
+        onClick={event => { if (!readOnly && onOpenBrowser) { event.preventDefault(); onOpenBrowser(url); } }}
+        className="flex min-w-0 items-stretch gap-2.5 p-2 text-left hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+        <span className="relative grid w-[32%] max-w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-gradient-to-br from-primary/25 to-primary/5 text-2xl font-bold text-primary" aria-hidden>
+          {preview.image && !imageError ? (
+            <img src={preview.image} alt="" draggable={false} decoding="async" onError={() => setImageError(true)}
+              className={cn('pointer-events-none absolute inset-0 size-full', preview.iconOnly ? 'object-contain p-2' : 'object-cover')} />
+          ) : host[0]?.toUpperCase()}
+        </span>
+        <span className="flex h-[5.5rem] min-w-0 flex-1 flex-col justify-center gap-1">
+          <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-primary">
+            <span className="truncate" dir="rtl"><bdi dir="ltr">{destination.protocol === 'http:' && 'http://'}{host}</bdi></span>
+            {!readOnly && <ExternalLink aria-hidden className="size-3 shrink-0" />}
+          </span>
+          <bdi className="line-clamp-2 text-sm font-semibold leading-[1.18rem]">{preview.title}</bdi>
+          {preview.description && <bdi className="line-clamp-1 text-xs text-muted-foreground">{preview.description}</bdi>}
+        </span>
+      </a>
+      {showRequest && (
+        <button type="button" className="flex min-h-11 w-full items-center justify-center gap-2 border-t text-sm font-medium text-primary hover:bg-primary/5"
+          onClick={() => setRequested(true)}><Picture className="size-4" aria-hidden />Load link preview</button>
+      )}
     </div>
-  </a>;
+  );
 }
-export function extractUrls(text: string): string[] { return extractMessageUrls(text); }

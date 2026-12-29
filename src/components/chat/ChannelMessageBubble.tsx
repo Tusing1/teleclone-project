@@ -104,7 +104,7 @@ export function ChannelMessageBubble({
         <div className="ml-auto flex flex-wrap items-center justify-end text-muted-foreground">
           <span className="mx-1 inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-4 tabular-nums">
             <Eye className="size-3.5" aria-hidden />
-            <span>{views >= 1000 ? (views / 1000).toFixed(1) + 'K' : views}<span className="sr-only"> views</span></span>
+            <span aria-label={views+" views"}>{views >= 1000 ? (views / 1000).toFixed(1) + 'K' : views}</span>
             <time dateTime={message.created_at} className="ml-1">
               {new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </time>

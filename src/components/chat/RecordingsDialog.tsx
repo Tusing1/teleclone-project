@@ -1,3 +1,4 @@
+import {fileLabel} from '@/lib/media';
 import { MediaViewer } from './MediaViewer';
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -135,7 +136,7 @@ export function RecordingsDialog({ open, onClose, onForwardRecording }: Recordin
                   {/* Info */}
                   <div className="flex-1 min-w-[8rem]">
                     <h4 className="font-medium truncate">
-                      {getRecordingTitle(rec)}
+                      {fileLabel(getRecordingTitle(rec))}
                     </h4>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mt-1">
                       <span className="flex items-center gap-1">

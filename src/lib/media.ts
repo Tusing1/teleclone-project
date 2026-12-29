@@ -7,3 +7,11 @@ export function mediaKind(name: string, url = '') {
   if (['txt', 'md', 'csv'].includes(extension || '')) return 'text';
   return 'file';
 }
+
+// Cosmetic only. Always keep the original key, MIME type and file name in storage.
+export function fileLabel(name:string){
+  if(!/\.webm\s*$/i.test(name))return name;
+  const title=name.replace(/(?:\.webm)+\s*$/i,'').trim();
+  if(/^voice_\d+$/i.test(title))return 'Voice message';
+  return title || 'Recording';
+}

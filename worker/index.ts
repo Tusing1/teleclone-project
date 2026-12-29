@@ -2,7 +2,7 @@ import { isPublicAddress, publicPreviewUrl } from '../src/lib/linkPolicy';
 
 declare const HTMLRewriter: any;
 type Env = {
-  ASSETS: { fetch: (request: Request) => Promise<Response> };
+  ASSETS?: { fetch: (request: Request) => Promise<Response> };
   PREVIEW_RATE: { limit: (value: { key: string }) => Promise<{ success: boolean }> };
 };
 const AUTH_ORIGIN = 'https://plhzfgfrlxywxaccewyh.supabase.co';
@@ -16,7 +16,7 @@ export async function validateDestination(value: string, signal: AbortSignal, fe
   const host = new URL(safe).hostname;
   const answers = await Promise.all(['A', 'AAAA'].map(async type => {
     const response = await fetcher(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=${type}`, {
-      headers: { Accept: 'application/dns-json' }, signal, redirect: 'error', credentials: 'omit',
+      headers: { Accept: 'application/dns-json' }, signal, redirect: 'manual', credentials: 'omit',
     });
     if (!response.ok) throw new Error('DNS unavailable');
     const result = await response.json() as { Status?: number; Answer?: { type: number; data: string }[] };
@@ -28,12 +28,12 @@ export async function validateDestination(value: string, signal: AbortSignal, fe
   return safe;
 }
 
-export async function fetchPage(value: string, signal: AbortSignal, fetcher = fetch): Promise<{ response: Response; url: string }> {
+export async function fetchPage(value: string, signal: AbortSignal, fetcher = fetch, accept = 'text/html'): Promise<{ response: Response; url: string }> {
   let next = value;
   for (let hop = 0; hop < 4; hop++) {
     const url = await validateDestination(next, signal, fetcher);
     // Never forward StudyGram cookies, authorization, or a user's browser headers.
-    const response = await fetcher(url, { signal, redirect: 'manual', credentials: 'omit', headers: { Accept: 'text/html', 'User-Agent': 'StudyGram-LinkPreview/1.0' } });
+    const response = await fetcher(url, { signal, redirect: 'manual', credentials: 'omit', headers: { Accept: accept, 'User-Agent': 'StudyGram-LinkPreview/1.0' } });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
       await response.body?.cancel();
@@ -69,11 +69,44 @@ export async function limitedHtml(response: Response): Promise<string> {
   } finally { await reader.cancel(); }
 }
 
+// Fetch the picture here so a pasted link cannot make each reader's phone
+// contact a tracking pixel or follow an unchecked redirect on their own network.
+const MAX_IMAGE = 512 * 1024;
+export async function inlineThumbnail(response: Response): Promise<string | undefined> {
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if (!response.ok || !type || !/^image\/(?:png|jpeg|webp|gif|avif|x-icon|vnd\.microsoft\.icon)$/.test(type)
+    || Number(response.headers.get('content-length')) > MAX_IMAGE) {
+    await response.body?.cancel();
+    return;
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  let binary = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (binary.length + value.length > MAX_IMAGE) return;
+      for (let i = 0; i < value.length; i += 8192) binary += String.fromCharCode(...value.subarray(i, i + 8192));
+    }
+  } finally { await reader.cancel(); }
+  return binary ? 'data:' + type + ';base64,' + btoa(binary) : undefined;
+}
+
+function decodeEntities(text: string) {
+  const named: Record<string,string> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’' };
+  return text.replace(/&(#[0-9]{1,7}|#x[\da-f]{1,6}|[a-z]+);/gi, (raw, key: string) => {
+    if (!key.startsWith('#')) return named[key.toLowerCase()] ?? raw;
+    const n = key[1].toLowerCase() === 'x' ? parseInt(key.slice(2),16) : Number(key.slice(1));
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : raw;
+  });
+}
+
 export async function extractPreview(html: string, url: string) {
-  const tags: Record<string, string> = {};
+  const tags: Record<string, string> = Object.create(null);
   let title = '';
   let icon = '';
-  const clean = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().slice(0, max);
+  const clean = (text: string, max: number) => decodeEntities(text).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
   const rewrite = new HTMLRewriter()
     .on('meta', { element(element: any) {
       const key = (element.getAttribute('property') || element.getAttribute('name') || '').toLowerCase();
@@ -82,29 +115,29 @@ export async function extractPreview(html: string, url: string) {
     } })
     .on('title', { text(chunk: any) { title += chunk.text; } })
     .on('link', { element(element: any) {
-      if (/^(?:shortcut )?icon$/i.test(element.getAttribute('rel') || '') && !icon) icon = element.getAttribute('href') || '';
+      const rel = element.getAttribute('rel') || '';
+      if (/^apple-touch-icon$/i.test(rel) || (!icon && /^(?:shortcut )?icon$/i.test(rel))) icon = element.getAttribute('href') || '';
     } });
   await rewrite.transform(new Response(html)).text();
-  const asset = (value: string) => { try { return value ? publicPreviewUrl(new URL(value, url).href) : null; } catch { return null; } };
+  const asset = (value: string) => { try { return value ? publicPreviewUrl(new URL(decodeEntities(value), url).href) : null; } catch { return null; } };
   return {
-    url,
-    siteName: clean(tags['og:site_name'] || new URL(url).hostname, 100),
     title: clean(tags['og:title'] || tags['twitter:title'] || title || new URL(url).hostname, 200),
     description: clean(tags['og:description'] || tags['twitter:description'] || tags.description || '', 300),
-    image: asset(tags['og:image'] || tags['twitter:image'] || '') || undefined,
+    image: [tags['og:image:secure_url'], tags['og:image'], tags['og:image:url'], tags['twitter:image'], tags['twitter:image:src']]
+      .map(asset).find(Boolean) || undefined,
     favicon: asset(icon || '/favicon.ico') || undefined,
   };
 }
 
 export async function handleRequest(request: Request, env: Env, ctx: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
-    if (new URL(request.url).pathname !== '/api/link-preview') return env.ASSETS.fetch(request);
+    if (new URL(request.url).pathname !== '/api/link-preview') return env.ASSETS ? env.ASSETS.fetch(request) : json({ error: 'Not found' }, 404);
     if (request.method !== 'POST') return json({ error: 'Use POST' }, 405);
     const authorization = request.headers.get('authorization') || '';
     const apikey = request.headers.get('apikey') || '';
     if (!/^Bearer \S+$/.test(authorization) || !apikey || apikey.length > 2048) return json({ error: 'Sign in required' }, 401);
     const signal = AbortSignal.timeout(10000);
     try {
-      const auth = await fetch(`${AUTH_ORIGIN}/auth/v1/user`, { headers: { authorization, apikey }, redirect: 'error', signal });
+      const auth = await fetch(`${AUTH_ORIGIN}/auth/v1/user`, { headers: { authorization, apikey }, redirect: 'manual', signal });
       if (!auth.ok) return json({ error: 'Sign in required' }, 401);
       const user = await auth.json() as { id?: string };
       if (!user.id) return json({ error: 'Sign in required' }, 401);
@@ -128,24 +161,48 @@ export async function handleRequest(request: Request, env: Env, ctx: { waitUntil
       if (typeof value !== 'string' || !publicPreviewUrl(value)) return json({ error: 'Public HTTPS links only' }, 400);
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(publicPreviewUrl(value)!));
       const hash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-      const cacheKey = new Request(`${new URL(request.url).origin}/__preview-cache/v1/${hash}`);
+      const cacheKey = new Request(`${new URL(request.url).origin}/__preview-cache/v3/${hash}`);
       const cache = (caches as unknown as { default: Cache }).default;
       const cached = await cache.match(cacheKey);
       if (cached) return json(await cached.json());
-      const page = await fetchPage(value, signal);
-      const preview = await extractPreview(await limitedHtml(page.response), page.url);
-      // Resolve asset hosts too: untrusted HTML must not point thumbnails at local services.
-      for (const key of ['image', 'favicon'] as const) {
-        if (preview[key]) { try { await validateDestination(preview[key]!, signal); } catch { preview[key] = undefined; } }
+      const source = new URL(value);
+      const video = /^(?:(?:www|m)\.)?youtube\.com$/.test(source.hostname)
+        ? source.searchParams.get('v') || source.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/)?.[1]
+        : source.hostname === 'youtu.be' ? source.pathname.slice(1) : null;
+      const poster = video && /^[\w-]{11}$/.test(video) ? 'https://i.ytimg.com/vi/' + video + '/hqdefault.jpg' : undefined;
+      let preview: { title: string; description?: string; image?: string; favicon?: string; thumbnail?: string; iconOnly?: boolean };
+      try {
+        const page = await fetchPage(value, signal);
+        preview = await extractPreview(await limitedHtml(page.response), page.url);
+      } catch (error) {
+        if (!poster) throw error;
+        preview = { title: 'YouTube video' };
       }
-      ctx.waitUntil(cache.put(cacheKey, Response.json(preview, { headers: { 'Cache-Control': 'public, max-age=86400' } })));
-      return json(preview);
+      const picture = poster || preview.image;
+      const icon = preview.favicon;
+      delete preview.image;
+      delete preview.favicon;
+      for (const candidate of [picture, icon]) {
+        if (!candidate || signal.aborted) continue;
+        try {
+          const asset = await fetchPage(candidate, signal, fetch, 'image/png,image/jpeg,image/webp,image/avif,image/*');
+          preview.thumbnail = await inlineThumbnail(asset.response);
+          if (preview.thumbnail) {
+            preview.iconOnly = candidate !== picture;
+            break;
+          }
+        } catch { /* A missing or blocked image must not hide a useful page title. */ }
+      }
+      const { title, description, thumbnail, iconOnly } = preview;
+      const card = { title, description, thumbnail, iconOnly };
+      ctx.waitUntil(cache.put(cacheKey, Response.json(card, { headers: { 'Cache-Control': 'public, max-age=86400' } })));
+      return json(card);
     } catch { return json({ error: 'Preview unavailable' }, 422); }
 }
 
 export default {
   async fetch(request: Request, env: Env, ctx: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
-    if (new URL(request.url).pathname !== '/api/link-preview') return env.ASSETS.fetch(request);
+    if (new URL(request.url).pathname !== '/api/link-preview') return env.ASSETS ? env.ASSETS.fetch(request) : json({ error: 'Not found' }, 404);
     const origin = request.headers.get('origin');
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: 'Origin not allowed' }, 403);
     const response = request.method === 'OPTIONS' ? new Response(null, { status: 204 }) : await handleRequest(request, env, ctx);

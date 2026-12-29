@@ -1,3 +1,5 @@
+import {fileLabel} from '@/lib/media';
+import {scrollToLatest,centerMessage} from '@/lib/threadScroll';
 import { useSessionHistory } from '@/hooks/useSessionHistory';
 import { callTimeline } from '@/lib/callHistory';
 import { sessionNotice } from '@/lib/sessionNotice';
@@ -116,7 +118,6 @@ export function ChatView({
   const [isJoiningCall, setIsJoiningCall] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
   const [isStreamMinimized, setIsStreamMinimized] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const [searching,setSearching] = useState(false);
   const [away,setAway] = useState(false);
   useEffect(()=>{
@@ -300,19 +301,19 @@ export function ChatView({
 
   useLayoutEffect(() => {
     const container = scrollContainer.current;
+    if(!visible || !container?.clientHeight)return;
     if (historyScroll.current !== null && !loadingOlder && container) {
       container.scrollTop += container.scrollHeight - historyScroll.current;
       historyScroll.current = null;
     } else if (historyScroll.current === null) {
       const newestId = timeline.at(-1)?.id || null;
-      const nearBottom = !container || container.scrollHeight - container.scrollTop - container.clientHeight < 160;
       if (container && reading.current && lastMessageId.current) {
         const target=document.getElementById(reading.current.id);
         if (target && container.contains(target)) container.scrollTop+=target.getBoundingClientRect().top-container.getBoundingClientRect().top-reading.current.top;
-      } else if (newestId !== lastMessageId.current && (nearBottom || !lastMessageId.current)) messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      } else if (newestId !== lastMessageId.current) scrollToLatest(container);
       lastMessageId.current = newestId;
     }
-  }, [timeline, loadingOlder]);
+  }, [timeline, loadingOlder,visible]);
 
   const reactionIds = messages.map(m => m.id).join(',');
   useEffect(() => {
@@ -458,7 +459,7 @@ export function ChatView({
 
   return (
     <div className={cn(
-      "flex flex-col h-full min-h-0 relative overflow-hidden bg-chat-bg text-foreground"
+      "flex flex-col h-full min-h-0 relative overflow-clip bg-chat-bg text-foreground"
     )}>
       {isInCall && activeCall && !isChannel && (
       <Suspense fallback={<div role="status" className="flex h-full items-center justify-center bg-background text-muted-foreground">Opening session…</div>}><CallView
@@ -658,7 +659,7 @@ export function ChatView({
 
       <NowPlayingBar onOpenSource={source => navigate('/', { state: { conversationId: source.conversationId } })} />
       {isChannel && pinned && <div className="flex items-center gap-2 border-b border-border bg-primary/10 px-4 py-2">
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setShowPinned(true)}><span className="block text-xs font-semibold text-primary">Pinned message</span><span className="block truncate text-sm">{pinned.content || pinned.file_name || 'Attachment'}</span></button>
+        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setShowPinned(true)}><span className="block text-xs font-semibold text-primary">Pinned message</span><span className="block truncate text-sm">{pinned.file_url?fileLabel(pinned.content || pinned.file_name || 'Attachment'):pinned.content}</span></button>
         {isAdminOrOwner && <Button variant="ghost" size="sm" disabled={pinBusy} onClick={() => void changePin(null)}>Unpin</Button>}
       </div>}
       {pinned && <Dialog open={showPinned} onOpenChange={setShowPinned}>
@@ -667,18 +668,18 @@ export function ChatView({
           <ChannelMessageBubble message={pinned} reactions={reactions[pinned.id] || []} onToggleReaction={emoji => void toggleReaction(pinned.id, emoji)} sourceName={displayName} onOpenBrowser={onOpenBrowser} onOpenComments={conversation.linked_discussion_id ? () => { setShowPinned(false); onNavigateToDiscussion?.(conversation.linked_discussion_id!, pinned); } : undefined} />
           <Button variant="secondary" onClick={() => {
             const node = document.getElementById(`message-${pinned.id}`);
-            if (node) { setShowPinned(false); node.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            if (node) { setShowPinned(false); centerMessage(node,'smooth'); }
             else toast.info('This post is older than the loaded history. Read it here, or load earlier messages to locate it.');
           }}>Locate in history</Button>
         </DialogContent>
       </Dialog>}
       {/* Messages */}
       <ChatPlanner chat={conversation.id} open={planner} close={()=>setPlanner(false)} onPlan={canSendMessages&&messageText.trim()?handleSend:undefined}/>
-      <div className="sg-paper relative flex min-h-0 flex-1 flex-col">
+      <div className="sg-paper relative flex min-h-0 flex-1 flex-col overflow-clip">
       {(!online || (messagesError && messages.length>0)) && <button type="button" disabled={!online} onClick={()=>void refetch()} className="z-10 w-full bg-accent p-1.5 text-center text-xs text-foreground">
         {!online ? (messages.length ? 'Offline · Showing saved messages' : 'Offline') : 'Couldn’t refresh · Tap to retry'}
       </button>}
-      <div ref={scrollContainer} className="flex-1 overflow-y-auto overscroll-contain py-3" onScroll={event=>{
+      <div ref={scrollContainer} data-thread-scroll className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain py-3" onScroll={event=>{
         const node=event.currentTarget;
         const distance=node.scrollHeight-node.scrollTop-node.clientHeight;
         setAway(distance>240);
@@ -817,13 +818,12 @@ export function ChatView({
                 {renderMessage()}
               </div>;
             })}
-            <div ref={messagesEndRef} />
           </div>
         )}
       </div>
 
       {away && <Button aria-label="Go to latest message" size="icon" variant="secondary"
-        onClick={()=>messagesEndRef.current?.scrollIntoView({block:'end'})}
+        onClick={()=>scrollToLatest(scrollContainer.current)}
         className="absolute bottom-3 right-4 size-11 rounded-full border bg-card text-primary shadow-md"><ChevronDown className="size-6"/></Button>}
       </div>
       {/* Typing Indicator */}

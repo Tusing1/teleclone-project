@@ -1,73 +1,116 @@
+import { Capacitor } from '@capacitor/core';
 import { get, set } from 'idb-keyval';
 import { supabase } from '@/integrations/supabase/client';
 import { publicPreviewUrl, STUDYGRAM_HOSTS } from './linkPolicy';
 import { safeWebUrl } from './messageLinks';
 
 export interface LinkPreviewData {
-  url: string; title?: string; description?: string; image?: string; favicon?: string; siteName?: string;
+  url: string;
+  title: string;
+  description?: string;
+  image?: string;
+  iconOnly?: boolean;
 }
+interface Options { owner?: string; encrypted?: boolean; allowNetwork?: boolean }
+type Entry = { url: string; at: number; data: LinkPreviewData };
 const pending = new Map<string, Promise<LinkPreviewData>>();
 const DAY = 86400000;
 let cacheWrites = Promise.resolve();
+
 export function basicLinkPreview(value: string): LinkPreviewData | null {
   const safe = safeWebUrl(value);
   if (!safe) return null;
   const url = new URL(safe);
-  const hostname = url.hostname.replace(/^www\./, '');
-  if (STUDYGRAM_HOSTS.includes(url.hostname) && !url.port) return {
-    url: safe, siteName: 'StudyGram', title: 'StudyGram — study together',
-    description: 'Share knowledge, share your profile, and stay connected.',
-    image: '/brand/studygram-512.png', favicon: '/brand/studygram-32.png',
+  if (STUDYGRAM_HOSTS.includes(url.hostname) && !url.port && url.protocol === 'https:') return {
+    url: safe, title: url.pathname === '/profile' ? 'StudyGram profile' : 'StudyGram — study together',
+    image: '/brand/studygram-512.png', iconOnly: true,
   };
-  const preview: LinkPreviewData = { url: safe, siteName: hostname, title: url.pathname === '/' ? hostname : decodePath(url.pathname),
-    favicon: publicPreviewUrl(safe) ? `${url.origin}/favicon.ico` : undefined };
-  if (hostname === 'youtube.com' || hostname === 'youtu.be' || hostname === 'm.youtube.com') {
-    const id = hostname === 'youtu.be' ? url.pathname.slice(1) : url.searchParams.get('v') || url.pathname.match(/^\/(?:shorts|embed)\/([^/]+)/)?.[1];
-    if (id && /^[\w-]{11}$/.test(id)) preview.image = `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
-    preview.siteName = 'YouTube';
-  }
-  return preview;
+  let title = url.pathname.slice(1);
+  try { title = decodeURIComponent(title); } catch { /* Keep the original escaped path. */ }
+  title = title.replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/\/+$/,'').replace(/\//g, ' › ');
+  if (/^(?:(?:www|m)\.)?youtube\.com$|^youtu\.be$/.test(url.hostname)) title = 'YouTube video';
+  return { url: safe, title: (title || 'Open website').slice(0, 160) };
 }
-function decodePath(path: string): string { try { return decodeURIComponent(path.slice(1)).split('/').join(' › '); } catch { return path.slice(1); } }
 
-export async function loadLinkPreview(value: string): Promise<LinkPreviewData> {
+function endpoint() {
+  // A native token must never be sent to a shared link or configurable website.
+  const { origin, hostname } = window.location;
+  if (hostname === 'localhost' && Capacitor.isNativePlatform()) {
+    return 'https://studygram-link-previews.juliustusing1.workers.dev/api/link-preview';
+  }
+  if (origin === 'https://studdybuddyapp.com' || origin === 'https://www.studdybuddyapp.com') return '/api/link-preview';
+}
+
+// Do not put the remote picture URL in an <img>. Only accept bounded inline
+// raster data from our preview service, then store a much smaller static copy.
+export async function smallPicture(image: unknown): Promise<string | undefined> {
+  if (typeof image !== 'string' || image.length > 700000 ||
+      !/^data:image\/(?:png|jpeg|gif|webp|avif|x-icon|vnd\.microsoft\.icon);base64,[a-z0-9+/]+=*$/i.test(image)) return;
+  try {
+    const img = new Image();
+    img.src = image;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    const ratio = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const result = canvas.toDataURL('image/webp', 0.8);
+    if (result.length < 150000) return result;
+  } catch { /* A corrupt picture should not hide the page title. */ }
+}
+
+export async function loadLinkPreview(value: string, options: Options = {}): Promise<LinkPreviewData> {
   const basic = basicLinkPreview(value);
   if (!basic) throw new Error('Unsupported link');
   const publicUrl = publicPreviewUrl(value);
-  if (!publicUrl || STUDYGRAM_HOSTS.includes(new URL(value).hostname)) return basic;
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) return basic;
-  const key = `link-previews:v1:${session.user.id}`;
-  const requestKey = `${key}:${publicUrl}`;
+  if (!publicUrl || basic.image || (options.encrypted && !options.allowNetwork)) return basic;
+  const network = options.allowNetwork !== false && navigator.onLine;
+  const session = network || (!options.owner && options.allowNetwork !== false) ? (await supabase.auth.getSession()).data.session : null;
+  const owner = options.owner || session?.user.id;
+  if (!owner || (session && session.user.id !== owner)) return basic;
+  const key = 'link-previews:v2:' + owner;
+  const requestKey = JSON.stringify([key, !!options.encrypted, network, basic.url]);
   if (pending.has(requestKey)) return pending.get(requestKey)!;
   const job = (async () => {
-    let cached: { url: string; at: number; data: LinkPreviewData }[] = [];
-    try { cached = await get(key) || []; } catch { /* storage may be unavailable */ }
+    let cached: Entry[] = [];
+    if (!options.encrypted) {
+      try { cached = await get(key) || []; } catch { /* Storage may be unavailable. */ }
+    }
     const match = cached.find(item => item.url === publicUrl);
-    if (match && (Date.now() - match.at < DAY || !navigator.onLine)) return match.data;
-    if (!navigator.onLine) return basic;
+    // Always navigate to the original link, even on a cache hit for another fragment.
+    const fallback = match ? { ...match.data, url: basic.url } : basic;
+    if (!network || !session || (match && Date.now() - match.at < DAY)) return fallback;
     try {
-      // Never send a native session token to a configurable or external website.
-      if (!STUDYGRAM_HOSTS.includes(window.location.hostname) || window.location.hostname === 'studygram-palace.lovable.app') return basic;
-      const endpoint = '/api/link-preview';
-      const response = await fetch(endpoint, {
-        method: 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(12000),
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+      const api = endpoint();
+      if (!api) return fallback;
+      const response = await fetch(api, {
+        method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
         body: JSON.stringify({ url: publicUrl }),
       });
-      if (!response.ok) return match?.data || basic;
+      if (!response.ok) return fallback;
       const result = await response.json();
-      const data: LinkPreviewData = { ...basic };
-      for (const field of ['title', 'description', 'siteName'] as const) if (typeof result[field] === 'string') data[field] = result[field].slice(0, 300);
-      for (const field of ['image', 'favicon'] as const) if (typeof result[field] === 'string' && publicPreviewUrl(result[field])) data[field] = result[field];
+      const data = { ...basic };
+      if (typeof result.title === 'string' && result.title.trim() && result.title !== new URL(publicUrl).hostname) data.title = result.title.slice(0, 200);
+      if (typeof result.description === 'string') data.description = result.description.slice(0, 300);
+      data.image = await smallPicture(result.thumbnail);
+      data.iconOnly = result.iconOnly === true;
+      if (options.encrypted) return data;
       const write = cacheWrites.then(async () => {
-        const latest = await get(key) || [];
-        await set(key, [{ url: publicUrl, at: Date.now(), data }, ...latest.filter(item => item.url !== publicUrl)].slice(0, 100));
+        const latest: Entry[] = await get(key) || [];
+        // Strip the fragment from the stored copy too.
+        const entry = { url: publicUrl, at: Date.now(), data: { ...data, url: publicUrl } };
+        let remaining = 3000000;
+        const items = [entry, ...latest.filter(item => item.url !== publicUrl)].slice(0, 100);
+        await set(key, items.filter(item => (remaining -= item.data.image?.length || 0) >= 0));
       });
       cacheWrites = write.catch(() => {});
       await cacheWrites;
       return data;
-    } catch { return match?.data || basic; }
+    } catch { return fallback; }
   })();
   pending.set(requestKey, job);
   try { return await job; } finally { pending.delete(requestKey); }

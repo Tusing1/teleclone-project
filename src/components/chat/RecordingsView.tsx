@@ -1,3 +1,4 @@
+import {fileLabel} from '@/lib/media';
 import { DownloadedFilesDialog } from './DownloadedFilesDialog';
 import { MediaViewer } from './MediaViewer';
 import { ForwardPicker } from './ForwardPicker';
@@ -279,7 +280,7 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
                                                     <div className="flex items-center justify-between gap-2 mb-1">
                                                         <div className="flex items-center gap-2 min-w-0">
                                                             <h3 className="font-semibold text-foreground truncate text-base">
-                                                                {recording.title}
+                                                                {fileLabel(recording.title)}
                                                             </h3>
                                                             {getTypeBadge(recording.type)}
                                                         </div>
@@ -315,7 +316,7 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
 
                                                     <ChannelAudioPlayer
                                                         url={recording.url}
-                                                        title={recording.title}
+                                                        title={fileLabel(recording.title)}
                                                         fileName={recording.file_name}
                                                         source={{ conversationId: recording.conversation_id, messageId: recording.type === 'voice_message' ? recording.id : undefined, label: conversations.find(conversation => conversation.id === recording.conversation_id)?.name || 'Conversation' }}
                                                         className="rounded-xl bg-secondary/80"
@@ -332,7 +333,7 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
             </div>
 
             {forwardRecording && (
-                <ForwardPicker title="Forward recording" preview={forwardRecording.title}
+                <ForwardPicker title="Forward recording" preview={fileLabel(forwardRecording.title)}
                     conversations={conversations} onClose={() => setForwardRecording(null)} onSend={handleForward} />
             )}
         </>

@@ -1,3 +1,4 @@
+import {centerMessage} from '@/lib/threadScroll';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ export function ThreadSearch({messages,onClose,hasOlder,loadingOlder,showOlder}:
     if(!id) return;
     const el=document.getElementById('message-'+id);
     if(!el) return;
-    el.scrollIntoView({block:'center',behavior:'instant'});
+    centerMessage(el);
     el.classList.add('sg-found');
     return ()=>el.classList.remove('sg-found');
   },[id]);

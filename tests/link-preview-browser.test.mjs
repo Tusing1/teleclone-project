@@ -9,7 +9,7 @@ function compile(file, imports = {}, globals = {}) {
   const module = { exports: {} };
   const source = readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll('import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY', '"public-test-key"');
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText,
-    { module, exports: module.exports, require: name => imports[name], URL, Request, Response, AbortSignal, TextDecoder, TextEncoder, crypto: webcrypto, ...globals });
+    { module, exports: module.exports, require: name => imports[name], URL, Request, Response, AbortSignal, TextDecoder, TextEncoder, btoa, crypto: webcrypto, ...globals });
   return module.exports;
 }
 const links = compile('../src/lib/messageLinks.ts');
@@ -107,13 +107,68 @@ test('native browser only opens validated links on a native platform', async () 
   assert.equal(calls.length, 1); assert.equal(calls[0].presentationStyle, 'fullscreen');
 });
 
-test('own previews have the real logo and favicon; YouTube paths validate video IDs', () => {
+test('cards show the local StudyGram logo and never load third-party URLs as pictures', async () => {
   const previews = compile('../src/lib/linkPreview.ts', { './messageLinks': links, './linkPolicy': policy });
-  const own = previews.basicLinkPreview('https://studdybuddyapp.com/');
-  assert.equal(own.siteName, 'StudyGram'); assert.equal(own.favicon, '/brand/studygram-32.png'); assert.equal(own.image, '/brand/studygram-512.png');
-  assert.match(previews.basicLinkPreview('https://youtube.com/shorts/abcdefghijk').image, /abcdefghijk\/hqdefault.jpg$/);
-  assert.equal(previews.basicLinkPreview('https://youtu.be/too-short').image, undefined);
-  assert.equal(previews.basicLinkPreview('https://github.com/ionic-team').favicon, 'https://github.com/favicon.ico');
+  assert.equal(previews.basicLinkPreview('https://studdybuddyapp.com/').image, '/brand/studygram-512.png');
+  for (const value of ['https://youtube.com/shorts/abcdefghijk', 'https://github.com/', 'https://studdybuddyapp.com.evil.org']) {
+    assert.equal(previews.basicLinkPreview(value).image, undefined);
+    assert.equal(await previews.smallPicture(value), undefined);
+  }
+  assert.equal(await previews.smallPicture('data:image/svg+xml;base64,AAAA'), undefined);
+});
+
+test('card layout removes standalone URLs once, keeps captions, Meet shortcuts, email and excess links', () => {
+  const card = links.messageCards('Week 4\nhttps://nursesrevisionuganda.com\nwww.example.org/abc\nhttps://example.net/notes', true);
+  assert.equal(card.text, 'Week 4\nhttps://example.net/notes');
+  assert.equal(card.urls.join(','), 'https://nursesrevisionuganda.com/,https://www.example.org/abc');
+  assert.equal(links.messageCards('nursesrevisionuganda.com', true).text, '');
+  assert.equal(links.messageCards('https://meet.google.com/abc-defg-hij', true).urls.length, 0);
+  assert.equal(links.messageCards('a@example.org filename.webm 1.0.3', false).urls.length, 0);
+  const line = 'Read https://en.wikipedia.org/wiki/Pressure_(physics).';
+  assert.equal(links.messageCards(line, false).text, line);
+  assert.equal(links.messageCards(line, false).urls[0], line.slice(5, -1));
+});
+
+test('no automatic fetch for sensitive links or meeting codes', () => {
+  for (const tail of ['?jwt=x', '?pwd=x', '?key=x', '?sig=x', '/auth/callback', '/invite/123', '/reset-password', '/unsubscribe/x']) {
+    assert.equal(policy.publicPreviewUrl('https://example.org' + tail), null);
+  }
+  assert.equal(policy.publicPreviewUrl('https://meet.google.com/abc-defg-hij'), null);
+});
+
+test('image proxy limits streamed size, rejects HTML and SVG, and sends raster data inline', async () => {
+  const w = worker();
+  const pic = (value, type = 'image/png') => new Response(value, { headers: { 'content-type': type } });
+  assert.equal(await w.inlineThumbnail(pic('abc')), 'data:image/png;base64,YWJj');
+  assert.equal(await w.inlineThumbnail(pic('abc', 'image/svg+xml')), undefined);
+  assert.equal(await w.inlineThumbnail(pic('abc', 'text/html')), undefined);
+  assert.equal(await w.inlineThumbnail(pic('a'.repeat(512 * 1024 + 1))), undefined);
+});
+
+test('native previews use only the pinned endpoint, skip private chats by default and never persist a private request', async () => {
+  let calls = 0;
+  const store = new Map();
+  const location = { hostname: 'localhost', origin: 'https://localhost' };
+  const api = compile('../src/lib/linkPreview.ts', {
+    './messageLinks': links, './linkPolicy': policy,
+    '@capacitor/core': { Capacitor: { isNativePlatform: () => true } },
+    'idb-keyval': { get: async key => store.get(key), set: async (key, value) => store.set(key, value) },
+    '@/integrations/supabase/client': { supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: 'one' }, access_token: 'private-test-token' } } }) } } },
+  }, { navigator: { onLine: true }, window: { location }, fetch: async (url, options) => {
+    assert.equal(url, 'https://studygram-link-previews.juliustusing1.workers.dev/api/link-preview');
+    assert.equal(options.redirect,'error'); assert.equal(options.credentials,'omit');
+    assert.equal(options.body, JSON.stringify({url:'https://example.org/'}));
+    calls++;
+    return Response.json({ title: 'Class notes', url: 'https://evil.org', thumbnail: 'https://tracker.example.org/pixel' });
+  } });
+  const url = 'https://example.org/#secret';
+  for (const opts of [{ encrypted: true }, { allowNetwork: false }, { owner: 'another' }]) await api.loadLinkPreview(url, opts);
+  assert.equal(calls, 0);
+  const privateCard = await api.loadLinkPreview(url, { encrypted: true, allowNetwork: true });
+  assert.equal(calls, 1); assert.equal(store.size, 0); assert.equal(privateCard.url, url); assert.equal(privateCard.image, undefined);
+  location.hostname = 'lookalike.org'; location.origin = 'https://lookalike.org';
+  await api.loadLinkPreview(url);
+  assert.equal(calls, 1);
 });
 
 test('preview metadata is reused offline and never crosses account caches or persists credentials', async () => {
@@ -123,14 +178,15 @@ test('preview metadata is reused offline and never crosses account caches or per
     './messageLinks': links, './linkPolicy': policy,
     'idb-keyval': { get: async key => store.get(key), set: async (key, value) => store.set(key, value) },
     '@/integrations/supabase/client': { supabase: { auth: { getSession: async () => ({ data: { session: { user: { id: account }, access_token: 'private-test-token' } } }) } } },
-  }, { navigator, window: { location: { hostname: 'studdybuddyapp.com' } }, fetch: async (url, options) => {
+  }, { navigator, window: { location: { hostname: 'studdybuddyapp.com', origin: 'https://studdybuddyapp.com' } }, fetch: async (url, options) => {
     requests++; assert.equal(url, '/api/link-preview'); assert.equal(options.headers.Authorization, 'Bearer private-test-token');
     return Response.json({ title: 'Real page title', description: 'Description', image: 'javascript:alert(1)', favicon: 'https://127.0.0.1/icon.png' });
   } });
   const loaded = await previews.loadLinkPreview('https://github.com/ionic-team');
-  assert.equal(loaded.title, 'Real page title'); assert.equal(loaded.image, undefined); assert.equal(loaded.favicon, 'https://github.com/favicon.ico');
+  assert.equal(loaded.title, 'Real page title'); assert.equal(loaded.image, undefined); assert.equal(loaded.favicon, undefined);
   navigator.onLine = false;
   assert.equal((await previews.loadLinkPreview('https://github.com/ionic-team')).title, 'Real page title');
+  assert.equal((await previews.loadLinkPreview('https://github.com/ionic-team#second')).url, 'https://github.com/ionic-team#second');
   account = 'other'; assert.notEqual((await previews.loadLinkPreview('https://github.com/ionic-team')).title, 'Real page title');
   assert.equal(requests, 1); assert.doesNotMatch(JSON.stringify(Array.from(store.values())), /private-test-token|public-test-key/);
 });

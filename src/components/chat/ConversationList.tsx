@@ -1,3 +1,4 @@
+import {fileLabel} from '@/lib/media';
 import { BellOff, Folder, Pin, PinOff } from 'lucide-react';
 import { sessionNotice } from '@/lib/sessionNotice';
 import { RoomOptions } from './RoomOptions';
@@ -91,7 +92,7 @@ function Preview({chat, me}: {chat: ConversationWithDetails; me?: string}) {
   return <>
     {message.sender_id === me && <span className="font-medium text-primary">You</span>}
     {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
-    <bdi className="truncate">{message.is_encrypted ? 'Encrypted message' : attachment || message.content || 'Message'}</bdi>
+    <bdi className="truncate">{message.is_encrypted ? 'Encrypted message' : attachment || (message.file_url?fileLabel(message.content || message.file_name || 'Attachment'):message.content) || 'Message'}</bdi>
   </>;
 }
 
@@ -121,7 +122,7 @@ const ConversationRow = memo(function ConversationRow({
         {...bind(() => setOpen(true))}
         role="button" tabIndex={0}
         aria-current={selected ? 'true' : undefined}
-        className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 py-2.5 pl-3.5 focus-visible:-outline-offset-2"
+        className="sg-open-chat flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 py-2.5 pl-3.5 focus-visible:-outline-offset-2"
         onClick={() => onSelect(chat.id)}
         onKeyDown={event => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -160,7 +161,7 @@ const ConversationRow = memo(function ConversationRow({
       </div>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="sg-icon-button text-muted-foreground" aria-label={'Chat options for ' + title}>
+          <button type="button" className="sg-icon-button sg-hold-options text-muted-foreground" aria-label={'Chat options for ' + title}>
             <MoreVertical aria-hidden className="size-[18px]" />
           </button>
         </DropdownMenuTrigger>

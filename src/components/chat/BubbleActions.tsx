@@ -42,8 +42,8 @@ export function BubbleActions({
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="icon" aria-label={label} title={label}
           className={cn(
-            'size-9 shrink-0 text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-primary',
-            !post && 'sg-message-tools [@media(hover:none)]:!opacity-100 hover:bg-card focus-visible:bg-card',
+            'sg-hold-options size-9 shrink-0 text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-primary',
+            !post && 'sg-message-tools hover:bg-card focus-visible:bg-card',
           )}>
           <MoreHorizontal aria-hidden className="size-[18px]" />
         </Button>

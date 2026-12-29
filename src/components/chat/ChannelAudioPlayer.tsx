@@ -1,5 +1,6 @@
+import {fileLabel} from '@/lib/media';
 import {useState,useRef,useEffect} from 'react';
-import {Check, Download, Loader2, MoreHorizontal, Pause, Play, Trash2} from 'lucide-react';
+import {Check, Download, Loader2, Pause, Play, Trash2} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import {audioTime,recordingLength,speeds} from '@/lib/audioTime';
 import {useFileCache} from '@/hooks/useFileCache';
@@ -27,7 +28,7 @@ export function ChannelAudioPlayer({url,title,fileName,channelName,duration:hint
   const position=current?.currentTime ?? getSavedPosition(url);
   const duration=current?.duration || (measured?.url===url && measured.seconds) || hint || recordingLength(durationText);
   const speed=current?.playbackSpeed ?? desired;
-  const name=/^voice_\d+(\.(webm|m4a|ogg|mp4))?$/i.test(fileName||title||'')?'Voice message':title||fileName||'Voice message';
+  const name=/^voice_\d+(\.(webm|m4a|ogg|mp4))?$/i.test(fileName||title||'')?'Voice message':fileLabel(title||fileName||'Voice message');
   const isCurrent=!!current;
   const running=!!current?.isPlaying;
   useEffect(()=>{
@@ -73,11 +74,10 @@ export function ChannelAudioPlayer({url,title,fileName,channelName,duration:hint
         <p className="truncate text-[13px] font-semibold" dir="auto">{name}</p>
         <div className="flex items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
           <span>{audioTime(position)}</span>{duration>0?<span>/ {audioTime(duration,true)}</span>:!running && <span>· Audio</span>}
-          {speed!==1 && <span className="text-primary">{speed}×</span>}
         </div>
       </div>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-9 shrink-0 rounded-full" aria-label="Audio options"><MoreHorizontal className="size-5"/></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 min-w-10 shrink-0 rounded-full bg-card/80 px-1.5 text-xs font-semibold tabular-nums text-primary" aria-label="Playback speed and offline options">{speed}×</Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           {speeds.map(rate=><DropdownMenuItem key={rate} onSelect={()=>{setDesired(rate);if(current)setSpeed(rate);}}>
             {rate===1?'Normal speed':rate+'×'}{speed===rate && <Check className="ml-auto size-4 text-primary"/>}

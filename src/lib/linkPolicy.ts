@@ -17,10 +17,11 @@ export function publicPreviewUrl(value: string): string | null {
   if (!safe || safe.length > 2048) return null;
   const url = new URL(safe);
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  if (url.protocol !== 'https:' || (url.port && url.port !== '443') || !host.includes('.') || /[:\[\]]/.test(host) || /^[\d.]+$/.test(host)) return null;
+  if (url.protocol !== 'https:' || (url.port && url.port !== '443') || !host.includes('.') || /[:[\]]/.test(host) || /^[\d.]+$/.test(host)) return null;
   if (/(^|\.)(localhost|local|internal|test|invalid|example|onion)$/.test(host)) return null;
+  if (host === 'meet.google.com' || /\/(?:reset[-_]?password|magic[-_]?link|auth\/callback|invite|confirm|unsubscribe)(?:\/|$)/i.test(url.pathname)) return null;
   for (const key of url.searchParams.keys()) {
-    if (/token|secret|password|credential|signature|api.?key|^code$|^auth$/i.test(key)) return null;
+    if (/token|secret|password|credential|signature|api.?key|^code$|^auth$|^key$|^sig$|^pwd$|^pass$|^session(_?id)?$|^jwt$|^otp$/i.test(key)) return null;
   }
   url.hash = '';
   return url.href;

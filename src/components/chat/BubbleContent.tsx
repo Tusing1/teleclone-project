@@ -2,12 +2,12 @@ import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState } from
 import { Forward, Image as ImageIcon, Play } from 'lucide-react';
 import type { MessageWithSender } from '@/types/chat';
 import { cn } from '@/lib/utils';
-import { googleMeetUrl, splitMessageLinks } from '@/lib/messageLinks';
+import { googleMeetUrl, messageCards, splitMessageLinks } from '@/lib/messageLinks';
 import { useChatTools } from '@/hooks/useChatTools';
 import {useOfflineStatus} from '@/hooks/useOfflineStatus';
 import { useLocalMedia } from '@/hooks/useLocalMedia';
 import { FilePreview } from './FilePreview';
-import { LinkPreview, extractUrls } from './LinkPreview';
+import { LinkPreview } from './LinkPreview';
 import { MediaViewer } from './MediaViewer';
 import { MeetLink } from './MeetLink';
 import type { displayMessage } from './messagePresentation';
@@ -108,9 +108,9 @@ export function BubbleContent({
   const { forwarded, text, kind } = display;
   const visual = kind === 'image' || kind === 'video';
   const url = message.file_url;
-  const previews = !prefs.saver && text && !url && (post || message.message_type === 'text')
-    ? extractUrls(text).filter(link => !groupLinks || !googleMeetUrl(link)).slice(0, 2) : [];
-  const inline = text && previews.length === 0;
+  const { text: caption, urls: previews } = text && !url && (post || message.message_type === 'text')
+    ? messageCards(text, !!groupLinks) : { text, urls: [] };
+  const inline = caption && previews.length === 0;
   const header = sender || forwarded;
 
   return <>
@@ -134,13 +134,13 @@ export function BubbleContent({
       </div>
     )}
 
-    {text && (
+    {caption && (
       <div className={cn('sg-message-text px-3 text-left', (!header || url) && 'pt-1.5', inline && stamp && 'pb-1.5')}>
-        {splitMessageLinks(text).map(({ text: part, url: link }, index) => {
+        {splitMessageLinks(caption).map(({ text: part, url: link }, index) => {
           if (!link) return post ? part : formattedPart(part);
-          if (groupLinks && googleMeetUrl(part)) return <MeetLink key={index} url={part} />;
+          if (groupLinks && googleMeetUrl(link)) return <MeetLink key={index} url={link} />;
           return (
-            <a key={index} href={link} target={onOpenBrowser ? undefined : '_blank'} rel="noopener noreferrer"
+            <a key={index} data-hold-link draggable={false} href={link} target={onOpenBrowser ? undefined : '_blank'} rel="noopener noreferrer"
               onClick={event => {
                 if (onOpenBrowser) {
                   event.preventDefault();
@@ -158,8 +158,9 @@ export function BubbleContent({
 
     {previews.length > 0 && (
       <div className="space-y-1.5 px-1.5 pt-1.5">
-        {previews.map((link, index) => (
-          <LinkPreview key={index} url={link} onOpenBrowser={onOpenBrowser}
+        {previews.map(link => (
+          <LinkPreview key={link} url={link} onOpenBrowser={onOpenBrowser}
+            saver={prefs.saver} encrypted={!!message.is_encrypted}
             className={own ? 'bg-card text-card-foreground hover:bg-secondary' : 'bg-secondary/60'} />
         ))}
       </div>

@@ -3,17 +3,17 @@
 ## Changes
 
 - Known StudyGram application routes use React Router, not an iframe or a new tab. A shared homepage link leaves the current conversation and audio intact with a short confirmation toast. Unknown paths/downloads are not falsely treated as application routes.
-- StudyGram preview cards immediately show the existing branded thumbnail and favicon. External cards request actual Open Graph/Twitter/title/description/icon metadata from the Cloudflare worker when near the viewport. YouTube image patterns remain a fallback.
-- Metadata is cached at the edge for one day and in an account-scoped IndexedDB collection capped at 100 cards. Cached text is available offline; third-party images are not guaranteed offline. This does not replace the account-scoped downloaded-file cache.
+- StudyGram links use a bundled logo. External cards show the original host. A standalone address becomes the card. Only the first two distinct eligible links receive cards. Group and channel Meet links keep a separate Join action.
+- In encrypted messages the reader must request a preview explicitly. Data saver suppresses network lookups. Public HTTPS is required, with filters for common invitation, recovery, meeting and credential links. Filters cannot identify every private URL. Do not share secrets in links.
+- An authenticated service fetches page metadata and the picture, validates redirects and limits both responses to 512 KiB each. It sends a raster image inline, with a site icon or letter as fallback. The device does not load a tracking image from a shared site. A preview is not proof of trust.
+- The service caches previews for up to one day. The device compresses the picture and stores up to 100 ordinary cards per account, with a combined picture budget of three million encoded characters. Cached cards can be read offline and persist on the device. Encrypted message previews bypass the persistent client cache. The original link, including its fragment, stays the navigation target.
 - The API accepts signed-in users verified against the existing Supabase Auth service and rate-limits requests per user. Only public HTTPS links on the default port are accepted. Credential-bearing URLs, local names, IP literals, private/reserved DNS answers, unsafe redirects, oversized bodies and non-HTML pages are refused. No client authorization or cookies are forwarded to destination sites; URLs are submitted in a POST body and edge-cache keys are hashed.
 - Destination/asset DNS records are checked before requests. Validation fails closed for ambiguous address ranges. This runs on Cloudflare's public fetch network, not inside a private network; do not move this fetch service to an intranet-capable host without DNS-pinned transport and a new SSRF review.
-- External website previews remain best effort: bot restrictions, missing metadata, hotlink protection or unavailable pages can result in a compact fallback card.
-- The web iframe viewer retains origin/mixed-content sandbox protections and clearly offers a browser fallback. It does not claim an iframe load event proves a website allowed embedding.
-- The official Capacitor Browser plugin is wired into external link handling on native platforms. Android/iOS project creation, platform synchronization, signed builds and device testing are still required. PWA/Web Clip installs are not native packages.
+- External sites may block previews. The web viewer still offers a browser fallback. Native clients use the Capacitor Browser integration.
 
 ## Deployment
 
-Cloudflare retains the two existing custom domains and static SPA assets. Only `/api/*` runs the new Worker first. No database migration or Supabase Edge Function deployment is part of this release. The legacy `create-conversation` deployed revision remains unconfirmed; the released Saved flow uses the separately verified safe RPC.
+Cloudflare serves the web endpoint at /api/link-preview on the two existing site hostnames. The native app uses the fixed studygram-link-previews.juliustusing1.workers.dev endpoint and refuses redirects. Deploy that separate service with the configuration at worker/wrangler.previews.jsonc when changing the shared Worker implementation. It has no site assets. No schema change is needed.
 
 ## Verification
 

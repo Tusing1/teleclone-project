@@ -1,3 +1,5 @@
+import {fileLabel} from '@/lib/media';
+import {scrollToLatest} from '@/lib/threadScroll';
 import { useDraft } from '@/hooks/useDraft';
 import { schedule } from '@/lib/outbox';
 import { ChatPlanner } from './Planner';
@@ -70,7 +72,6 @@ export function DiscussionView({
   const [restrictMember, setRestrictMember] = useState<{ userId: string; username: string } | null>(null);
   const [restrictReason, setRestrictReason] = useState('');
   const [isRestricted, setIsRestricted] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainer = useRef<HTMLDivElement>(null);
   const historyScroll = useRef<number | null>(null);
   const lastMessageId = useRef<string | null>(null);
@@ -140,7 +141,7 @@ export function DiscussionView({
     } else if (historyScroll.current === null) {
       const newestId = messages[messages.length - 1]?.id || null;
       const nearBottom = !container || container.scrollHeight - container.scrollTop - container.clientHeight < 160;
-      if (newestId !== lastMessageId.current && (nearBottom || !lastMessageId.current)) messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      if (newestId !== lastMessageId.current && (nearBottom || !lastMessageId.current)) scrollToLatest(container);
       lastMessageId.current = newestId;
     }
   }, [messages, loadingOlder]);
@@ -311,7 +312,7 @@ export function DiscussionView({
         {!online ? (messages.length ? 'Offline · Showing saved messages' : 'Offline') : 'Couldn’t refresh · Tap to retry'}
       </button>}
       <ChatPlanner chat={conversation.id} open={planner} close={()=>setPlanner(false)} onPlan={messageText.trim()?handleSend:undefined}/>
-      <div ref={scrollContainer} className="sg-paper min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
+      <div ref={scrollContainer} data-thread-scroll className="relative sg-paper min-h-0 flex-1 overflow-y-auto overscroll-contain py-3">
         {online && hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier comments'}</Button></div>}
         {!online && !messages.length && !loading ? (
           <div className="grid h-full place-items-center px-5"><p className="rounded-xl bg-card p-4 text-center text-sm">Reconnect to get messages for this chat.</p></div>
@@ -370,7 +371,6 @@ export function DiscussionView({
                 </div>
               );
             })}
-            <div ref={messagesEndRef} />
           </div>
         )}
       </div>
@@ -384,7 +384,7 @@ export function DiscussionView({
               Replying to {replyingTo.sender?.username || 'message'}
             </p>
             <p className="text-xs text-muted-foreground truncate">
-              {replyingTo.content || (replyingTo.file_name ? `📎 ${replyingTo.file_name}` : 'Media')}
+              {replyingTo.content || (replyingTo.file_name ? `📎 ${fileLabel(replyingTo.file_name)}` : 'Media')}
             </p>
           </div>
           <Button

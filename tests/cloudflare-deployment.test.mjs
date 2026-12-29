@@ -33,3 +33,10 @@ test('Service-worker updates are not pinned behind an immutable cache', () => {
   assert.match(headers, /\/sw\.js\s+Cache-Control: no-cache/);
   assert.match(headers, /\/push-events\.js\s+Cache-Control: no-cache/);
 });
+
+test('web pages block untrusted framing and restrict document base URLs', () => {
+  const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8');
+  assert.match(headers, /X-Frame-Options: SAMEORIGIN/);
+  assert.match(headers, /Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'/);
+  assert.match(headers, /microphone=\(self\)/);
+});
