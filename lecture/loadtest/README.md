@@ -1,5 +1,19 @@
 # StudyGram lecture capacity
 
+## 1.9.8 reliability checks
+
+All 18 local scenarios for joining, delayed signaling, recovery and the SQLite Worker runtime passed. The live pilot still has **12 total seats**, a 15-minute time limit and a separate opt-in entry point. Regular calls are still the default. [Machine-readable results](reliability.json)
+
+| Students plus a teacher | Shared IP join p95 | Separate IPs p95 | Slower shared IP p95 | Lost answer replies per test | Interrupted listeners per test | Last repair, shared / separate |
+|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 137 ms | 121 ms | 501 ms | 2 | 6 | 1.56 / 1.68 s |
+| 100 | 428 ms | 343 ms | 1,567 ms | 10 | 25 | 1.40 / 1.56 s |
+| 300 | 1,093 ms | 930 ms | 4,653 ms | 30 | 75 | 1.62 / 1.63 s |
+
+Run the reproduction steps below with RECOVERY=1 and the default simulated media delay of 12 ms. This run first discards a successful answer response for every tenth student. After the teacher invites two students to speak, every fourth student loses the teacher's receiving connection. Other incoming audio stays available. The test checks that the replacement is in the original seat, does not open a microphone and leaves no extra active subscriptions. The repair column measures time from simultaneous connection failures until the final replacement finished signaling. The groups can overlap. Each run also exercises a controller restart, permission changes and cleanup. The recovery run uses six quiet sync rounds so the single-window campus limiter still applies across all retries. No limits were increased on the live system.
+
+The separate loopback WebRTC run sent 6,150,000 synthetic Opus packets across six cases, one and three speakers at each class size. All expected packets arrived. Each 300-student case ran for 90 seconds, with 30 seconds for the smaller cases. The largest gap was 143.514 ms. Local packet counts cannot establish speech quality, first audible sound, mobile switching performance, Cloudflare capacity or production costs. Use a separate remote rehearsal with consenting testers and a measured budget before raising the seat limit.
+
 ## 1.9.0 update checks
 
 The new wait-for-change test used the actual TypeScript client and Worker with synthetic sign-in and media services. Set WATCH=1 to run this test in clients.mjs and runtime.cjs. All six app scenarios passed. The shared-address run with 300 students plus the teacher made 602 simulated backend checks over a quiet 20.099-second wait. A question change then woke the clients and forced them to reauthorize. The earlier six-second schedule with three requests per participant projected 3,010 checks over 20 seconds on average. The reduction for this quiet period is about 80%. Activity, latency and background timers change actual usage.

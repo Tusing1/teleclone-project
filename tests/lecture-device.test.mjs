@@ -28,7 +28,7 @@ function client(server,host){
     './callActivity':{hasActiveCall:()=>log.active,holdCallActivity:()=>{log.active=true;return ()=>{log.active=false}}}
   };
   class Peer {
-    constructor(){log.peers++;this.iceGatheringState='complete'}
+    constructor(){log.peers++;this.iceGatheringState='complete';log.lastPeer=this}
     addTransceiver(track,options){log.uploads++;assert.equal(options.direction,'sendonly');return {mid:'0'}}
     async setLocalDescription(d){this.localDescription={toJSON:()=>d}}
     async setRemoteDescription(d){if(d.type==='offer') this.ontrack({track:{kind:'audio'}})}
@@ -41,7 +41,16 @@ function client(server,host){
     navigator:{mediaDevices:{getUserMedia:async()=>{log.captures++;return {getAudioTracks:()=>[{enabled:true,stop:()=>log.stopped++}]}}}},
     fetch:async (url,{body})=>{
       assert.equal(url,'https://studygram-lectures.juliustusing1.workers.dev/lecture');
-      if(JSON.parse(body).action==='leave')log.leaves++;
+      const {action}=JSON.parse(body);
+      if(action==='leave')log.leaves++;
+      if(action==='sync' && log.denied) return new Response('Forbidden',{status:403});
+      if(action==='answer' && log.lost){
+        log.lost=false;
+        await server.fetch(new Request('https://test.invalid',{method:'POST',body:JSON.stringify({
+          actor:{id,name:'Listener',host},input:JSON.parse(body)
+        })}));
+        throw new TypeError('Lost reply');
+      }
       return server.fetch(new Request('https://test.invalid',{method:'POST',body:JSON.stringify({
         actor:{id,name:host?'Teacher':'Listener',host},input:JSON.parse(body)
       })}));
@@ -121,4 +130,59 @@ test('an interrupted guest answer recovers on the next unchanged sync without lo
   assert.equal(server.room.links.filter(l=>l.seat===viewer.log.state.seat).length,2);
   await server.alarm();
   teacher.app.close();guest.app.close();viewer.app.close();
+});
+
+async function until(check){
+  const until=Date.now()+4500;
+  while(!check() && Date.now()<until) await new Promise(done=>setTimeout(done,20));
+  assert.ok(check());
+}
+test('a lost first answer and a failed receiver recover in the same seat without opening the microphone',async()=>{
+  const server=roomService(),teacher=client(server,true),s=client(server,false);
+  await teacher.app.enter(true);
+  s.log.lost=true;
+  await s.app.enter(false);
+  const seat=s.log.state.seat;
+  await until(()=>s.log.state.streams.size===1 && s.log.peers===2);
+  const old=s.log.lastPeer;
+  old.connectionState='failed';old.onconnectionstatechange();
+  assert.equal(s.log.state.streams.size,0);
+  await until(()=>s.log.state.streams.size===1 && s.log.peers===3);
+  old.onconnectionstatechange();
+  assert.equal(s.log.state.seat,seat);
+  assert.equal(s.log.state.streams.size,1);
+  assert.equal(s.log.captures,0);
+  assert.equal(s.log.leaves,0);
+  assert.equal(server.room.links.filter(l=>l.seat===seat).length,1);
+  assert.equal(teacher.log.stopped,0);
+  s.app.close();teacher.app.close();
+});
+test('recovery honors a non-JSON access denial and cannot rejoin after leaving',async()=>{
+  const server=roomService(),teacher=client(server,true),s=client(server,false),other=client(server,false);
+  await teacher.app.enter(true);
+  for(const c of [s,other]){
+    await c.app.enter(false);
+    const peer=c.log.lastPeer;
+    peer.connectionState='failed';peer.onconnectionstatechange();
+  }
+  s.log.denied=true;
+  other.app.close();
+  await until(()=>!s.log.active);
+  assert.equal(s.log.ended.length,1);
+  for(const c of [s,other]){
+    assert.equal(c.log.peers,1);
+    assert.equal(c.log.captures,0);
+    assert.equal(c.log.closed,1);
+    assert.equal(c.app.repairTimer,undefined);
+  }
+  teacher.app.close();
+});
+test('a failed publishing connection closes capture and never reopens the microphone',async()=>{
+  const teacher=client(roomService(),true);
+  await teacher.app.enter(true);
+  teacher.log.lastPeer.connectionState='failed';
+  teacher.log.lastPeer.onconnectionstatechange();
+  assert.equal(teacher.log.stopped,1);
+  assert.equal(teacher.log.active,false);
+  assert.equal(teacher.app.repairTimer,undefined);
 });

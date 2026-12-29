@@ -23,9 +23,13 @@ async function request<T>(uid: string, room: string, action: string, args = {}, 
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
     body: JSON.stringify({ ...args, room, action }), signal: signal ?? AbortSignal.timeout(18000),
   });
-  const data = await res.json();
-  if (!res.ok) throw new RequestError(res.status, data.error || 'Lecture unavailable.');
-  return data;
+  if (!res.ok) {
+    // A gateway can return HTML instead of JSON. Authorization and expiry
+    // still take precedence over transport recovery.
+    const data = await res.json().catch(() => null);
+    throw new RequestError(res.status, typeof data?.error === 'string' ? data.error : 'Lecture unavailable.');
+  }
+  return res.json();
 }
 export const checkLecture = (uid: string, room: string) => request<PilotStatus>(uid, room, 'status');
 
@@ -55,6 +59,28 @@ export class LectureSession {
   private syncing = false;
   private watching?:AbortController;
   private serviceMode?: boolean;
+  private repairs = 0;
+  private repairTimer?: ReturnType<typeof setTimeout>;
+
+  // Re-subscribe only to incoming audio. The server checks current membership
+  // and publication again. Never replay a join, host action or mic request.
+  private repair() {
+    if (this.stopped || this.repairTimer !== undefined) return;
+    if (this.repairs >= 3) {
+      this.close('Lecture audio disconnected. Reopen the pilot to reconnect.');
+      return;
+    }
+    const backoff = 400 * 2 ** this.repairs++ + Math.random() * 800;
+    this.warn('Reconnecting to lecture audio…');
+    this.repairTimer = setTimeout(() => {
+      this.repairTimer = undefined;
+      if (this.stopped || !this.state) return;
+      if (Date.now() >= this.state.until) { this.close('Lecture ended.'); return; }
+      if (this.state.people.some(p => p.track && p.seat !== this.state!.seat && !this.peers.has(p.seat))) {
+        void this.action('sync');
+      }
+    }, backoff);
+  }
   constructor(private uid: string, private room: string,
     private changed: (state: LectureState) => void, private ended: (message?: string) => void,
     private warn: (message: string) => void) {}
@@ -94,12 +120,21 @@ export class LectureSession {
     const pc = new RTCPeerConnection({ iceServers: [{ urls:'stun:stun.cloudflare.com:3478' }], bundlePolicy: 'max-bundle' });
     const item: Peer = { pc, publication };
     this.peers.set(seat, item);
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' && this.peers.get(seat) === item) {
+    const lost = () => {
+      if (this.stopped || this.peers.get(seat) !== item) return;
+      if (seat === this.state?.seat) {
         this.close('Lecture audio disconnected. Reopen the pilot to reconnect.');
+        return;
       }
+      this.peers.delete(seat);
+      pc.close();
+      this.update();
+      this.repair();
     };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') lost(); };
     pc.ontrack = event => {
+      if (this.stopped || this.peers.get(seat) !== item) return;
+      event.track.onended = lost;
       item.stream = new MediaStream([event.track]);
       this.update();
     };
@@ -146,8 +181,10 @@ export class LectureSession {
         const description = await local(item.pc, await item.pc.createAnswer());
         await this.call('answer',{target:result.media!.id,description});
       } catch (e) {
-        item.pc.close();
-        this.peers.delete(seat);
+        if (this.peers.get(seat) === item) {
+          this.peers.delete(seat);
+          item.pc.close();
+        }
         throw e;
       }
     }
@@ -184,7 +221,14 @@ export class LectureSession {
       await this.call(host ? 'start' : 'join');
       if (host) await this.publish();
       this.service();
-      await this.reconcile();
+      try {
+        await this.reconcile();
+      } catch (err) {
+        // A lost listen/answer response can leave a valid seat behind.
+        // A fresh sync replaces only that subscription, with bounded retries.
+        if (host || this.stopped || (err instanceof RequestError && err.status < 500)) throw err;
+        this.repair();
+      }
       if (this.stopped) return;
       this.timer = setInterval(() => {
         if (this.state && Date.now() >= this.state.until) this.close('Lecture ended.');
@@ -243,6 +287,8 @@ export class LectureSession {
     if (this.stopped) return;
     this.stopped=true;
     clearInterval(this.timer);
+    clearTimeout(this.repairTimer);
+    this.repairTimer = undefined;
     this.watching?.abort();
     this.microphone?.stop();
     this.peers.forEach(p=>p.pc.close());

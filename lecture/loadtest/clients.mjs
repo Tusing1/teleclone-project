@@ -12,6 +12,12 @@ const script = new vm.Script(ts.transpileModule(readFileSync(new URL('../../src/
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
 }).outputText);
 const delay=Number(process.env.SFU_DELAY_MS ?? 12);
+const recovery = process.env.RECOVERY==='1';
+async function waitForRepair(test) {
+  const until=performance.now()+12000;
+  while(!test() && performance.now()<until)await sleep(25);
+  assert.ok(test(),'audio repair timed out');
+}
 const heartbeatRounds=Number(process.env.SYNC_ROUNDS ?? 10);
 const desc=type=>({type,sdp:'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'});
 const pct=values=>Math.round(values.slice().sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]);
@@ -86,6 +92,7 @@ async function trial(size,shared) {
     const log={captures:0,stops:0,warning:[],ended:false,peers:0,playing:false};
     users.set('Bearer '+token,{id,name:'test'+index});
     const ip=shared?'192.0.2.1':'198.18.'+Math.floor(index/250)+'.'+(index%250+1);
+    let dropReply=recovery && index>0 && index%10===0;
     const localFetch=async(url,req)=>{
       assert.equal(url,'https://studygram-lectures.juliustusing1.workers.dev/lecture');
       stats.requests++;
@@ -94,6 +101,11 @@ async function trial(size,shared) {
         method:'POST',body:req.body,headers:{...req.headers,Origin:'https://localhost','CF-Connecting-IP':ip}
       }),env);
       const raw=await response.text();
+      if(dropReply && response.ok && JSON.parse(req.body).action==='answer'){
+        dropReply=false;
+        log.dropped=true;
+        throw new TypeError('Simulated loss after the answer was accepted');
+      }
       if(response.status===429)stats.throttled++;
       stats.bytes+=Buffer.byteLength(raw);
       const ms=performance.now()-start;
@@ -136,6 +148,7 @@ async function trial(size,shared) {
     const start=performance.now();
     assert.equal((await d.status()).live,true);
     await d.app.enter(false);
+    if(d.log.dropped)await waitForRepair(()=>d.log.state?.streams.size===1 && !d.app.repairTimer);
     assert.equal(d.log.state?.streams.size,1,'failed to receive teacher');
     assert.equal(d.log.captures,0);
     return performance.now()-start;
@@ -159,8 +172,31 @@ async function trial(size,shared) {
     assert.equal(d.log.captures,1);
   }
   await sync();
-  assert.equal(streams.size,3*(size+1));
-  assert.equal(stats.answers,size*3);
+  const dropped=students.filter(d=>d.log.dropped).length;
+  assert.equal(dropped,recovery?Math.floor(size/10):0);
+  assert.equal(stats.answers,size*3+dropped);
+  if(!recovery)assert.equal(streams.size,3*(size+1));
+  if(recovery){
+    // Lose only the teacher path on a quarter of the listeners after the two
+    // guests have joined. No participant may acquire a new mic or seat.
+    const listeners=students.filter((d,i)=>(i+1)%4===0);
+    const previous=listeners.map(d=>d.log.state.seat);
+    const before=performance.now();
+    await Promise.all(listeners.map(async d=>{
+      const peer=d.app.peers.get(host.log.state.seat).pc;
+      peer.connectionState='failed';peer.onconnectionstatechange();
+      assert.equal(d.log.state.streams.size,2);
+      await waitForRepair(()=>d.log.state.streams.size===3 && !d.app.repairTimer);
+      await d.app.tail;
+      assert.equal(d.log.captures,0);
+    }));
+    stats.recoveryMs=Math.round(performance.now()-before);
+    stats.lostAnswers=dropped;
+    stats.repairedListeners=listeners.length;
+    assert.equal(stats.answers,size*3+dropped+listeners.length);
+    assert.deepEqual(listeners.map(d=>d.log.state.seat),previous);
+    assert.equal(service.room.links.length,3*(size+1));
+  }
   for(const d of audience)assert.equal(d.log.state.streams.size,d.log.state.microphone?2:3);
   // Restart the room controller. Only persisted state is carried over.
   service=new TestRoom(ctx,env);
@@ -187,7 +223,7 @@ async function trial(size,shared) {
   }
   const before=stats.bytes;
   const roundTimes=[];
-  const rounds=stats.watchMs ? Math.max(1,heartbeatRounds-3) : heartbeatRounds;
+  const rounds=recovery ? 6 : stats.watchMs ? Math.max(1,heartbeatRounds-3) : heartbeatRounds;
   for(let i=0;i<rounds;i++){
     const start=performance.now();await sync();roundTimes.push(performance.now()-start);
   }
@@ -214,7 +250,8 @@ async function trial(size,shared) {
     assert.ok(d.log.ended && !d.log.playing);
     assert.equal(d.log.captures,d.log.stops);
     assert.equal(d.log.peers,0);
-    assert.deepEqual(d.log.warning,[]);
+    const notices=(d.log.dropped?1:0)+(recovery && audience.indexOf(d)>0 && audience.indexOf(d)%4===0?1:0);
+    assert.deepEqual(d.log.warning,Array(notices).fill('Reconnecting to lecture audio…'));
   }
   assert.equal(streams.size,0);
   assert.ok(!db.has('room') && ![...db.keys()].some(k=>k.startsWith('seat:')));
