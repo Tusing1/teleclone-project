@@ -63,6 +63,7 @@ export interface Message {
 
 export interface MessageWithSender extends Message {
   sender: Profile;
+  decrypted?: boolean;
   commentCount?: number;
 }
 

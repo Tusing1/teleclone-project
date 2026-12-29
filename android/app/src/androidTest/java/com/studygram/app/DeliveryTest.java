@@ -16,6 +16,35 @@ import java.util.UUID;
 @RunWith(AndroidJUnit4.class)
 public class DeliveryTest {
     private final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+    @Test public void distinctHighPriorityAudioAndMessageCues() throws Exception {
+        if(android.os.Build.VERSION.SDK_INT<26)return;
+        StudyMessaging.channels(context);
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        android.app.NotificationChannel calls=nm.getNotificationChannel(StudyAlerts.channel(context,true));
+        android.app.NotificationChannel messages=nm.getNotificationChannel(StudyAlerts.channel(context,false));
+        assertEquals(NotificationManager.IMPORTANCE_HIGH,calls.getImportance());
+        assertTrue(calls.shouldVibrate());
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT,messages.getImportance());
+        assertNotEquals(calls.getId(),messages.getId());
+        assertNotEquals(calls.getSound(),messages.getSound());
+        for(android.app.NotificationChannel channel:new android.app.NotificationChannel[]{calls,messages}){
+            try(java.io.InputStream data=context.getContentResolver().openInputStream(channel.getSound())){
+                byte[] riff=new byte[4];assertEquals(4,data.read(riff));
+                assertEquals("RIFF",new String(riff,java.nio.charset.StandardCharsets.US_ASCII));
+            }
+        }
+    }
+    @Test public void respectMutedAndCustomCategories() {
+        if(android.os.Build.VERSION.SDK_INT<26)return;
+        int normal=NotificationManager.IMPORTANCE_DEFAULT;
+        android.app.NotificationChannel old=new android.app.NotificationChannel("original","Chats",normal);
+        assertFalse(StudyAlerts.customized(old,normal));
+        old.setSound(null,null);
+        assertTrue(StudyAlerts.customized(old,normal));
+        old.setSound(android.net.Uri.parse("content://media/audio/25"),StudyAlerts.attributes(false));
+        assertTrue(StudyAlerts.customized(old,normal));
+        assertTrue(StudyAlerts.customized(new android.app.NotificationChannel("blocked","Chats",0),normal));
+    }
     @Test public void firebaseIsOptIn() {
         assertEquals("studygram-21ce2",FirebaseApp.getInstance().getOptions().getProjectId());
         assertFalse(FirebaseMessaging.getInstance().isAutoInitEnabled());

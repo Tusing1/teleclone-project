@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Mic, Square, Send, Trash2, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 
 interface VoiceRecorderProps {
   onRecordingComplete: (blob: Blob, duration: number) => void;
@@ -27,20 +28,31 @@ export function VoiceRecorder({ onRecordingComplete, onCancel, className }: Voic
   const analyzerRef = useRef<AnalyserNode | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const animationFrameRef = useRef<number | null>(null);
+  const closed = useRef(false);
+  const cancelRecording = useRef<() => void>();
+
+  // Keep the latest callback without tearing down the recorder on each meter tick.
+  useLayoutEffect(() => { cancelRecording.current = () => stopRecording(true); });
 
   useEffect(() => {
+    closed.current = false;
+    const releaseForCall = () => {
+      if (!hasActiveCall() || closed.current) return;
+      closed.current = true;
+      if (streamRef.current) toast.info('Voice recording stopped for the call. Nothing was sent.');
+      cancelRecording.current?.();
+    };
+    const unsubscribe = subscribeCallActivity(releaseForCall);
+    releaseForCall();
     return () => {
-      stopRecording(true);
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
+      unsubscribe();
+      if (!closed.current) cancelRecording.current?.();
+      closed.current = true;
     };
   }, []);
 
   const startRecording = async () => {
+    if (closed.current || hasActiveCall()) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -51,6 +63,11 @@ export function VoiceRecorder({ onRecordingComplete, onCancel, className }: Voic
         }
       });
       
+      // A call can start while Android is still asking for microphone access.
+      if (closed.current || hasActiveCall()) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       
       // Setup audio analyzer for visualization
@@ -95,6 +112,7 @@ export function VoiceRecorder({ onRecordingComplete, onCancel, className }: Voic
       }, 1000);
       
     } catch (error) {
+      if (closed.current || hasActiveCall()) return;
       console.error('Error starting recording:', error);
       streamRef.current?.getTracks().forEach(track => track.stop());
       streamRef.current = null;

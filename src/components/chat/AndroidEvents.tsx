@@ -82,7 +82,7 @@ export function AndroidAlerts({owner,onEnabled}:{owner:string;onEnabled?:()=>voi
   };
   return <section className="space-y-2">
     <h3 className="font-semibold">{busy?'Android notifications':enabled?'Alerts are on':'Get message and call alerts'}</h3>
-    <p className="text-sm text-muted-foreground">Tap an alert to open the chat, even when StudyGram was closed. Calls still need your answer. Names and message text stay out of alerts.</p>
+    <p className="text-sm text-muted-foreground">Messages use a short chime. Calls and live classes use a double pulse and high priority. Your Android sound and Do Not Disturb settings apply. Tap to open without joining. Names and message text stay out of alerts.</p>
     <p className="text-xs leading-relaxed text-muted-foreground">Google and Cloudflare process device tokens and account, chat and event IDs for delivery.</p>
     <Button variant={enabled?'outline':'default'} disabled={busy} onClick={toggle}>{enabled?'Turn off on this phone':'Enable on this phone'}</Button>
     {!onEnabled && <Button variant="link" onClick={()=>void device.notificationSettings().catch(()=>toast.error('Open Android settings for StudyGram.'))}>Android notification settings</Button>}

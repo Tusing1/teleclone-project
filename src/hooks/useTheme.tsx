@@ -17,10 +17,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     // Check localStorage first
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(THEME_KEY) as Theme;
-      if (saved === 'light' || saved === 'dark') {
-        return saved;
-      }
+      try {
+        const saved = localStorage.getItem(THEME_KEY);
+        if (saved === 'light' || saved === 'dark') return saved;
+      } catch { /* Follow system appearance if storage is blocked. */ }
       // Check system preference
       if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         return 'dark';
@@ -31,6 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.toggle('light', theme === 'light');
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
@@ -39,7 +40,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (Capacitor.isNativePlatform()) {
       void SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
     }
-    localStorage.setItem(THEME_KEY, theme);
+    try { localStorage.setItem(THEME_KEY, theme); } catch { /* Keep this session's theme. */ }
   }, [theme]);
 
   const toggleTheme = () => {

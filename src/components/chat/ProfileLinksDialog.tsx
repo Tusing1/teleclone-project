@@ -5,6 +5,7 @@ import {android,device} from '@/lib/android';
 import {toast} from 'sonner';
 import {supabase} from '@/integrations/supabase/client';
 import {profileBase,profileCode} from '@/lib/profileLinks';
+import {handlePageDuringCall} from '@/lib/callNavigation';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Dialog,DialogHeader,DialogTitle,DialogContent,DialogDescription} from '@/components/ui/dialog';
@@ -52,6 +53,7 @@ export function ProfileLinksDialog({open,onClose}:{open:boolean;onClose:()=>void
       <Button variant="secondary" className="w-full" disabled={!received.trim()} onClick={()=>{
         const token=profileCode(received);
         if(!token){toast.error('Paste the full link from studdybuddyapp.com.');return;}
+        if(handlePageDuringCall('/profile'))return;
         onClose();navigate('/profile#'+token);
       }}>View profile</Button></div>
     </DialogContent>

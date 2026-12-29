@@ -535,7 +535,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const { data: permission } = await supabase.from('conversation_participants').select('role').eq('conversation_id', conversationId).eq('user_id', user.id).maybeSingle();
       if (!direct && activeStream.started_by !== user.id && !['owner', 'admin'].includes(permission?.role || '')) throw new Error('Only the host or an admin can end this session.');
       if (mediaRecorder.current?.state === 'recording') void stopRecording().catch(() => toast.error('Recording could not finish saving.'));
-      const { data, error } = await supabase.from('calls').update({ is_active: false, is_recording: false, ended_at: new Date().toISOString() }).eq('id', activeStream.id).select('id').single();
+      const { data, error } = await supabase.from('calls').update({ is_active: false, ...(user.id === activeStream.started_by && { is_recording: false }), ended_at: new Date().toISOString() }).eq('id', activeStream.id).select('id').single();
       if (error || !data) throw new Error('Session could not be ended. Check your connection and try again.');
       cleanup(); setActiveStream(null); setParticipants([]);
       await supabase.from('call_participants').update({ left_at: new Date().toISOString() }).eq('call_id', activeStream.id).eq('user_id', user.id);
@@ -638,11 +638,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   // Start recording
   const startRecording = async (title: string) => {
     if (!user || !activeStream || !localStream) return;
-    if (direct && activeStream.started_by !== user.id) {
-      const message = 'Only the call host can start recording.';
-      toast.error(message);
-      throw new Error(message);
-    }
+    if (activeStream.started_by !== user.id || !activeStream.is_active) throw new Error('Only the call host can start recording in an active session.');
 
     try {
       recordedChunks.current = [];
@@ -682,7 +678,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           recording_title: title,
           recorded_by: user.id,
         })
-        .eq('id', activeStream.id);
+        .eq('id', activeStream.id).eq('is_active', true).select('id').single();
 
       if (recordingError) throw recordingError;
       recorder.start(1000);
@@ -711,7 +707,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     if (!user || !activeStream) return;
 
     // Only the user who started the recording can stop it.
-    if (activeStream.recorded_by && activeStream.recorded_by !== user.id) return;
+    if (activeStream.started_by !== user.id) return;
 
     const recordingTitle = activeStream.recording_title || activeStream.livestream_title || 'Live Stream Recording';
     const recorder = mediaRecorder.current;

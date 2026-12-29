@@ -112,6 +112,7 @@ export function useMessages(
         return {
           ...msg,
           content,
+          decrypted: !!msg.is_encrypted && content !== lockedContent,
           message_type: msg.message_type as 'text' | 'image' | 'file' | 'system',
           sender: profiles?.find(p => p.user_id === msg.sender_id) as Profile,
           commentCount: commentCounts[msg.id] || 0
@@ -144,7 +145,9 @@ export function useMessages(
     enabled: !!conversationId && !!user,
     staleTime: 30_000,
     gcTime: 5 * 60_000,
-    refetchOnWindowFocus: true,
+    // Catch a read receipt that arrived while the direct thread was unmounted or asleep.
+    refetchOnMount: recipientUserId ? 'always' : true,
+    refetchOnWindowFocus: recipientUserId ? 'always' : true,
     refetchOnReconnect: 'always',
   });
   const live = useMemo(() => data?.pages.flatMap(page => page.rows).sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)), [data]);
@@ -204,6 +207,7 @@ export function useMessages(
   useEffect(() => {
     if (!conversationId) return;
 
+    let receiptRefresh: ReturnType<typeof setTimeout> | undefined;
     const channel = supabase
       .channel(`messages-${conversationId}-${crypto.randomUUID()}`)
       .on(
@@ -245,6 +249,7 @@ export function useMessages(
           const messageWithSender: MessageWithSender = {
             ...newMessage,
             content,
+            decrypted: !!newMessage.is_encrypted && content !== lockedContent,
             message_type: newMessage.message_type as 'text' | 'image' | 'file' | 'system',
             sender: profile as Profile,
             commentCount: 0
@@ -274,7 +279,22 @@ export function useMessages(
           filter
         },
         (payload) => {
-          void refetch();
+          // A visible batch produces one UPDATE per message. Fetch once, including
+          // concurrent edits, instead of re-decrypting every page for every tick.
+          if (!recipientUserId || !payload.new.is_read) {
+            void refetch();
+            return;
+          }
+          if (payload.new.sender_id === user?.id) {
+            setMessages(rows => rows.map(row => row.id === payload.new.id && !row.is_read
+              ? { ...row, is_read: true } : row));
+          }
+          if (!receiptRefresh) {
+            receiptRefresh = setTimeout(() => {
+              receiptRefresh = undefined;
+              void refetch();
+            }, 200);
+          }
         }
       )
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages', filter }, payload => {
@@ -283,6 +303,7 @@ export function useMessages(
       .subscribe();
 
     return () => {
+      clearTimeout(receiptRefresh);
       supabase.removeChannel(channel);
     };
   }, [conversationId, threadId, user?.id, encryptionReady, decryptContent, recipientUserId, lockedContent, history, clearedAt, filter,linkedDiscussionId,refetch,setMessages]);
@@ -429,5 +450,6 @@ export function useMessages(
     void refetch();
   };
 
-  return { messages, loading, online, error, encryptionError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder };
+  const receiptsReady = visible && online && !!recipientUserId && !!live && !error && !waitingForKey;
+  return { messages, receiptsReady, loading, online, error, encryptionError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder };
 }

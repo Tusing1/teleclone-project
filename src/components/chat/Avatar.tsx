@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Users, Radio } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { usePresence } from '@/hooks/usePresence';
@@ -35,6 +35,13 @@ const colors = [
 export function Avatar({ src, name, size = 'md', isOnline, userId, className, type = 'user' }: AvatarProps) {
   const online = usePresence();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!failedUrl) return;
+    const retry = () => setFailedUrl(null);
+    if (failedUrl !== src) { retry(); return; }
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [failedUrl, src]);
   const showOnline = type === 'user' && (userId ? online.has(userId) : isOnline);
   const label = name?.trim() || (type === 'user' ? 'Contact' : type === 'group' ? 'Group' : 'Channel');
   const words = label.split(/\s+/);
@@ -48,6 +55,7 @@ export function Avatar({ src, name, size = 'md', isOnline, userId, className, ty
     <span className={cn('relative flex shrink-0', sizeClasses[size], className)}>
       {src && failedUrl !== src ? (
         <img
+          key={src}
           src={src}
           alt={label}
           loading="lazy"

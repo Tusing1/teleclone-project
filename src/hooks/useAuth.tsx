@@ -12,7 +12,7 @@ interface AuthContextType {
   signUp: (email: string, password: string, username: string, fullName?: string, studyDetails?: StudyDetails, avatar?:File) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: (saved?: Profile) => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

@@ -1,5 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
-
+// Recognize pre-existing public profile links for disclosure only. Never delete on replacement.
 const publicAvatarPrefix = '/storage/v1/object/public/chat-media/';
 
 export function replacedAvatarPath(previousUrl: string | null | undefined, nextUrl: string | null | undefined, userId: string): string | null {
@@ -19,12 +18,4 @@ export function replacedAvatarPath(previousUrl: string | null | undefined, nextU
   } catch {
     return null;
   }
-}
-
-export async function removeReplacedAvatar(previousUrl: string | null | undefined, nextUrl: string | null | undefined, userId: string): Promise<boolean> {
-  const path = replacedAvatarPath(previousUrl, nextUrl, userId);
-  if (!path) return false;
-  const { error } = await supabase.storage.from('chat-media').remove([path]);
-  if (error) throw error;
-  return true;
 }

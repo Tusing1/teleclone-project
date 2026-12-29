@@ -43,11 +43,11 @@ test('multiple blue links preserve trailing punctuation and never accept credent
   assert.equal(links.safeWebUrl('javascript:alert(1)'), null);
   assert.equal(links.safeWebUrl('https://name:secret@example.org'), null);
 });
-function audioHarness({ cache = async () => null, rejectPlay = false } = {}) {
+function audioHarness({ cache = async () => null, rejectPlay = false, online=true, resolve=async url=>url } = {}) {
   let cursor = 0, api, props; const slots = []; const effects = []; const errors = []; const revoked = [];
   const element = { removeAttribute(name){if(name==='src')this.src='';}, currentTime: 0, duration: 100, pause() {}, play: async () => { if (rejectPlay) throw new Error('autoplay'); }, removeAttribute() {}, src: '' };
   const react = { createContext: () => ({ Provider: 'provider' }), useContext() {}, useState: initial => { const index = cursor++; if (!(index in slots)) slots[index] = initial; return [slots[index], value => { slots[index] = typeof value === 'function' ? value(slots[index]) : value; }]; }, useRef: initial => { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; }, useCallback: fn => fn, useEffect: fn => { effects.push(fn); }, createElement: (type, properties, ...children) => { if (type === 'audio') { props = properties; properties.ref.current = element; } if (type === 'provider') api = properties.value; return { type, properties, children }; } };
-  const { GlobalAudioProvider } = compile('../src/hooks/useGlobalAudio.tsx', { '@/lib/attachments': {attachmentSource: async url=>url}, react, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) }, './useFileCache': { useFileCache: () => ({ getCachedFile: cache }) }, sonner: { toast: { error: message => errors.push(message) } } }, { localStorage: { getItem: () => null, setItem() {} }, window: { addEventListener() {}, removeEventListener() {} }, URL: { createObjectURL: () => 'blob:cached', revokeObjectURL: url => revoked.push(url) }, setInterval: () => 1, clearInterval() {} });
+  const { GlobalAudioProvider } = compile('../src/hooks/useGlobalAudio.tsx', { '@/lib/playbackFeedback':compile('../src/lib/playbackFeedback.ts'), '@/lib/attachments': {attachmentSource: resolve}, react, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) }, './useFileCache': { useFileCache: () => ({ getCachedFile: cache }) }, sonner: { toast: { error: message => errors.push(message) } } }, { navigator:{onLine:online}, localStorage: { getItem: () => null, setItem() {} }, window: { addEventListener() {}, removeEventListener() {} }, URL: { createObjectURL: () => 'blob:cached', revokeObjectURL: url => revoked.push(url) }, setInterval: () => 1, clearInterval() {} });
   const render = () => { cursor = 0; GlobalAudioProvider({ children: null }); return api; }; render();
   return { render, element, errors, revoked, event: name => props[name]() };
 }
@@ -108,4 +108,28 @@ test('duration becomes available after metadata and survives temporary invalid m
   h.event('onTimeUpdate');
   assert.equal(h.render().audioState.duration,74.8);
   assert.equal(h.render().audioState.currentTime,14);
+});
+
+test('no internet on unsaved audio explains why and leaves the saved player usable',async()=>{
+  let requests=0;
+  const h=audioHarness({online:false,cache:async url=>url==='saved'?{blob:{}}:null,resolve:async()=>{requests++;}});
+  await h.render().play('saved');
+  assert.equal(h.element.src,'blob:cached');
+  await h.render().play('remote');
+  assert.equal(requests,0);
+  assert.equal(h.element.src,'blob:cached');
+  assert.equal(h.render().audioState.url,'saved');
+  assert.deepEqual(h.revoked,[]);
+  assert.match(h.errors[0],/No internet.*A01/);
+  await h.render().play('blob:download');
+  assert.equal(h.element.src,'blob:download');
+  assert.equal(requests,0);
+  assert.equal(h.errors.length,1);
+});
+test('network, unsupported format and unreadable local audio have distinct advice',()=>{
+  const {playbackFeedback:feedback}=compile('../src/lib/playbackFeedback.ts');
+  assert.match(feedback(false,true,2),/internet.*A02/);
+  assert.match(feedback(false,true,3),/decode.*A03/);
+  assert.match(feedback(false,true,4),/format.*A05/);
+  assert.match(feedback(true,false,4),/local audio.*A04/);
 });

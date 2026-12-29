@@ -22,7 +22,7 @@ export interface AudioSessionProps {
   title: string; subtitle: string; avatar?: string; direct?: boolean;
   participants: CallParticipant[]; currentUserId: string;
   localStream: MediaStream | null; remoteStreams: Map<string, MediaStream>;
-  isMuted: boolean; isRecording: boolean; canManage: boolean; canStopRecording: boolean;
+  isMuted: boolean; isRecording: boolean; canManage: boolean; canRecord?: boolean; canStopRecording: boolean;
   connectionStatus: 'connecting' | 'connected' | 'disconnected'; startedAt?: string;
   onToggleMute: Action; onLeave: Action; onEnd: Action;
   onStartRecording: (title: string) => void | Promise<void>; onStopRecording: Action;
@@ -204,7 +204,7 @@ export function AudioSessionView(props: AudioSessionProps) {
             {control(deafened ? 'Hear audio' : 'Silence', deafened ? <VolumeX size={22} /> : <Volume2 size={22} />, () => setDeafened(v => !v), deafened)}
             {props.onRaiseHand && control(props.handRaised ? 'Lower hand' : 'Raise hand', <Hand size={22} />, props.handRaised ? props.onLowerHand! : props.onRaiseHand, props.handRaised)}
             {control(isMuted ? 'Unmute' : 'Mute', isMuted ? <MicOff size={25} /> : <Mic size={25} />, async () => { await onToggleMute(); if (!props.silent) playControlTone(); }, !isMuted)}
-            {canManage && (!isRecording || canStopRecording) && control(isRecording ? 'Stop & save' : 'Record', isRecording ? <Square size={20} fill="currentColor" /> : <Circle size={22} />, isRecording ? onStopRecording : () => { setConsent(false); setRecordTitle(title); setPanel('record'); }, isRecording)}
+            {(props.canRecord ?? (direct && canManage)) && (!isRecording || canStopRecording) && control(isRecording ? 'Stop & save' : 'Record', isRecording ? <Square size={20} fill="currentColor" /> : <Circle size={22} />, isRecording ? onStopRecording : () => { setConsent(false); setRecordTitle(title); setPanel('record'); }, isRecording)}
             <button className="sg-call-control sg-call-control-leave" disabled={!!pending} onClick={direct || canManage ? () => setPanel('end') : leave}><span>{pending === 'leave' ? <Loader2 size={23} className="animate-spin" /> : <PhoneOff size={23} />}</span><small>{direct ? 'End call' : 'Leave'}</small></button>
           </div>
           {!direct && canManage && <button className="sg-call-end-link" disabled={!!pending} onClick={() => setPanel('end')}>End session for everyone</button>}

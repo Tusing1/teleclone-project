@@ -1,3 +1,4 @@
+import { deviceSource, playbackFeedback } from '@/lib/playbackFeedback';
 import { attachmentSource } from '@/lib/attachments';
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
 import { useFileCache } from './useFileCache';
@@ -91,16 +92,31 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     return audioState?.url === url;
   }, [audioState?.url]);
 
+  const report=useCallback((local:boolean,code?:number)=>{
+    toast.error(playbackFeedback(local,navigator.onLine!==false,code),{id:'audio-playback-error'});
+  },[]);
+  const start=useCallback(async(audio:HTMLAudioElement,ticket:number)=>{
+    try { await audio.play(); }
+    catch (error) {
+      if (ticket!==generation.current || (error instanceof Error && error.name==='AbortError')) return;
+      if (error instanceof Error && error.name==='NotAllowedError') {
+        toast.error('Tap the play button to allow sound on this device. (A06)');
+      } else report(deviceSource(audio.src),audio.error?.code);
+    }
+  },[report]);
+
   // Play audio (new or resume)
   const play = useCallback(async (url: string, title?: string, channelName?: string, startTime?: number, source?: AudioSource, rate?:number) => {
     const audio = audioRef.current;
     if (!audio) return;
 
-    // If same audio, just resume
-    if (audioState?.url === url) {
+    const ticket=++generation.current;
+    // Re-resolve failed or expired remote sources. Never evict the previous
+    // player just because the next item has not been downloaded.
+    if (audioState?.url === url && !audio.error && audio.src && (deviceSource(audio.src) || navigator.onLine!==false)) {
       if (source) setAudioState(previous => previous ? { ...previous, source, title: title || previous.title, channelName: channelName || previous.channelName } : null);
       if (startTime !== undefined) audio.currentTime = startTime;
-      try { await audio.play(); } catch { toast.error('Audio could not play. Tap play to retry.'); }
+      await start(audio,ticket);
       return;
     }
 
@@ -109,24 +125,22 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
       savePosition(audioState.url, audio.currentTime);
     }
 
-    // Get saved position or use provided startTime
-    const savedPosition = startTime ?? getSavedPosition(url);
-
-    // Set up new audio
-    const ticket = ++generation.current;
-    audio.pause();
-    const cached = await getCachedFile(url);
-    if (ticket !== generation.current) return;
-    if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
-    ownedUrl.current = cached ? URL.createObjectURL(cached.blob) : null;
+    const cached = await getCachedFile(url).catch(()=>null);
+    if(ticket!==generation.current)return;
+    if(!cached && !deviceSource(url) && navigator.onLine===false) { report(false); return; }
+    let src:string;
     try {
-      const src=ownedUrl.current || await attachmentSource(url);
-      if(ticket!==generation.current)return;
-      audio.src=src;
+      src=cached ? URL.createObjectURL(cached.blob) : deviceSource(url) ? url : await attachmentSource(url);
     } catch {
-      if(ticket===generation.current) toast.error('Audio unavailable. Check your connection or saved copy.');
+      if(ticket===generation.current) report(!!cached);
       return;
     }
+    if(ticket!==generation.current){if(cached)URL.revokeObjectURL(src); return;}
+    const savedPosition = startTime ?? (audioState?.url===url ? audioState.currentTime : getSavedPosition(url));
+    audio.pause();
+    if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
+    ownedUrl.current = cached ? src : null;
+    audio.src=src;
     if (cached && /webm/i.test(cached.blob.type || url) && typeof Audio!=='undefined'){
       // A separate, local-only element can find the end of an unindexed
       // MediaRecorder file without moving the user's playback position.
@@ -162,8 +176,8 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
 
     // Apply saved playback speed
     audio.playbackRate = rate || audioState?.playbackSpeed || 1;
-    try { await audio.play(); } catch { if (ticket === generation.current) toast.error('Audio could not play. Tap play to retry.'); }
-  }, [audioState, getSavedPosition, savePosition, getCachedFile]);
+    await start(audio,ticket);
+  }, [audioState, getSavedPosition, savePosition, getCachedFile, report, start]);
 
   // Pause current audio
   const pause = useCallback(() => {
@@ -184,8 +198,8 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     const audio = audioRef.current;
     if (!audio || !audioState) return;
     
-    audio.play().catch(() => toast.error('Audio could not play. Tap play to retry.'));
-  }, [audioState]);
+    void play(audioState.url,audioState.title,audioState.channelName,undefined,audioState.source,audioState.playbackSpeed);
+  }, [audioState,play]);
 
   // Stop and clear audio
   const stop = useCallback(() => {
@@ -322,7 +336,12 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
         onEnded={handleEnded}
         onPlay={() => setAudioState(prev => prev ? { ...prev, isPlaying: true } : null)}
         onPause={() => setAudioState(prev => prev ? { ...prev, isPlaying: false } : null)}
-        onError={() => { setAudioState(prev => prev ? { ...prev, isPlaying: false } : null); toast.error('Audio unavailable. Check your connection or saved files.'); }}
+        onError={event => {
+          const element=event.currentTarget;
+          if(!element.hasAttribute('src') || !element.error || element.error.code===1)return;
+          setAudioState(prev => prev ? { ...prev, isPlaying: false } : null);
+          report(deviceSource(element.src),element.error.code);
+        }}
         style={{ display: 'none' }}
       />
     </GlobalAudioContext.Provider>

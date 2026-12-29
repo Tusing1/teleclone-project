@@ -10,6 +10,7 @@ import {useOfflineStatus} from '@/hooks/useOfflineStatus';
 import {Button} from '@/components/ui/button';
 import {Slider} from '@/components/ui/slider';
 import {DropdownMenu,DropdownMenuContent,DropdownMenuTrigger,DropdownMenuItem,DropdownMenuSeparator} from '@/components/ui/dropdown-menu';
+import {offlineSaveFeedback} from '@/lib/playbackFeedback';
 import {toast} from 'sonner';
 
 interface Props {
@@ -64,7 +65,7 @@ export function ChannelAudioPlayer({url,title,fileName,channelName,duration:hint
       const file=await downloadWithProgress(url,fileName||name,setSaving);
       if(!file)throw Error('Download did not complete.');
       toast.success('Saved offline in Downloaded');
-    }catch(e){toast.error(e instanceof Error?e.message:'Unable to save audio.');}
+    }catch(e){toast.error(offlineSaveFeedback(e));}
     finally{setSaving(undefined);}
   };
   return <div ref={node} className={cn('w-full min-w-0 rounded-2xl bg-secondary/80 px-2.5 py-2 text-foreground',className)}>

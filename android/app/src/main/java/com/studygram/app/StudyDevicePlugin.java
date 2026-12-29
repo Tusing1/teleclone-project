@@ -236,6 +236,14 @@ public class StudyDevicePlugin extends Plugin {
             catch(RuntimeException e){c.reject("Keep StudyGram open during this call.");}
         });
     }
+    @PluginMethod public void callCue(PluginCall c){
+        String owner=c.getString("owner"),chat=c.getString("chat"),event=c.getString("event");
+        if(StudyMessaging.validId(owner) && owner.equals(prefs().getString("owner",null)) &&
+           StudyMessaging.validId(chat) && StudyMessaging.validId(event) &&
+           getContext().getSharedPreferences("study_audio_events",Context.MODE_PRIVATE)
+               .getLong(owner+":"+chat+":"+event,0L)>=0L) StudyAlerts.cue(getContext(),true);
+        c.resolve();
+    }
     @PluginMethod public void status(PluginCall c){
         c.resolve(new JSObject().put("configured",configured()).put("allowed",permitted())
             .put("owner",prefs().getString("owner","")).put("renew",prefs().getBoolean("renew",false)));

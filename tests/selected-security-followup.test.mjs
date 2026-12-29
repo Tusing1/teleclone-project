@@ -71,7 +71,7 @@ before(async () => {
 });
 after(async () => { await db.close(); });
 
-test('AI usage remains readable but callers cannot reset or rewrite it', async () => {
+test('Lovable migration alone leaves AI usage readable but callers cannot reset or rewrite it', async () => {
   await asUser(actor);
   assert.equal((await value('SELECT question_count FROM public.ai_usage')).question_count, 2);
   await assert.rejects(db.exec(`INSERT INTO public.ai_usage(user_id,question_count) VALUES ('${actor}',0)`));
@@ -95,7 +95,7 @@ test('file owners lose attachment reads when their chat membership is removed', 
   await db.exec(`INSERT INTO public.conversation_participants(conversation_id,user_id,role) VALUES ('${direct}','${actor}','member')`);
 });
 
-test('direct-call recording is host-only while group administrators can still record', async () => {
+test('Lovable migration alone guards direct-call recording before the additional host rule', async () => {
   await asUser(peer);
   let denied = false;
   try { await db.query(`UPDATE public.calls SET is_recording=true,recorded_by='${peer}' WHERE id='${directCall}' RETURNING id`); }
@@ -119,4 +119,23 @@ test('direct-call recording is host-only while group administrators can still re
   await db.query(`UPDATE public.calls SET is_active=false WHERE id='${directCall}' RETURNING id`);
   await owner();
   assert.equal((await value(`SELECT is_active FROM public.calls WHERE id='${directCall}'`)).is_active, false);
+});
+
+test('combined live rules allow direct hangup during recording and limit group recording to the host',async()=>{
+  await owner();
+  await db.exec('create table public.profiles(user_id uuid);create table public.login_streaks(user_id uuid);create function public.initialize_user_login_streak() returns trigger language plpgsql as $$begin return new; end$$;');
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261229130000_studygram_retire_streaks_and_host_controls.sql',import.meta.url),'utf8'));
+  const live='49990000-0000-4000-8000-000000000001';
+  await db.exec("select set_config('app.uid','',false);");
+  await db.query('insert into public.calls(id,conversation_id,started_by) values ($1,$2,$3)',[live,direct,actor]);
+  await asUser(actor);
+  await db.query("update public.calls set is_recording=true,recorded_by=$1 where id=$2",[actor,live]);
+  await asUser(peer);
+  await assert.rejects(db.query("update public.calls set recording_title='renamed' where id=$1",[groupCall]),{code:'42501'});
+  await assert.rejects(db.query("update public.calls set is_recording=false where id=$1",[live]),{code:'42501'});
+  const ended=await db.query('update public.calls set is_active=false,ended_at=now() where id=$1 returning is_active,is_recording,ended_at',[live]);
+  assert.equal(ended.rows[0].is_active,false);
+  assert.equal(ended.rows[0].is_recording,false);
+  assert.ok(ended.rows[0].ended_at);
+  await assert.rejects(db.query('select * from public.ai_usage'),{code:'42501'});
 });

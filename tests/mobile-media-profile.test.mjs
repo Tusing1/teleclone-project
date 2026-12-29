@@ -40,7 +40,11 @@ test('PDF pinch previews without rerendering on every touch move, then commits s
 test('every supported media surface reacts to saved-offline state', () => {
   for (const name of ['PDFViewer', 'MediaViewer', 'ChannelAudioPlayer']) {
     const source = read(`../src/components/chat/${name}.tsx`);
-    assert.match(source, /useOfflineStatus\(url\)/); assert.match(source, /!savedOffline &&/);
+    assert.match(source, /useOfflineStatus\(url\)/); if(name==='ChannelAudioPlayer')assert.match(source, /!savedOffline &&/);
+    else {
+      assert.match(source, /<FileHeader [^>]*saved=\{savedOffline\}/);
+      assert.match(read('../src/components/chat/FileHeader.tsx'), /saved===false && <Button/);
+    }
   }
   assert.match(read('../src/hooks/useOfflineStatus.ts'), /FILES_CHANGED/);
 });

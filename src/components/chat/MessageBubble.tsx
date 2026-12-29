@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, CheckCheck, MessageCircle } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
+import { DeliveryTicks } from './DeliveryTicks';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useAuth } from '@/hooks/useAuth';
 import type { MessageWithSender } from '@/types/chat';
@@ -12,6 +13,8 @@ import { displayMessage } from './messagePresentation';
 
 interface MessageBubbleProps {
   message: MessageWithSender;
+  direct?: boolean;
+  saved?: boolean;
   showAvatar?: boolean;
   onForward?: (message: MessageWithSender) => void;
   isChannelMessage?: boolean;
@@ -30,6 +33,8 @@ interface MessageBubbleProps {
 
 export function MessageBubble({
   message,
+  direct = false,
+  saved = false,
   showAvatar,
   onForward,
   isChannelMessage, groupLinks = false,
@@ -49,7 +54,7 @@ export function MessageBubble({
   const stamp = (
     <time dateTime={message.created_at} className={cn('sg-message-stamp tabular-nums', !own && 'text-muted-foreground')}>
       {new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-      {own && (message.is_read ? <CheckCheck aria-label="Read" className="size-3.5" /> : <Check aria-label="Sent" className="size-3.5" />)}
+      {own && !saved && <DeliveryTicks read={direct && message.is_read === true} />}
     </time>
   );
 

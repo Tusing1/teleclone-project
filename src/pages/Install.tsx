@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { BrandMark } from '@/components/BrandMark';
 import { useAppInstall } from '@/hooks/useAppInstall';
 import { useCallSounds } from '@/hooks/useCallSounds';
+import { useCallActivity } from '@/hooks/useCallActivity';
+import { hasActiveCall } from '@/lib/callActivity';
 import { callErrorMessage } from '@/lib/callErrors';
 import { checkMicrophoneAccess } from '@/lib/microphoneCheck';
 
@@ -18,6 +20,7 @@ export default function Install() {
   const [checking, setChecking] = useState(false);
   const [micError, setMicError] = useState('');
   const { playControlTone } = useCallSounds();
+  const inCall = useCallActivity();
   useEffect(() => {
     let disposed = false;
     let permission: PermissionStatus | undefined;
@@ -29,6 +32,7 @@ export default function Install() {
     return () => { disposed = true; permission?.removeEventListener('change', sync); };
   }, []);
   async function checkMicrophone() {
+    if (hasActiveCall()) return;
     setChecking(true); setMicError('');
     try {
       await checkMicrophoneAccess(navigator.mediaDevices);
@@ -37,6 +41,7 @@ export default function Install() {
     finally { setChecking(false); }
   }
   async function requestInstall() {
+    if (hasActiveCall()) return;
     setInstalling(true); setNotice('');
     try {
       const result = await install();
@@ -59,7 +64,7 @@ export default function Install() {
       </section>
       <section className="rounded-3xl border border-primary/20 bg-primary/5 p-5">
         <div className="mb-4 flex items-center gap-3"><Smartphone className="text-primary" size={22} /><div><h2 className="font-semibold">{installed ? 'StudyGram is installed' : 'Make it your app'}</h2><p className="mt-1 text-xs text-muted-foreground">Android · iPhone · iPad · desktop</p></div></div>
-        {installed ? <Button className="w-full rounded-2xl" onClick={() => navigate('/')}><Check size={17} className="mr-2" />Open StudyGram</Button> : available ? <Button className="w-full rounded-2xl" disabled={installing} onClick={requestInstall}><Download size={17} className="mr-2" />{installing ? 'Opening installer…' : 'Install StudyGram'}</Button> : null}
+        {installed ? <Button className="w-full rounded-2xl" onClick={() => navigate('/')}><Check size={17} className="mr-2" />Open StudyGram</Button> : available ? <Button className="w-full rounded-2xl" disabled={inCall || installing} onClick={requestInstall}><Download size={17} className="mr-2" />{installing ? 'Opening installer…' : 'Install StudyGram'}</Button> : null}
         {!installed && <ol className="mt-4 space-y-3 text-sm">
           {(isIOS ? ['Open this site in Safari on your iPhone or iPad.', 'Tap Share, then Add to Home Screen.', 'Enable Open as Web App if offered, then tap Add.'] : ['Open this site in Chrome or another supported browser.', 'Open the browser menu and choose Install app or Add to Home Screen.', 'Confirm, then launch StudyGram using its new icon.']).map((step, i) => <li className="flex items-start gap-3" key={step}><span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span><span className="pt-0.5">{step}</span></li>)}
         </ol>}
@@ -77,9 +82,14 @@ export default function Install() {
       <section className="rounded-3xl border border-border/60 bg-card p-5">
         <h2 className="font-semibold">Ready before you join</h2>
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Check your microphone without calling anyone. It switches off immediately after the check.</p>
-        <div className="mt-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><Mic className="text-primary" size={20} /><div><p className="text-sm font-medium">Microphone</p><p role="status" className="mt-1 text-xs text-muted-foreground">{checking ? 'Waiting for permission…' : mic}</p></div></div><Button variant="secondary" className="shrink-0 rounded-xl" disabled={checking} onClick={checkMicrophone}>{checking ? 'Checking…' : 'Check'}</Button></div>
+        {inCall && <p id="audio-check-limit" role="status" className="mt-3 text-xs text-muted-foreground">Audio tests will be available when your call or lecture ends.</p>}
+        <div className="mt-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><Mic className="text-primary" size={20} /><div><p className="text-sm font-medium">Microphone</p><p role="status" className="mt-1 text-xs text-muted-foreground">{checking ? 'Waiting for permission…' : mic}</p></div></div>
+          <Button variant="secondary" className="shrink-0 rounded-xl" disabled={inCall || checking} aria-describedby={inCall ? 'audio-check-limit' : undefined} onClick={checkMicrophone}>{checking ? 'Checking…' : 'Check'}</Button>
+        </div>
         {micError && <p role="alert" className="mt-3 rounded-xl bg-destructive/10 p-3 text-xs leading-relaxed text-destructive">{micError}</p>}
-        <div className="mt-5 flex items-center justify-between gap-3 border-t border-border/60 pt-5"><div className="flex items-center gap-3"><Volume2 className="text-primary" size={20} /><p className="text-sm font-medium">Call sounds</p></div><Button variant="secondary" className="rounded-xl" onClick={playControlTone}>Play tone</Button></div>
+        <div className="mt-5 flex items-center justify-between gap-3 border-t border-border/60 pt-5"><div className="flex items-center gap-3"><Volume2 className="text-primary" size={20} /><p className="text-sm font-medium">Call sounds</p></div>
+          <Button variant="secondary" className="rounded-xl" disabled={inCall} aria-describedby={inCall ? 'audio-check-limit' : undefined} onClick={() => { if (!hasActiveCall()) playControlTone(); }}>Play tone</Button>
+        </div>
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{isNative ? 'You can manage microphone access in your phone’s settings for StudyGram.' : 'Allow microphone access for this site in your browser and device settings. Installation cannot override a system block or guarantee permanent permission.'} Use your phone’s audio controls to choose speaker, headphones or Bluetooth.</p>
       </section>
       {!isNative && <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground"><span className="flex items-center gap-2"><Share2 size={14} />Install from the same website you use</span><a href="/StudyGram-install-guide.txt" download className="flex shrink-0 items-center gap-1 text-primary">Save guide <ArrowUpRight size={14} /></a></div>}

@@ -1,3 +1,5 @@
+import { deviceSource,offlineSaveFeedback } from '@/lib/playbackFeedback';
+import { useOnline } from '@/hooks/useRecent';
 import { attachmentSource } from '@/lib/attachments';
 import { useEffect, useRef, useState } from 'react';
 import { registerReader } from '@/lib/readerSlot';
@@ -48,19 +50,28 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
   const [retry, setRetry] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const online=useOnline();
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    if(!failed)return;
+    const reconnect=()=>setRetry(r=>r+1);
+    window.addEventListener('online',reconnect);
+    return ()=>window.removeEventListener('online',reconnect);
+  },[failed]);
   const { getCachedFile, saveOffline } = useFileCache();
   const savedOffline = useOfflineStatus(url);
   usePinchZoom(container, zoom, setZoom);
   useEffect(() => {
     let active = true;
-    setFile(null); setPage(1); setNumPages(0); setZoom(1); setRotation(0);
+    setFailed(false); setFile(null); setPage(1); setNumPages(0); setZoom(1); setRotation(0);
     // Choose one source before mounting; switching a loaded source destroys
     // its worker while newly visible pages may still request that document.
     void getCachedFile(url).then(async cached => {
       if (!active) return;
+      if (!cached && !deviceSource(url) && navigator.onLine===false) {setFailed(true);return;}
       const source = cached?.blob || await attachmentSource(url);
       if (active) setFile(source);
-    }).catch(() => { if (active) setFile(url); });
+    }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [url, getCachedFile, retry]);
   useEffect(() => {
@@ -75,7 +86,7 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
     try {
       await saveOffline(url, fileName);
       toast.success('Saved offline in StudyGram · Downloaded');
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to save offline.'); }
+    } catch (error) { toast.error(offlineSaveFeedback(error)); }
     finally { setDownloading(false); }
   };
   const controls = useRef<HTMLDivElement>(null);
@@ -96,7 +107,12 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
       <FileHeader name={fileName} kind={'PDF'} saved={savedOffline} download={download} busy={downloading}/>
       <div className="shrink-0" ref={controls} />
       <div ref={setContainer} className="flex-1 min-h-0 overflow-auto overscroll-contain scrollbar-thin bg-muted/60 p-4" style={{touchAction:"pan-x pan-y",overflowAnchor:"none"}}>
-        {file ? <Document key={retry} file={file} onLoadSuccess={({ numPages }) => setNumPages(numPages)} loading={<div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>} error={<div className="text-center p-6 space-y-3"><p>Unable to display this PDF.</p><Button variant="secondary" onClick={() => setRetry(r => r + 1)}>Retry</Button>{savedOffline!==undefined && !savedOffline && !url.startsWith('blob:') && <Button onClick={download}>Save PDF offline</Button>}</div>}>
+        {failed ? <div role="alert" className="text-center p-6 space-y-3">
+          {file instanceof Blob || deviceSource(url) ? <p>This device couldn’t open the local PDF. Your file was kept. (P03)</p>
+            : !online ? <p>No internet. This PDF isn’t available offline. It will reopen when you reconnect. (P01)</p>
+            : <p>Can’t open this PDF. Check your connection and access to the file. (P02)</p>}
+          {online && <Button variant="secondary" onClick={()=>setRetry(r=>r+1)}>Open again</Button>}
+        </div> : file ? <Document onLoadError={()=>setFailed(true)} key={retry} file={file} onLoadSuccess={({ numPages }) => setNumPages(numPages)} loading={<div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>} error={null}>
           {Array.from({ length: numPages }, (_, index) => <ScrollPage notes={notes} key={index + 1} number={index + 1} width={width * zoom} rotation={rotation} root={container} onVisible={setPage} />)}
         </Document> : <div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>}
       </div>

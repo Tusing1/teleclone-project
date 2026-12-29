@@ -18,6 +18,10 @@ export default function HelpSupport() {
       answer: "Open Connect and share your personal profile link with a classmate. Accept their request in Friend Requests, then open their chat. Your phone number stays private."
     },
     {
+      question: "What do the ticks beside my messages mean?",
+      answer: "In a private chat, one tick means sent. Two green ticks mean the other device confirmed your message was on screen. Offline or older apps may take longer to confirm. Clearing a chat doesn’t send a read receipt."
+    },
+    {
       question: "Are my messages encrypted?",
       answer: "StudyGram sets up a private messaging key when you sign in online. Older direct texts can require a backup from a previous device. Group posts, files and audio sessions have different protections."
     },

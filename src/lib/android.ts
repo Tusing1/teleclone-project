@@ -16,6 +16,7 @@ export const device = registerPlugin<{
   activate(options:{owner:string}): Promise<void>;
   disable(): Promise<void>;
   output(options:{route:string}):Promise<{route:string; options:string[]}>;
+  callCue(options:{owner:string;chat:string;event:string}):Promise<void>;
   notificationSettings():Promise<void>;
   playback(options:{stop:true}|{title:string; playing:boolean; duration:number; position:number; speed:number}):Promise<void>;
   addListener(event:'player'|'callControl',cb:(event:{action:string;position:number})=>void):Promise<PluginListenerHandle>;

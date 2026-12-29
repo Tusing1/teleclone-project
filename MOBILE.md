@@ -1,8 +1,18 @@
-# StudyGram Android 1.9.4 release notes
+# StudyGram Android 1.9.5 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.9.4
+## New in 1.9.5
+
+- Direct chats use a single tick for sent and two green ticks for read. An updated recipient device confirms visible, readable messages while online. Clearing a thread, a hidden app and a closed chat do not send receipts. Offline views keep the last confirmed state. Old receipts are unchanged.
+- Profile pictures preview before saving. Older picture links remain available. New private uploads require a visible reference in a shared chat even for the uploader. Previously saved files stay available. A successful save confirms the server row and updates the displayed photo. Returning to the inbox refreshes contact pictures.
+- The audio check and voice message recorder wait during calls and lectures. A call starting during a voice note cancels the unsent recording. Public help and privacy pages open separately during calls. Private profile links wait until the session ends. Regular calls remain first.
+- Image bubbles and the full viewer can save pictures to Downloaded. The saved label appears after storage confirms the write. Missing offline audio and PDFs explain when a connection is needed. The opening screen uses the StudyGram mark, respects reduced motion and adds no artificial delay.
+- Android uses a short message cue and a double pulse for calls and live classes. Call alerts use high priority. Android permissions, sound preferences, customized notification categories and Do Not Disturb still apply. A finished session clears its invitation silently.
+- Signup no longer creates login streaks. The 163 existing records are kept outside app access. Reminder sending is disabled. The unused AI usage counter is limited to the server. Recording controls are reserved for the host. Either participant can end a direct call.
+- Keep the preview installed to retain downloads and device keys. Public rollout still needs the launch checks below.
+
+## Changes in 1.9.4
 
 - Channel owners control settings and roles. Active moderators retain posting, pinning and moderation rights. New linked discussions require an empty group controlled by the same owner. Leaving a channel also removes the corresponding discussion membership.
 - Group creation and adding participants use accepted contacts. Existing chat histories and participant lists were preserved. Invite codes still let a person choose to join.
@@ -11,8 +21,8 @@ This release is based on [teleclone-project](https://github.com/Tusing1/teleclon
 - The self-service deletion request was tested with a disposable account and fulfilled by an administrator. Recovery email links still need a verified end-to-end test. One older encrypted message in the test chat was unavailable on both devices. The real accounts and previous uploads were preserved.
 - The playback service now handles immediate stops and clears late notifications without removing the next track’s controls. Both phones retained three original offline downloads each.
 - Legacy direct chats and Saved Messages use the signed-in account and the same transactional setup as the current app. A moderator must be active and use their own identity. Senders cannot change a recipient’s unread flag. Web call invitations check current authority before looking up delivery subscriptions.
-- Both invitation lookup and redemption now reject links from banned creators. Call signals use server time. Clear chat hides older server messages, reaction totals and private file references for that member. New messages and other members’ access remain. Owners keep their files, as do members with another visible reference. Previously issued file links can last up to 30 minutes. Downloaded copies and legacy public URLs are unchanged.
-- Streak totals are server-controlled. Signup still initializes the streak record. Scheduled calls can be cancelled normally. Cancelled schedules are hidden from the app, including from moderators.
+- Both invitation lookup and redemption now reject links from banned creators. Call signals use server time. Clear chat hides older server messages, reaction totals and private file references for that member. New messages and other members’ access remain. In 1.9.4 owners retained access until the stricter membership check described above rolled out. Previously issued file links can last up to 30 minutes. Downloaded copies and legacy public URLs are unchanged.
+- Scheduled calls can be cancelled normally. Cancelled schedules are hidden from the app, including from moderators.
 - 189 automated checks, 17 Android tests, TypeScript and release lint passed. The signed bundle validated, and its generated packages opened to sign-in in airplane mode.
 - Keep the preview installed. The Play package has its own downloads and key storage. Do not roll out publicly until the remaining launch review items are addressed.
 
@@ -131,7 +141,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.9.4-play.aab uses com.studygram.app, version code 16, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.9.5-play.aab uses com.studygram.app, version code 17, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).

@@ -1,3 +1,4 @@
+import { LaunchScreen } from '@/components/LaunchScreen';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -58,7 +59,7 @@ const App = () => (
               <OutboxRunner />
               <AndroidEvents />
               <IncomingCallListener />
-              <Suspense fallback={<div className="min-h-dvh bg-background grid place-items-center" role="status">Opening…</div>}>
+              <Suspense fallback={<LaunchScreen/>}>
               <Routes>
                 {CallPreview && <Route path="/__call-preview" element={<Suspense fallback={null}><CallPreview /></Suspense>} />}
                 <Route path="/" element={<AccountInbox />} />

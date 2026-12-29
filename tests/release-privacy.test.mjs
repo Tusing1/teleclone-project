@@ -78,12 +78,12 @@ test('conversation endpoints bound the actual stream and reject malformed input'
   assert.equal((await readSmallJson({headers:new Headers(),body:stream},{})).status,413);
 });
 
-test('streak broadcasts fail closed before database access when not called by a configured scheduler',async()=>{
-  let handler,secret;
-  load('supabase/functions/streak-reminder/index.ts',{require:()=>({serve:fn=>{handler=fn},createClient:()=>assert.fail('unexpected database access')}),Deno:{env:{get:()=>secret}}});
-  const call=(method,token)=>handler(new Request(host,{method,headers:{'x-study-scheduler':token}}));
-  assert.equal((await call('POST','')).status,403);
-  secret='x'.repeat(33);
-  assert.equal((await call('GET',secret)).status,403);
-  assert.equal((await call('POST','invalid')).status,403);
+test('retired reminders never contact users or load credentials, including scheduled POST',async()=>{
+  let handler;
+  load('supabase/functions/streak-reminder/index.ts',{Deno:{serve:fn=>{handler=fn}}});
+  for(const method of ['GET','POST']){
+    const response=await handler(new Request(host,{method,headers:{'x-study-scheduler':'x'.repeat(33)}}));
+    assert.equal(response.status,410);
+    assert.deepEqual(await response.json(),{disabled:true});
+  }
 });

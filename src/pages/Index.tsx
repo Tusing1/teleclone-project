@@ -1,3 +1,4 @@
+import { LaunchScreen } from '@/components/LaunchScreen';
 import '@/thread.css';
 import { lastScreen, rememberScreen } from '@/lib/recentChats';
 import { useRecentEnabled } from '@/hooks/useRecent';
@@ -37,6 +38,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { Phone, Radio, Bell } from 'lucide-react';
 import { internalAppPath } from '@/lib/linkPolicy';
+import { handlePageDuringCall } from '@/lib/callNavigation';
 
 export default function Index() {
   const { user, loading: authLoading } = useAuth();
@@ -89,6 +91,7 @@ export default function Index() {
   const handleOpenLink = useCallback(async (url: string) => {
     const internal = internalAppPath(url, window.location.origin);
     if (internal !== null) {
+      if (handlePageDuringCall(internal)) return;
       // Home links keep the current conversation and audio intact.
       if (internal !== '/') navigate(internal);
       else toast.info('You’re already in StudyGram. Your conversation stays open.');
@@ -309,23 +312,7 @@ export default function Index() {
     } else if (inboxSynced && !discussionContext) rememberScreen(user.id,null);
   },[user,cacheEnabled,selectedConversationId,selectedConversation,showRecordings,isDiscussionGroup,parentChannel?.id,inboxSynced,discussionContext]);
 
-  if (authLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div role="status" aria-label="Opening StudyGram" className="w-full max-w-md space-y-5 px-5">
-          <div className="text-2xl font-bold">StudyGram</div>
-          {[1,2,3,4].map(id=><div key={id} className="flex items-center gap-3 animate-pulse">
-            <div className="size-12 rounded-full bg-muted"/>
-            <div className="grow space-y-2"><div className="w-1/3 h-3 rounded bg-muted"/><div className="w-2/3 h-3 rounded bg-muted"/></div>
-          </div>)}
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return null;
-  }
+  if (authLoading || !user) return <LaunchScreen/>;
 
   const discussions = new Set(allConversations.filter(c=>c.type === 'channel').map(c=>c.linked_discussion_id));
   const displayChat=!!selectedConversation && !selectedConversation.hidden;

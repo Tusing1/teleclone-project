@@ -50,11 +50,43 @@
         height: 100dvh;
         overflow: hidden;
       }
+      body { margin:0 }
+      .sg-launch {
+        --ink:#221c33; --canvas:#faf9ff; --accent:#6646c4; --end:#12876b;
+        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        height:100%; min-height:100dvh; box-sizing:border-box; padding:0 24px 6vh;
+        background:radial-gradient(ellipse 23rem 21rem at 50% 44%,#a986fa22,transparent),var(--canvas);
+        color:var(--ink); font:16px/1.5 system-ui,sans-serif; text-align:center
+      }
+      html.dark .sg-launch {
+        --ink:#faf8ff; --canvas:#171322; --accent:#b7a0ff; --end:#79eac3
+      }
+      @media (prefers-color-scheme:dark) {
+        html:not(.light) .sg-launch { --ink:#faf8ff; --canvas:#171322; --accent:#b7a0ff; --end:#79eac3 }
+      }
+      .sg-launch img { border-radius:28%; box-shadow:0 9px 40px #6b4db72b,0 0 0 1px #aa8eff35 }
+      .sg-launch strong { font:750 32px/1.2 system-ui,sans-serif; letter-spacing:-1.5px; margin:21px 0 28px }
+      .sg-launch span { color:var(--accent) }
+      .sg-launch i { display:block; overflow:hidden; width:106px; height:4px; background:#ab95d942; border-radius:4px }
+      .sg-launch i:before {
+        content:""; display:block; width:54%; height:100%; border-radius:inherit;
+        background:linear-gradient(90deg,var(--accent),var(--end));
+        animation:sg-opening 1s ease-in-out infinite alternate
+      }
+      .sg-launch p { margin:0 auto 16px; max-width:19rem }
+      .sg-launch button { background:var(--ink); color:var(--canvas); padding:11px 24px; border-radius:24px }
+      @keyframes sg-opening { to { transform:translateX(85%) } }
+      @media (prefers-reduced-motion:reduce) { .sg-launch i:before { animation:none; width:100% } }
     </style>
   </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="sg-launch" role="status" aria-label="Opening StudyGram">
+        <img src="/brand/studygram-192.png" width="92" height="92" alt="" fetchpriority="high">
+        <strong>Study<span>Gram</span></strong><i aria-hidden="true"></i>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -10,6 +10,7 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { Profile } from '@/types/chat';
 import type { StudyDetails } from '@/lib/studyDetails';
+import { uploadProfilePicture } from '@/lib/profilePicture';
 
 import {AuthContext} from './useAuth';
 
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const activeUser = useRef<string>();
+  const profileRevision = useRef(0);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -58,8 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setLoading(false);
         if (session?.user && loadedId === session.user.id && event !== "USER_UPDATED") return;
-        loadedId = session?.user?.id;
-        setProfile(null);
+        if (loadedId !== next) {
+          profileRevision.current++;
+          setProfile(null);
+        }
+        loadedId = next;
         if (session?.user) {
           setTimeout(() => {
             if (loadedId === session.user.id) void fetchProfile(session.user.id);
@@ -73,15 +78,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, [queryClient]);
 
-  const fetchProfile = async (userId: string) => {
+  const fetchProfile = async (userId: string, updateLastSeen = true) => {
+    const revision = ++profileRevision.current;
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
       .eq('user_id', userId)
       .maybeSingle();
 
-    if (!error && data && userId === activeUser.current) {
+    if (!error && data && userId === activeUser.current && revision === profileRevision.current) {
       setProfile(data as Profile);
+      if (!updateLastSeen) return;
       // Last seen is historical; live presence is never inferred from a login flag.
       await supabase
         .from('profiles')
@@ -89,6 +96,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('user_id', userId);
     }
   };
+
+  const refreshProfile = async (saved?: Profile) => {
+    if (!saved) {
+      if (user) await fetchProfile(user.id, false);
+      return;
+    }
+    if (saved.user_id !== activeUser.current) return;
+    // A slower read started during an auth metadata update must not roll back this save.
+    profileRevision.current++;
+    setProfile(saved);
+    void queryClient.invalidateQueries({ queryKey: ['conversations', saved.user_id] });
+    void queryClient.invalidateQueries({ queryKey: ['messages', saved.user_id], refetchType: 'none' });
+  };
+
+  useEffect(() => {
+    const reload = () => {
+      if (activeUser.current && navigator.onLine && document.visibilityState === 'visible') {
+        void fetchProfile(activeUser.current, false);
+      }
+    };
+    document.addEventListener('visibilitychange', reload);
+    window.addEventListener('online', reload);
+    return () => {
+      document.removeEventListener('visibilitychange', reload);
+      window.removeEventListener('online', reload);
+    };
+  }, []);
 
   const signUp = async (email: string, password: string, username: string, fullName?: string, studyDetails?: StudyDetails, avatar?:File) => {
     const redirectUrl = `${publicOrigin()}/`;
@@ -109,15 +143,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if(!error && avatar){
       if(data.session && data.user){
         try{
-          const suffix=({'image/jpeg':'jpg','image/webp':'webp','image/png':'png','image/gif':'gif'} as Record<string,string>)[avatar.type];
-          if(!suffix)throw new Error('Unsupported picture');
-          const path=`${data.user.id}/avatars/${crypto.randomUUID()}.${suffix}`;
-          const bucket=supabase.storage.from('chat-media');
-          const result=await bucket.upload(path,avatar);
-          if(result.error)throw result.error;
-          const updated=await supabase.from('profiles').update({avatar_url:bucket.getPublicUrl(path).data.publicUrl}).eq('user_id',data.user.id);
-          if(updated.error)throw updated.error;
-          await fetchProfile(data.user.id);
+          const avatar_url = await uploadProfilePicture(data.user.id, avatar);
+          const updated = await supabase.from('profiles').update({avatar_url}).eq('user_id',data.user.id).select('*').single();
+          if (updated.error || updated.data.avatar_url !== avatar_url) throw new Error('Picture was not saved.');
+          await refreshProfile(updated.data as Profile);
         }catch{toast.info('Account created. Add your picture from Edit profile.');}
       }else toast.info('Confirm your email and add your picture from Edit profile.');
     }
@@ -147,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ offlineOwner: !connected && !user ? lastOwner : undefined, user, session, profile, loading, signUp, signIn, signOut, refreshProfile: async () => { if (user) await fetchProfile(user.id); } }}>
+    <AuthContext.Provider value={{ offlineOwner: !connected && !user ? lastOwner : undefined, user, session, profile, loading, signUp, signIn, signOut, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

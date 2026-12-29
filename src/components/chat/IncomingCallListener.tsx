@@ -1,3 +1,4 @@
+import { android, device } from '@/lib/android';
 import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -35,6 +36,7 @@ export const IncomingCallListener = () => {
 
         let disposed = false;
         const notices = new Set<string>();
+        const finished = new Set<string>();
         const unsubscribe = subscribeCallActivity(() => { if (hasActiveCall()) setIncomingCall(null); });
         const channel = supabase
             .channel(`global-call-listener-${crypto.randomUUID()}`)
@@ -61,9 +63,15 @@ export const IncomingCallListener = () => {
                     if (participation && !disposed) {
                         const { data: conversation } = await supabase.from('conversations').select('type, name').eq('id', newCall.conversation_id).single();
                         const { data: active } = await supabase.from('calls').select('is_active').eq('id', newCall.id).single();
-                        if (disposed || !active?.is_active) return;
+                        if (disposed || !active?.is_active || !conversation || finished.has(newCall.id) ||
+                            Date.now()-Date.parse(newCall.started_at)>45000) return;
                         if (conversation?.type !== 'direct') {
+                            if(notices.has(newCall.id))return;
                             notices.add(newCall.id);
+                            if (!hasActiveCall() && document.visibilityState==='visible') {
+                                if(android) void device.callCue({owner:user.id,chat:newCall.conversation_id,event:newCall.id}).catch(()=>{});
+                                else playRingtone();
+                            }
                             toast(conversation?.name || 'Study session', { id: 'call-' + newCall.id, description: 'A live audio session has started.', action: { label: 'Open', onClick: () => navigate('/', { state: { conversationId: newCall.conversation_id } }) }, duration: 12000, onAutoClose: () => notices.delete(newCall.id), onDismiss: () => notices.delete(newCall.id) });
                             return;
                         }
@@ -75,7 +83,7 @@ export const IncomingCallListener = () => {
 
                         if (disposed) return;
                         const { data: stillActive } = await supabase.from('calls').select('is_active').eq('id', newCall.id).single();
-                        if (disposed || hasActiveCall() || !stillActive?.is_active) return;
+                        if (disposed || hasActiveCall() || finished.has(newCall.id) || !stillActive?.is_active) return;
                         setIncomingCall({
                             ...newCall,
                             caller_profile: callerProfile || { username: 'Unknown User', full_name: 'Unknown', avatar_url: null }
@@ -86,6 +94,8 @@ export const IncomingCallListener = () => {
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls' }, payload => {
                 const row = payload.new as { id: string; is_active: boolean };
                 if (row.is_active !== false) return;
+                finished.add(row.id);
+                if(finished.size>256)finished.delete(finished.values().next().value!);
                 if (notices.delete(row.id)) toast.dismiss('call-' + row.id);
                 setIncomingCall(prev => prev?.id === row.id ? null : prev);
             })
@@ -97,7 +107,7 @@ export const IncomingCallListener = () => {
             notices.forEach(id => toast.dismiss('call-' + id));
             supabase.removeChannel(channel);
         };
-    }, [user, navigate]);
+    }, [user, navigate, playRingtone]);
 
     // Handle ringtone looping and vibration
     useEffect(() => {
@@ -105,13 +115,15 @@ export const IncomingCallListener = () => {
         const expires = incomingCall ? setTimeout(() => setIncomingCall(null), 45000) : null;
         
         if (incomingCall) {
-            playRingtone();
-            ringtoneInterval.current = setInterval(() => {
-                playRingtone();
-            }, 3000);
-            
-            // Vibrate on mobile devices
-            if ('vibrate' in navigator) {
+            const ring=()=>{
+                if (document.visibilityState!=='visible' || hasActiveCall()) return;
+                if (android && user) void device.callCue({owner:user.id,chat:incomingCall.conversation_id,event:incomingCall.id}).catch(()=>{});
+                else if (!android) playRingtone();
+            };
+            ring();
+            ringtoneInterval.current = setInterval(ring,3000);
+
+            if (!android && 'vibrate' in navigator) {
                 // Initial vibration pattern: vibrate 500ms, pause 200ms, vibrate 500ms
                 navigator.vibrate([500, 200, 500]);
                 
@@ -139,11 +151,11 @@ export const IncomingCallListener = () => {
             }
             stopRingtone();
             // Cancel only a ringtone that was actually started.
-            if (incomingCall && 'vibrate' in navigator) {
+            if (!android && incomingCall && 'vibrate' in navigator) {
                 navigator.vibrate(0);
             }
         };
-    }, [incomingCall, playRingtone, stopRingtone]);
+    }, [incomingCall, playRingtone, stopRingtone, user]);
 
     const handleAccept = () => {
         if (incomingCall) {

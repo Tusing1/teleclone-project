@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type ChangeEvent } from 'react';
 import { Clock3, ImagePlus, Paperclip, Send, Mic, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useCallActivity } from '@/hooks/useCallActivity';
+import { hasActiveCall } from '@/lib/callActivity';
 
 interface ComposerProps {
   value:string;
@@ -19,6 +21,9 @@ export function Composer({ value, placeholder, busy, replying, onChange, onSend,
   const photo = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const ready = value.trim().length>0;
+  const inCall = useCallActivity();
+  const voiceBlocked = !ready && inCall;
+  const voiceHint = 'Voice messages are available after your call or lecture ends.';
   useLayoutEffect(()=>{
     const el=input.current;
     if(!el) return;
@@ -48,9 +53,10 @@ export function Composer({ value, placeholder, busy, replying, onChange, onSend,
         <ImagePlus className="size-5"/>
       </Button>}
     </div>
-    <Button disabled={busy} size="icon" className="size-11 shrink-0 rounded-full bg-primary text-primary-foreground shadow-sm"
-      aria-label={busy?'Sending':ready?'Send message':'Record voice message'}
-      onMouseDown={event=>{if(ready) event.preventDefault();}} onClick={ready?onSend:onVoice}>
+    <Button disabled={busy || voiceBlocked} size="icon" className="size-11 shrink-0 rounded-full bg-primary text-primary-foreground shadow-sm"
+      aria-label={busy?'Sending':ready?'Send message':voiceBlocked?voiceHint:'Record voice message'}
+      title={voiceBlocked ? voiceHint : undefined}
+      onMouseDown={event=>{if(ready) event.preventDefault();}} onClick={ready ? onSend : () => { if (!hasActiveCall()) onVoice(); }}>
       {busy?<Loader2 className="size-5 animate-spin"/>:ready?<Send className="size-5"/>:<Mic className="size-5"/>}
     </Button>
   </div>;

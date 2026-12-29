@@ -1,11 +1,12 @@
 import { type ReactNode, type SyntheticEvent, useEffect, useRef, useState } from 'react';
-import { Forward, Image as ImageIcon, Play } from 'lucide-react';
+import { Download, Forward, Image as ImageIcon, Loader2, Play } from 'lucide-react';
 import type { MessageWithSender } from '@/types/chat';
 import { cn } from '@/lib/utils';
 import { googleMeetUrl, messageCards, splitMessageLinks } from '@/lib/messageLinks';
 import { useChatTools } from '@/hooks/useChatTools';
 import {useOfflineStatus} from '@/hooks/useOfflineStatus';
 import { useLocalMedia } from '@/hooks/useLocalMedia';
+import { useMediaDownload } from '@/hooks/useMediaDownload';
 import { FilePreview } from './FilePreview';
 import { LinkPreview } from './LinkPreview';
 import { MediaViewer } from './MediaViewer';
@@ -37,9 +38,11 @@ function VisualTile({ url, fileName, video, saver, stamp }: {
   const aspect=(w:number,h:number)=>{
     if(w>0 && h>0)setRatio(Math.min(1.9,Math.max(0.86,w/h)));
   };
-  const source = useLocalMedia(visible ? url : null, saver);
+  const source = useLocalMedia(visible && saved !== undefined ? url : null, saver, saved);
   const label = video ? 'Open video' : 'Open image';
   const file = fileName || (video ? 'Video.mp4' : 'Image.jpg');
+  const { download, downloading } = useMediaDownload(url, file);
+  useEffect(() => { setFailed(undefined); }, [source]);
 
   // Avoid opening every cached file or fetching video metadata across a long history.
   useEffect(() => {
@@ -50,7 +53,7 @@ function VisualTile({ url, fileName, video, saver, stamp }: {
     return () => observer.disconnect();
   }, []);
 
-  return <>
+  return <div className="relative">
     {/* Keep pointer events on the tile so the row can distinguish hold from tap. */}
     <div ref={tile} style={{aspectRatio:ratio}} role="button" tabIndex={0} aria-label={label}
       className="group/tile relative isolate grid aspect-[4/3] w-full cursor-pointer touch-manipulation place-items-center overflow-hidden bg-slate-950/85 text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
@@ -76,8 +79,18 @@ function VisualTile({ url, fileName, video, saver, stamp }: {
       {saved && <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/60 px-2 py-1 text-[11px] text-white">✓ Saved offline</span>}
       {stamp && <span className="pointer-events-none absolute bottom-1.5 right-1.5 flex rounded-full bg-black/60 px-2 py-0.5 [&_time]:!text-white">{stamp}</span>}
     </div>
+    {saved === false && !video && (
+      <button type="button" aria-label="Save image offline" disabled={downloading}
+        className="absolute left-1.5 top-1.5 flex min-h-10 touch-manipulation items-center gap-1.5 rounded-full bg-black/65 px-3 text-xs font-medium text-white shadow-sm hover:bg-black/80"
+        onPointerDown={e => e.stopPropagation()}
+        onContextMenu={e => { e.preventDefault(); e.stopPropagation(); }}
+        onClick={e => { e.stopPropagation(); void download(); }}>
+        {downloading ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Download aria-hidden className="size-4" />}
+        {downloading ? 'Saving…' : 'Save offline'}
+      </button>
+    )}
     {open && <MediaViewer open onClose={() => setOpen(false)} url={url} fileName={file} visualKind={video?'video':'image'} />}
-  </>;
+  </div>;
 }
 
 function formattedPart(part: string) {

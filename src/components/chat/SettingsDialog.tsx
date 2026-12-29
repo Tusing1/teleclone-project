@@ -2,6 +2,9 @@ import { PhoneLock,DataOptions } from './DeviceOptions';
 import { ChatKeyTransfer } from './ChatKeyTransfer';
 import { isNative } from '@/lib/mobile';
 import { useCallPreferences, updateCallPreference } from '@/hooks/useCallPreferences';
+import { useCallActivity } from '@/hooks/useCallActivity';
+import { hasActiveCall } from '@/lib/callActivity';
+import { handlePageDuringCall } from '@/lib/callNavigation';
 import { useState, useEffect } from 'react';
 import { Agenda } from './Planner';
 import { AndroidAlerts } from './AndroidEvents';
@@ -57,10 +60,12 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const callPreferences = useCallPreferences();
+  const inCall = useCallActivity();
   const { installed: isInstalled } = useAppInstall();
   const [relayCheck, setRelayCheck] = useState<'idle' | 'checking' | 'ready' | 'unavailable'>('idle');
 
   const checkCallConnection = async () => {
+    if (hasActiveCall()) return;
     setRelayCheck('checking');
     try {
       const { data, error } = await supabase.functions.invoke('get-turn-credentials', {
@@ -76,8 +81,9 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
     }
   };
 
-  const handleInstallApp = () => {
-    navigate('/install');
+  const openPage = (path: '/install' | '/privacy') => {
+    if (handlePageDuringCall(path)) return;
+    navigate(path);
     onClose();
   };
 
@@ -121,13 +127,19 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
               </button>)}
             </div>
             <div className="overflow-hidden rounded-2xl bg-card divide-y divide-border/70">
-              <button className="sg-pref-row" onClick={handleInstallApp} disabled={!isNative && isInstalled}>
+              <button className="sg-pref-row disabled:opacity-50" onClick={() => openPage('/install')} disabled={inCall || (!isNative && isInstalled)}
+                aria-describedby={inCall && (isNative || !isInstalled) ? 'call-page-limit' : undefined}>
                 <span className="sg-pref-icon"><Smartphone size={19}/></span>
                 <span className="flex-1">{isNative?'Check call audio':isInstalled?'App installed':'Install StudyGram'}</span>
                 {!isNative && !isInstalled && <Download className="size-4 text-muted-foreground"/>}
               </button>
-              <button className="sg-pref-row" onClick={()=>{navigate('/privacy');onClose();}}>
-                <span className="sg-pref-icon"><LockKeyhole size={19}/></span><span className="flex-1">Privacy and community rules</span>
+              {inCall && (isNative || !isInstalled) && <p id="call-page-limit" role="status" className="px-4 py-3 text-xs text-muted-foreground">
+                {isNative ? 'Check audio' : 'Install StudyGram'} after your call or lecture ends.
+              </p>}
+              <button className="sg-pref-row" onClick={() => openPage('/privacy')}>
+                <span className="sg-pref-icon"><LockKeyhole size={19}/></span><span className="flex-1">Privacy and community rules
+                  {inCall && <span className="block text-xs text-muted-foreground">Opens in your browser during a call</span>}
+                </span>
                 <ChevronRight className="size-4 text-muted-foreground"/>
               </button>
             </div>
@@ -160,12 +172,13 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
             ))}
             <p className="rounded-2xl bg-secondary p-3 text-xs text-muted-foreground leading-relaxed">These preferences apply to new calls where supported by your browser. Recording is always started manually by the host, with a visible indicator. Stopped recordings are saved to Saved messages.</p>
             <div className="space-y-2 rounded-2xl border border-border/60 p-3">
-              <Button variant="outline" className="w-full gap-2" disabled={relayCheck === 'checking'} onClick={checkCallConnection}>
+              <Button variant="outline" className="w-full gap-2" disabled={inCall || relayCheck === 'checking'} onClick={checkCallConnection} aria-describedby="call-check-status">
                 {relayCheck === 'checking' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}
                 {relayCheck === 'checking' ? 'Checking relay access…' : 'Check call connection'}
               </Button>
-              <p role="status" className="text-xs text-muted-foreground leading-relaxed">
-                {relayCheck === 'ready' ? 'Relay credentials available for your signed-in account. Two-device audio still needs testing.' :
+              <p id="call-check-status" role="status" className="text-xs text-muted-foreground leading-relaxed">
+                {inCall ? 'You can check the connection when your call or lecture ends.' :
+                  relayCheck === 'ready' ? 'Relay credentials available for your signed-in account. Two-device audio still needs testing.' :
                   relayCheck === 'unavailable' ? 'Relay access is unavailable. Check your connection and sign-in, then try again.' :
                     'Checks signed-in relay access only. No microphone, calls or notifications.'}
               </p>

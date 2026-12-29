@@ -7,6 +7,7 @@ import {useRecent} from '@/hooks/useRecent';
 import {Avatar} from './Avatar';
 import {messageCards} from '@/lib/messageLinks';
 import {LinkPreview} from './LinkPreview';
+import {DeliveryTicks} from './DeliveryTicks';
 
 function OfflineMessage({message}: {message: MessageWithSender}) {
   const {text,urls}=message.file_url
@@ -47,7 +48,11 @@ export function OfflineReader({owner,openFiles}:{owner:string;openFiles:()=>void
       {rows.map(m=><div key={m.id} className={'my-2 w-fit max-w-[88%] rounded-2xl px-3 py-2 '+(m.sender_id===owner?'ml-auto bg-primary text-primary-foreground':'bg-card')}>
         {m.sender_id!==owner && current.type==='group' && <strong className="text-xs text-primary">{m.sender?.full_name || m.sender?.username}</strong>}
         <OfflineMessage message={m}/>
-        <time className="block text-right text-xs opacity-75">{new Date(m.created_at).toLocaleString()}</time>
+        <time className="flex items-center justify-end gap-1 text-xs">
+          <span className="opacity-75">{new Date(m.created_at).toLocaleString()}</span>
+          {m.sender_id===owner && current.type==='direct' && current.participants.length===2 && !current.isSelfChat && !current.isSavedMessages && m.message_type!=='system' &&
+            <DeliveryTicks read={m.is_read===true}/>}
+        </time>
       </div>)}
       {!opening && !rows.length && <p className="rounded-xl bg-card p-4">Reconnect to get messages for this chat.</p>}
     </div> : <div className="min-h-0 overflow-y-auto">

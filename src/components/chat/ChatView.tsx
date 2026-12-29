@@ -35,6 +35,7 @@ import { ScheduleCallDialog } from './ScheduleCallDialog';
 import { TypingIndicator } from './TypingIndicator';
 import { useTypingIndicator } from '@/hooks/useTypingIndicator';
 import { useMessages } from '@/hooks/useMessages';
+import { useDirectReceipts } from '@/hooks/useDirectReceipts';
 import { useAuth } from '@/hooks/useAuth';
 import { usePresence } from '@/hooks/usePresence';
 import { useCalls } from '@/hooks/useCalls';
@@ -65,6 +66,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 import { hasActiveCall } from '@/lib/callActivity';
+import { useCallActivity } from '@/hooks/useCallActivity';
 interface ChatViewProps {
   visible?: boolean;
   onLecture?: () => void;
@@ -89,7 +91,7 @@ export function ChatView({
   const { user } = useAuth();
   const onlineUsers = usePresence();
   const queryClient = useQueryClient();
-  const { messages, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
+  const { messages, receiptsReady, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
     conversation.id,
     conversation.linked_discussion_id,
     conversation.type === 'direct' ? conversation.participants.find(p => p.user_id !== user?.id)?.user_id : undefined,
@@ -117,6 +119,7 @@ export function ChatView({
   const [isStartingStream, setIsStartingStream] = useState(false);
   const [isJoiningCall, setIsJoiningCall] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
+  const inCall = useCallActivity();
   const [isStreamMinimized, setIsStreamMinimized] = useState(false);
   const [searching,setSearching] = useState(false);
   const [away,setAway] = useState(false);
@@ -217,6 +220,8 @@ export function ChatView({
     stopRecording: stopStreamRecording
   } = useLiveStream(isChannel || isGroup ? conversation.id : null);
   const directHistory=conversation.type==='direct' && !isSavedMessages ? conversation.historyIds?.join(',') || conversation.id : undefined;
+  const directPair = !!directHistory && conversation.participants.length === 2;
+  useDirectReceipts(scrollContainer, messages, directPair && receiptsReady ? user?.id : undefined);
   const pastSessions=useSessionHistory(user?.id,isSavedMessages?undefined:conversation.id,messages,
     activeStream?.id || activeCall?.id,directHistory,conversation.cleared_at);
   const timeline=useMemo(()=>callTimeline(messages,pastSessions,user?.id||'',!!directHistory,!!hasOlder,conversation.cleared_at),
@@ -484,7 +489,13 @@ export function ChatView({
         connectionStatus={connectionStatus}
       /></Suspense>
       )}
-      {callError && <div role="alert" className="absolute top-16 left-3 right-3 z-30 rounded-2xl border border-rose-400/20 bg-card p-4 shadow-xl"><p className="text-sm font-semibold">Couldn’t connect the call</p><p className="mt-1 text-xs text-muted-foreground">{callError}</p><div className="mt-2 flex gap-2"><Button variant="secondary" size="sm" onClick={() => navigate('/install')}>Check microphone</Button><Button variant="ghost" size="sm" onClick={() => setCallError(null)}>Dismiss</Button></div></div>}
+      {callError && !inCall && <div role="alert" className="absolute top-16 left-3 right-3 z-30 rounded-2xl border border-rose-400/20 bg-card p-4 shadow-xl">
+        <p className="text-sm font-semibold">Couldn’t connect the call</p><p className="mt-1 text-xs text-muted-foreground">{callError}</p>
+        <div className="mt-2 flex gap-2">
+          <Button variant="secondary" size="sm" onClick={() => { if (!hasActiveCall()) navigate('/install'); }}>Check microphone</Button>
+          <Button variant="ghost" size="sm" onClick={() => setCallError(null)}>Dismiss</Button>
+        </div>
+      </div>}
       {/* One live-room instance stays mounted while minimizing; playback settings survive. */}
       {isInStream && activeStream && (isChannel || isGroup) && (
         <Suspense fallback={<div role="status" className="flex h-full items-center justify-center bg-background text-muted-foreground">Opening session…</div>}><LiveStreamView
@@ -798,6 +809,8 @@ export function ChatView({
               return (
                 <MessageBubble
                   sourceName={displayName}
+                  direct={directPair}
+                  saved={isSavedMessages}
                   key={message.id}
                   message={message}
                   groupLinks={isGroup}

@@ -30,6 +30,8 @@ export function useConversations() {
     },
     enabled: !!user,
     staleTime: 30000,
+    // The directory is private. Pick up contact picture changes on return to the app.
+    refetchOnWindowFocus: 'always',
     refetchOnReconnect: 'always',
   });
   const cached=useRecent<ConversationWithDetails[]>(live ? undefined : user?.id,inboxKey);
