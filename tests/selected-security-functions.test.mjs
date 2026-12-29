@@ -33,6 +33,13 @@ function handler(name,{role=null,target=true,ban=false,friend=false,likes=false,
      if(ban || !target || !rules.canSyncDiscussion(role,args.peer===me,args.operation))return {data:false,error:{code:'42501'}};
      writes.push([name,args]); return {data:true,error:null};
    }
+   if(name==='study_direct_chat') {
+     if(ban || !(friend||likes))return {data:null,error:{code:'42501'}};
+     writes.push([name,args]); return {data:'direct-id',error:null};
+   }
+   if(name==='get_or_create_saved_messages') {
+     writes.push([name,args]); return {data:'saved-id',error:null};
+   }
    if(name==='study_create_room') {
      if(args.peers.length&&!friend)return {data:null,error:{code:'42501'}};
      writes.push([name,args]); return {data:{id:'room'},error:null};
@@ -68,8 +75,29 @@ test('discussion handler refuses a banned member before writes',async()=>{
 test('direct handler protects participantId and memberIds paths equally',async()=>{
  for(const body of [{participantId:peer},{type:'direct',memberIds:[peer]}]) {const h=handler('create-conversation'); assert.equal((await h.run(body)).status,403); assert.equal(h.writes.length,0);}
 });
-test('accepted friends may create their direct chat',async()=>{
- const h=handler('create-conversation',{friend:true});assert.equal((await h.run({participantId:peer})).status,200);assert.equal(h.writes.length,2);
+test('both direct chat formats use a single authenticated operation',async()=>{
+ for(const body of [{participantId:peer},{type:'direct',memberIds:[peer]}]){
+   const h=handler('create-conversation',{friend:true});
+   const result=await h.run(body);
+   assert.equal(result.status,200);
+   assert.deepEqual(await result.json(),{id:'direct-id'});
+   assert.deepEqual(JSON.parse(JSON.stringify(h.writes)),[['study_direct_chat',{peer}]]);
+ }
+});
+test('a blocked connection or ambiguous peer cannot trigger a privileged fallback',async()=>{
+ const h=handler('create-conversation',{friend:true,ban:true});
+ assert.equal((await h.run({participantId:peer})).status,403);
+ for(const body of [{participantId:me},{participantId:peer,memberIds:[me]},{type:'direct',memberIds:[peer,me]},{type:'group',participantId:peer}]) {
+   assert.equal((await h.run(body)).status,400);
+ }
+ assert.equal(h.writes.length,0);
+});
+test('saved and legacy empty direct requests only open the caller’s saved messages',async()=>{
+ for(const body of [{type:'saved',userId:peer},{type:'direct',memberIds:[]}]){
+   const h=handler('create-conversation');
+   assert.deepEqual(await (await h.run(body)).json(),{id:'saved-id'});
+   assert.deepEqual(h.writes,[['get_or_create_saved_messages',undefined]]);
+ }
 });
 test('both changed handlers reject signed-out callers',async()=>{
  for(const name of ['create-conversation','sync-discussion-members']) {const h=handler(name,{user:null});assert.equal((await h.run({})).status,401);assert.equal(h.writes.length,0);}

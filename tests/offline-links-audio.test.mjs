@@ -75,9 +75,11 @@ test('channel pins enforce administrator role and reject posts from other channe
 });
 test('opening Saved Messages does not merge or delete existing duplicate chats', () => {
   const source = readFileSync(new URL('../supabase/functions/create-conversation/index.ts', import.meta.url), 'utf8');
-  const existing = source.slice(source.indexOf('if (type === \'saved\''), source.indexOf('// Create new self-chat conversation'));
-  assert.doesNotMatch(existing, /\.delete\(/);
-  assert.doesNotMatch(existing, /\.update\(/);
+  const sql = readFileSync(new URL('../supabase/migrations/20261009120000_safe_saved_messages.sql', import.meta.url), 'utf8');
+  assert.match(source, /supabaseUser\.rpc\('get_or_create_saved_messages'\)/);
+  assert.doesNotMatch(source, /SERVICE_ROLE|\.from\(|\.delete\(|\.update\(/);
+  assert.match(sql, /IF saved_id IS NOT NULL THEN RETURN saved_id/);
+  assert.doesNotMatch(sql, /\b(?:delete|update)\b/i);
 });
 test('voice-note upload preserves the recorder MIME type and file extension', async () => {
   const writes = []; const uploads = [];

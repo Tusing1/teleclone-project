@@ -2,7 +2,6 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { readSmallJson } from '../_shared/requestBody.ts'
 import { z } from 'npm:zod@4.6.7'
-import { canCreateDirectChat } from '../_shared/securityRules.ts'
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -17,12 +16,6 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
     }
-
-    // Create client with service role to bypass RLS
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    )
 
     // Verify the user's token
     const supabaseUser = createClient(
@@ -50,196 +43,25 @@ Deno.serve(async (req) => {
     if (!parsed.success) return new Response(JSON.stringify({ error: 'Invalid conversation request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     const { type, name, description, memberIds, enableDiscussion } = parsed.data
     let { participantId } = parsed.data
-    if (type === 'direct' && memberIds?.length) {
+    if ((type === 'direct' || participantId) && memberIds?.length) {
       if (memberIds.length !== 1 || (participantId && participantId !== memberIds[0])) return new Response(JSON.stringify({ error: 'Direct chats require one peer' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
       participantId = memberIds[0]
     }
     if (!type && !participantId) return new Response(JSON.stringify({ error: 'Conversation type required' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
-    console.log('Creating conversation:', { type, name, userId: user.id, enableDiscussion, participantId })
-
-    // Handle participantId - create direct 1:1 conversation (for friend requests)
+    // The database derives the actor from this session. Serialized lookup and
+    // creation keep older clients from racing the in-app direct and saved flows.
     if (participantId) {
-      if (participantId === user.id || (type && type !== 'direct')) return new Response(JSON.stringify({ error: 'Invalid peer' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
-      const [friend, outgoing, incoming] = await Promise.all([
-        supabaseAdmin.from('friend_requests').select('id').eq('status','accepted').or(`and(sender_id.eq.${user.id},receiver_id.eq.${participantId}),and(sender_id.eq.${participantId},receiver_id.eq.${user.id})`).limit(1),
-        supabaseAdmin.from('user_swipes').select('id').eq('swiper_id',user.id).eq('swiped_id',participantId).eq('direction','right').limit(1),
-        supabaseAdmin.from('user_swipes').select('id').eq('swiper_id',participantId).eq('swiped_id',user.id).eq('direction','right').limit(1)
-      ])
-      if (friend.error || outgoing.error || incoming.error || !canCreateDirectChat(Boolean(friend.data?.length),Boolean(outgoing.data?.length),Boolean(incoming.data?.length))) {
-        return new Response(JSON.stringify({ error: 'An accepted friendship or mutual connection is required' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+      if (participantId === user.id || (type && type !== 'direct')) {
+        return Response.json({error:'Invalid peer'}, {status:400, headers:corsHeaders})
       }
-      console.log('Creating direct conversation with participant:', participantId)
-      
-      // Check if a direct conversation already exists between these two users
-      const { data: userConversations } = await supabaseAdmin
-        .from('conversation_participants')
-        .select('conversation_id')
-        .eq('user_id', user.id)
-
-      if (userConversations && userConversations.length > 0) {
-        const conversationIds = userConversations.map(p => p.conversation_id)
-        
-        // Get all direct conversations
-        const { data: directConversations } = await supabaseAdmin
-          .from('conversations')
-          .select('id')
-          .in('id', conversationIds)
-          .eq('type', 'direct')
-
-        if (directConversations) {
-          // Check each direct conversation to see if it includes the participant
-          for (const conv of directConversations) {
-            const { data: participants, count } = await supabaseAdmin
-              .from('conversation_participants')
-              .select('user_id', { count: 'exact' })
-              .eq('conversation_id', conv.id)
-
-            // Direct 1:1 conversation = exactly 2 participants
-            if (count === 2 && participants) {
-              const participantIds = participants.map(p => p.user_id)
-              if (participantIds.includes(user.id) && participantIds.includes(participantId)) {
-                console.log('Direct conversation already exists:', conv.id)
-                return new Response(JSON.stringify({ id: conv.id }), {
-                  status: 200,
-                  headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-                })
-              }
-            }
-          }
-        }
-      }
-
-      // Create new direct conversation
-      const { data: newConv, error: convError } = await supabaseAdmin
-        .from('conversations')
-        .insert({ type: 'direct', created_by: user.id })
-        .select()
-        .single()
-
-      if (convError) {
-        console.error('Error creating direct conversation:', convError)
-        return new Response(JSON.stringify({ error: convError.message }), {
-          status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
-      }
-
-      // Add both participants
-      const { error: partError } = await supabaseAdmin
-        .from('conversation_participants')
-        .insert([
-          { conversation_id: newConv.id, user_id: user.id, role: 'member' },
-          { conversation_id: newConv.id, user_id: participantId, role: 'member' }
-        ])
-
-      if (partError) {
-        console.error('Error adding participants:', partError)
-        await supabaseAdmin.from('conversations').delete().eq('id', newConv.id)
-        return new Response(JSON.stringify({ error: 'Failed to add participants' }), {
-          status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
-      }
-
-      console.log('Direct conversation created:', newConv.id)
-      return new Response(JSON.stringify({ id: newConv.id }), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      })
+      const {data, error} = await supabaseUser.rpc('study_direct_chat', {peer:participantId})
+      if (error || !data) return Response.json({error:'Chat unavailable'}, {status:403, headers:corsHeaders})
+      return Response.json({id:data}, {headers:corsHeaders})
     }
-
-
-
-    // For "saved" type or self-chat, create "Message Yourself" conversation
-    if (type === 'saved' || (type === 'direct' && (!memberIds || memberIds.length === 0))) {
-      // Check if self-chat already exists
-      const { data: allUserConversations, error: lookupError } = await supabaseAdmin
-        .from('conversation_participants')
-        .select('conversation_id')
-        .eq('user_id', user.id)
-
-      if (lookupError) throw lookupError
-
-      let existingSelfChatId: string | null = null
-
-      if (allUserConversations && allUserConversations.length > 0) {
-        const conversationIds = allUserConversations.map(p => p.conversation_id)
-        
-        // Get all direct conversations
-        const { data: directConversations, error: directLookupError } = await supabaseAdmin
-          .from('conversations')
-          .select('id, created_at')
-          .in('id', conversationIds)
-          .eq('type', 'direct')
-          .order('created_at', { ascending: true })
-
-        if (directLookupError) throw directLookupError
-
-        if (directConversations) {
-          for (const conv of directConversations) {
-            const { data: participants, count, error: participantLookupError } = await supabaseAdmin
-              .from('conversation_participants')
-              .select('*', { count: 'exact' })
-              .eq('conversation_id', conv.id)
-
-            if (participantLookupError) throw participantLookupError
-
-            // Self-chat = direct conversation with only the current user
-            if (count === 1 && participants?.[0]?.user_id === user.id) {
-              if (!existingSelfChatId) {
-                existingSelfChatId = conv.id
-              }
-            }
-          }
-        }
-      }
-
-      // Opening Saved must never merge/delete existing chats. The previous cleanup
-      // deleted duplicates even when moving their messages failed. Any future
-      // consolidation must be a separately verified, transactional operation.
-
-      if (existingSelfChatId) {
-        console.log('Self-chat already exists:', existingSelfChatId)
-        return new Response(JSON.stringify({ id: existingSelfChatId }), {
-          status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
-      }
-
-      // Create new self-chat conversation
-      const { data: selfChat, error: selfChatError } = await supabaseAdmin
-        .from('conversations')
-        .insert({ type: 'direct', name: null, created_by: user.id })
-        .select()
-        .single()
-
-      if (selfChatError) {
-        console.error('Self-chat creation error:', selfChatError)
-        return new Response(JSON.stringify({ error: selfChatError.message }), {
-          status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
-      }
-
-      // Add only the current user as participant
-      const { error: partError } = await supabaseAdmin
-        .from('conversation_participants')
-        .insert({ conversation_id: selfChat.id, user_id: user.id, role: 'owner' })
-
-      if (partError) {
-        console.error('Error adding participant to self-chat:', partError)
-        await supabaseAdmin.from('conversations').delete().eq('id', selfChat.id)
-        return new Response(JSON.stringify({ error: 'Failed to create self-chat' }), {
-          status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
-      }
-
-      console.log('Self-chat created:', selfChat.id)
-      return new Response(JSON.stringify({ id: selfChat.id }), {
-        status: 200,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      })
+    if (type === 'saved' || type === 'direct') {
+      const {data, error} = await supabaseUser.rpc('get_or_create_saved_messages')
+      if (error || !data) return Response.json({error:'Saved Messages unavailable'}, {status:500, headers:corsHeaders})
+      return Response.json({id:data}, {headers:corsHeaders})
     }
 
     if (type !== 'group' && type !== 'channel') return Response.json({error:'Invalid room type'}, {status:400,headers:corsHeaders})
@@ -250,8 +72,7 @@ Deno.serve(async (req) => {
     })
     if (roomError || !room?.id) return Response.json({error:'Choose accepted contacts and a room name'}, {status:403,headers:corsHeaders})
     return Response.json({id:room.id, discussionId:room.discussionId ?? null}, {status:200,headers:corsHeaders})
-  } catch (error: unknown) {
-    console.error('Error:', error)
+  } catch {
     const message = 'Could not create conversation'
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
