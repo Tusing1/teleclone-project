@@ -1,7 +1,12 @@
 import { approvedPreview, isPublicAddress, publicPreviewUrl } from '../src/lib/linkPolicy';
 
 declare const HTMLRewriter: any;
+type RateLimit = { limit: (request: {key:string}) => Promise<{success:boolean}> };
 type Env = {
+  TITAN_GATE?: string;
+  RESET_NETWORK?: RateLimit;
+  RESET_EMAIL?: RateLimit;
+  RESET_ALL?: RateLimit;
   ASSETS?: { fetch: (request: Request) => Promise<Response> };
   PREVIEW_RATE: { limit: (value: { key: string }) => Promise<{ success: boolean }> };
 };
@@ -130,6 +135,7 @@ export async function extractPreview(html: string, url: string) {
 }
 
 export async function handleRequest(request: Request, env: Env, ctx: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
+    if (new URL(request.url).pathname === '/api/request-code') return requestCode(request,env,ctx);
     if (new URL(request.url).pathname !== '/api/link-preview') return env.ASSETS ? env.ASSETS.fetch(request) : json({ error: 'Not found' }, 404);
     if (request.method !== 'POST') return json({ error: 'Use POST' }, 405);
     const authorization = request.headers.get('authorization') || '';
@@ -201,8 +207,37 @@ export async function handleRequest(request: Request, env: Env, ctx: { waitUntil
     } catch { return json({ error: 'Preview unavailable' }, 422); }
 }
 
+// Disabled until the dedicated sender has passed delivery and redemption.
+// The browser never receives the function credential or a delivery result.
+async function requestCode(request:Request,env:Env,ctx:{waitUntil:(task:Promise<unknown>)=>void}){
+  const reply=(status:number)=>new Response(null,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+  const url=new URL(request.url);
+  if(!['https://studdybuddyapp.com','https://www.studdybuddyapp.com'].includes(url.origin) || url.search ||
+    !env.TITAN_GATE || !env.RESET_NETWORK || !env.RESET_EMAIL || !env.RESET_ALL)return reply(404);
+  if(request.method==='GET')return reply(204);
+  if(request.method!=='POST'||request.headers.get('origin')!==url.origin)return reply(403);
+  if(request.headers.get('content-type')!=='application/json')return reply(415);
+  const size=Number(request.headers.get('content-length'));
+  if(!size||size>512)return reply(413);
+  const ip=request.headers.get('cf-connecting-ip');
+  if(!ip || !(await env.RESET_NETWORK.limit({key:ip})).success)return reply(429);
+  const body=await request.json().catch(()=>null) as {email?:string}|null;
+  const email=typeof body?.email==='string'?body.email.toLowerCase().trim():'';
+  if(email.length>254 || !/^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)) return reply(400);
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email));
+  const key=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(!(await env.RESET_EMAIL.limit({key})).success || !(await env.RESET_ALL.limit({key:'codes'})).success)return reply(429);
+  ctx.waitUntil(fetch(AUTH_ORIGIN+'/functions/v1/request-password-code',{
+    method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(26000),
+    headers:{'Content-Type':'application/json','X-StudyGram-Gate':env.TITAN_GATE},
+    body:JSON.stringify({email}),
+  }).then(response=>response.body?.cancel()).catch(()=>{}));
+  return reply(202);
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
+    if (new URL(request.url).pathname === '/api/request-code') return requestCode(request,env,ctx);
     if (new URL(request.url).pathname !== '/api/link-preview') return env.ASSETS ? env.ASSETS.fetch(request) : json({ error: 'Not found' }, 404);
     const origin = request.headers.get('origin');
     if (origin && !ALLOWED_ORIGINS.has(origin)) return json({ error: 'Origin not allowed' }, 403);

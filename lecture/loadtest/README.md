@@ -60,3 +60,16 @@ For the media run use Go 1.27.5 and opusscript 0.1.1 installed in an external di
     go run . -frames /path/to/temp/frames.json -students 300 -speakers 3 -seconds 30
 
 The large runs create hundreds of local peer connections. Allow enough memory and local UDP ports. No test flag changes the live seat limit.
+
+## Isolated remote media check, December 29, 2026
+
+One Windows host used Pion to publish synthetic Opus and create up to 300 independent receive-only WebRTC connections in a temporary Cloudflare SFU app. No StudyGram accounts, production rooms, microphones, recordings or chat messages were involved. Only the media transport was remote. The harness measured unique received packets over 12 seconds at 50 packets per second. It did not decode speech on phones or simulate a full class period.
+
+| Method | Listeners with audio | Packets received of 180,000 |
+| --- | ---: | ---: |
+| Initial attempts | 280 | 168,000 |
+| Immediate retries with a setup deadline | 220 | 132,000 |
+| STUN and slower admission with one retry | 295 | 177,000 |
+| STUN and separate retry rounds | 300 | 178,762 |
+
+In the last run 14 concurrent joins were followed by up to three rounds of six concurrent repairs for failed joins only. 43 listeners missed their first attempt. Joining took 107.2 seconds with 60 retries. Each listener received 593 to 600 packets, median 596, with a maximum observed packet gap of 86 ms. Setup varied across runs. These results do not verify production readiness for 300 devices or a 300-seat live room. The live limit stays at 12, including the host.

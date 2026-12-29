@@ -76,3 +76,40 @@ test('a PDF highlight returns to the same coordinates after rotation',()=>{
  const b={x:10,y:23,w:28,h:8};
  for(const angle of [0,90,180,270])assert.equal(JSON.stringify(rotateBox(rotateBox(b,angle),-angle)),JSON.stringify(b));
 });
+
+test('a lost server acknowledgement reuses its encrypted outbox ID without delivering twice',async()=>{
+ const {api,job,send,sent}=harness();
+ const result=await api.submitText(job,undefined,async id=>{
+   await api.deliver({...job,id});
+   throw Object.assign(Error('Failed to fetch'),{status:0});
+ });
+ assert.equal(result,'queued');
+ assert.equal((await api.jobs('me'))[0].id,sent[0].id);
+ await send();
+ assert.equal(sent.length,1);
+ assert.equal((await api.jobs('me')).length,0);
+});
+test('messages resume in order with a single delivery per job even on two wakeups',async()=>{
+ const {api,job,online,send,sent}=harness();
+ online.onLine=false;
+ const unexpected=()=>assert.fail('should queue');
+ assert.equal(await api.submitText(job,undefined,unexpected),'queued');
+ online.onLine=true;
+ assert.equal(await api.submitText({...job,text:'second'},undefined,unexpected),'queued');
+ const ids=Array.from(await api.jobs('me'),j=>j.id);
+ await new Promise(resolve=>setTimeout(resolve,6));
+ await Promise.all([send(),send()]);
+ assert.deepEqual(sent.map(m=>m.id),ids);
+});
+test('forbidden sends keep the draft, never replay, and cancelled offline jobs stay cancelled',async()=>{
+ const {api,job,online,send,sent}=harness();
+ await assert.rejects(api.submitText(job,undefined,async()=>{
+   online.onLine=false;
+   throw Object.assign(Error('denied'),{status:403});
+ }),/denied/);
+ assert.equal((await api.jobs('me')).length,0);
+ await api.submitText(job,undefined,()=>assert.fail());
+ await api.manage((await api.jobs('me'))[0],'cancel');
+ online.onLine=true;await send();
+ assert.equal(sent.length,0);
+});

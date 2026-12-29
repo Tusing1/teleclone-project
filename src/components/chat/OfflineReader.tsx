@@ -19,7 +19,41 @@ function OfflineMessage({message}: {message: MessageWithSender}) {
   </>;
 }
 
-// No authenticated session available. This screen never mounts live hooks or a composer.
+import {useDraft} from '@/hooks/useDraft';
+import {schedule,manage} from '@/lib/outbox';
+import {useJobs} from './Planner';
+import {toast} from 'sonner';
+
+// A cached owner ID cannot authorize a send. Leave these messages pending for
+// explicit confirmation from the signed-in account in Planner after reconnect.
+function OfflineDraft({owner,room,label}:{owner:string;room:ConversationWithDetails;label:string}){
+  const [text,set]=useDraft(owner,room.id);
+  const [busy,setBusy]=useState(false);
+  const items=useJobs(owner).filter(j=>j.chat===room.id&&j.kind==='text');
+  const mine=room.participants.find(p=>p.user_id===owner);
+  const peer=room.participants.find(p=>p.user_id!==owner)?.user_id;
+  if(!mine || (room.type==='channel'&&!['admin','owner'].includes(mine.role)) ||
+    (room.type==='direct' && !peer&&!room.isSelfChat&&!room.isSavedMessages))return null;
+  async function save(){
+    if(!text.trim()||busy)return;
+    setBusy(true);
+    try{
+      await schedule({owner,chat:room.id,label,text:text.trim(),kind:'text',roomType:room.type,time:Date.now(),
+        peer:room.type==='direct'?peer:undefined,failed:'Confirm this offline message after signing in.'});
+      set('');toast.success('Saved. Confirm in Planner and outbox when signed in.');
+    }catch{toast.error('Could not queue this message. Check device storage.');}
+    finally{setBusy(false);}
+  }
+  return <div className="border-t bg-card p-3">
+    {items.length>0&&<div className="mb-2 max-h-24 space-y-1 overflow-auto">{items.map(j=><div key={j.id} className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-1 text-xs">
+      <span className="min-w-0 flex-1 truncate">{j.text}</span>
+      <button className="p-2 text-primary" onClick={()=>void manage(j,'cancel').catch(()=>toast.error('Could not cancel.'))}>Cancel</button>
+    </div>)}</div>}
+    <div className="flex items-end gap-2"><textarea rows={1} disabled={busy} value={text} onChange={e=>set(e.target.value)} placeholder="Write offline" aria-label="Write offline" className="sg-field flex-1"/>
+      <button className="rounded-full bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={busy||!text.trim()} onClick={()=>void save()}>Queue</button></div>
+    <p className="mt-1 text-xs text-muted-foreground">Confirm in Planner and outbox after signing in.</p>
+  </div>;
+}
 export function OfflineReader({owner,openFiles}:{owner:string;openFiles:()=>void}) {
   const {value:chats=[],pending}=useRecent<ConversationWithDetails[]>(owner,inboxKey);
   const [selected,select]=useState(()=>lastScreen(owner));
@@ -41,7 +75,7 @@ export function OfflineReader({owner,openFiles}:{owner:string;openFiles:()=>void
     <header className="flex items-center gap-3 border-b px-4 py-3">
       {current && <button className="p-2" aria-label="Back to chats" onClick={()=>{select(null);rememberScreen(owner,null);}}><ArrowLeft/></button>}
       <div className="min-w-0 flex-1"><h1 className="truncate font-semibold">{current?name(current):'StudyGram'}</h1>
-        <p className="text-xs text-muted-foreground">Offline · Read only</p></div>
+        <p className="text-xs text-muted-foreground">Offline · Saved on this device</p></div>
       <button className="flex items-center gap-1 py-2 text-sm text-primary" onClick={openFiles}><Download size={16}/>Downloads</button>
     </header>
     {current ? <div ref={list} className="sg-paper relative min-h-0 flex-1 overflow-y-auto p-3">
@@ -63,5 +97,6 @@ export function OfflineReader({owner,openFiles}:{owner:string;openFiles:()=>void
           <span className="block truncate text-sm text-muted-foreground">{c.lastMessage?.file_url?fileLabel(c.lastMessage.content || c.lastMessage.file_name || 'Attachment'):c.lastMessage?.content}</span></div>
         </button>)}
     </div>}
+    {current && <OfflineDraft key={current.id} owner={owner} room={current} label={name(current)}/>}
   </main>;
 }

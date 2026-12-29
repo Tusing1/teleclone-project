@@ -1,0 +1,17 @@
+name = "studygram-diagnostics"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+[observability]
+enabled = false
+[triggers]
+crons = ["23 2 * * *"]
+[[d1_databases]]
+binding = "HEALTH"
+database_name = "studygram-health"
+database_id = "c19249ac-afec-434e-ba49-1862e014a9a2"
+[[ratelimits]]
+name = "RATE"
+namespace_id = "6100917"
+simple = { limit = 60, period = 60 }

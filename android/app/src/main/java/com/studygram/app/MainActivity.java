@@ -5,6 +5,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     StudyLock lock;
     @Override protected void onCreate(android.os.Bundle state) {
+        registerPlugin(StudyHealthPlugin.class);
         registerPlugin(StudyDevicePlugin.class);
         registerPlugin(StudyFilesPlugin.class);
         super.onCreate(state);

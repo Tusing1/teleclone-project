@@ -8,7 +8,7 @@ import {android,device} from '@/lib/android';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
 
-function useJobs(owner?:string){
+export function useJobs(owner?:string){
   const [all,set]=useState<Job[]>([]);
   useEffect(()=>{
     if(!owner)return;
@@ -26,8 +26,13 @@ export function OutboxRunner(){
   useEffect(()=>{
     if(!owner)return;
     let active=true,running=false;
-    const tick=async()=>{
-      if(running||!active||document.hidden)return;
+    let rerun=false,reconnected=false;
+    const tick=async(event?:Event)=>{
+      if(!active||document.hidden)return;
+      if(event?.type==='online')reconnected=true;
+      if(running){rerun=true;return;}
+      const force=reconnected;
+      reconnected=false;
       running=true;
       try{
         await dispatch(owner,()=>active,j=>{
@@ -35,11 +40,11 @@ export function OutboxRunner(){
           else {
             void client.invalidateQueries({queryKey:['messages',owner,j.chat]});
             void client.invalidateQueries({queryKey:['conversations',owner]});
-            toast.success('Queued message sent');
+            toast.success('Outbox message sent',{id:'studygram-outbox-sent'});
           }
-        });
+        },force);
       }catch{ /* Private storage may be unavailable. Never fall back to plaintext. */ }
-      finally{running=false;}
+      finally{running=false;if(rerun && active){rerun=false;void tick();}}
     };
     if(android)void jobs(owner).then(list=>{
       for(const item of list){
@@ -89,7 +94,9 @@ export function Agenda({chat}:{chat?:string}){
         <button className="ml-auto p-2 text-muted-foreground" aria-label="Cancel pending item" onClick={()=>void manage(j,'cancel').catch(()=>toast.error('Unable to cancel.'))}><Trash2 size={17}/></button></div>
       <p className="line-clamp-3 break-words whitespace-pre-wrap">{j.text}</p>
       <time className="text-xs text-muted-foreground">{new Date(j.time).toLocaleString()}</time>
-      {j.failed && <p className="mt-2 text-destructive">{j.failed} <button className="underline" onClick={()=>void manage(j,'retry')}>Retry</button></p>}
+      {j.kind==='text'&&!j.failed&&j.time<=Date.now()&&<div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Clock3 size={13}/>Waiting to send
+        {!!j.attempts&&<button className="ml-auto text-primary" onClick={()=>void manage(j,'retry').catch(()=>toast.error('Unable to retry.'))}>Retry now</button>}</div>}
+      {j.failed && <p className="mt-2 text-destructive">{j.failed} <button className="underline" onClick={()=>void manage(j,'retry')}>{j.failed.startsWith('Confirm')?'Confirm send':'Retry'}</button></p>}
     </div>)}
   </section>;
 }

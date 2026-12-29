@@ -17,3 +17,6 @@ verify_jwt = true
 
 [functions.get-turn-credentials]
 verify_jwt = false
+
+[functions.request-password-code]
+verify_jwt = false

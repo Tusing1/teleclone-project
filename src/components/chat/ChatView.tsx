@@ -5,7 +5,7 @@ import { callTimeline } from '@/lib/callHistory';
 import { sessionNotice } from '@/lib/sessionNotice';
 import {useAutoFiles} from '@/hooks/useAutoFiles';
 import { useDraft } from '@/hooks/useDraft';
-import { schedule } from '@/lib/outbox';
+import { submitText } from '@/lib/outbox';
 import { ChatPlanner } from './Planner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useMemo, useRef, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
@@ -336,24 +336,14 @@ export function ChatView({
       ? `↪ ${replyingTo.sender?.full_name || replyingTo.sender?.username || 'Message'}: ${replyingTo.content || 'Attachment'}\n`
       : '';
     try {
-    if(time || !navigator.onLine){
       if(conversation.type==='direct' && !isSavedMessages && !otherParticipant)throw new Error('Contact unavailable.');
-      await schedule({owner:user.id,chat:conversation.id,label:displayName,text:replyPrefix+messageText.trim(),time:time||Date.now(),kind:'text',
-        peer:conversation.type==='direct'?otherParticipant?.user_id:undefined,reply:isChannel?replyingTo?.id:undefined});
+      const text=replyPrefix+messageText.trim();
+      const reply=isChannel?replyingTo?.id:undefined;
+      const status=await submitText({owner:user.id,chat:conversation.id,label:displayName,text,roomType:conversation.type,
+        peer:conversation.type==='direct'?otherParticipant?.user_id:undefined,reply},time,id=>sendMessage(text,'text',undefined,reply,id));
       setMessageText('');setReplyingTo(null);
-      toast.success(time?'Message scheduled':'Queued on this device. Sends when back online.');
+      if(status!=='sent')toast.success(status==='scheduled'?'Message scheduled':'In outbox · Sends when StudyGram is open and connected.');
       return true;
-    }
-    const sent = await sendMessage(
-      `${replyPrefix}${messageText.trim()}`,
-      'text',
-      undefined,
-      isChannel ? replyingTo?.id : undefined
-    );
-    if (!sent) throw new Error('Message was not sent. Please try again.');
-    setMessageText('');
-    setReplyingTo(null);
-    return true;
     } catch (error) {
       setSendError(error instanceof Error ? error.message : 'Message was not sent. Check your connection.');
       return false;

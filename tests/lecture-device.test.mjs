@@ -28,7 +28,7 @@ function client(server,host){
     './callActivity':{hasActiveCall:()=>log.active,holdCallActivity:()=>{log.active=true;return ()=>{log.active=false}}}
   };
   class Peer {
-    constructor(){log.peers++;this.iceGatheringState='complete';log.lastPeer=this}
+    constructor(){this.connectionState=log.transport;log.peers++;this.iceGatheringState='complete';log.lastPeer=this}
     addTransceiver(track,options){log.uploads++;assert.equal(options.direction,'sendonly');return {mid:'0'}}
     async setLocalDescription(d){this.localDescription={toJSON:()=>d}}
     async setRemoteDescription(d){if(d.type==='offer') this.ontrack({track:{kind:'audio'}})}
@@ -36,7 +36,7 @@ function client(server,host){
     createOffer(){return desc('offer')}
     close(){log.closed++}
   }
-  const context={exports:api,require:name=>modules[name],setTimeout,clearTimeout,AbortController,AbortSignal,
+  const context={exports:api,require:name=>modules[name],setTimeout:(fn,ms)=>ms===12000 && log.transport?(log.expire=fn,undefined):setTimeout(fn,ms),clearTimeout,AbortController,AbortSignal,
     setInterval() {return 1}, clearInterval(){}, RTCPeerConnection:Peer, MediaStream:class {},
     navigator:{mediaDevices:{getUserMedia:async()=>{log.captures++;return {getAudioTracks:()=>[{enabled:true,stop:()=>log.stopped++}]}}}},
     fetch:async (url,{body})=>{
@@ -185,4 +185,24 @@ test('a failed publishing connection closes capture and never reopens the microp
   assert.equal(teacher.log.stopped,1);
   assert.equal(teacher.log.active,false);
   assert.equal(teacher.app.repairTimer,undefined);
+});
+
+test('stalled receiver setup is replaced once, and a connected silent speaker stays connected',async()=>{
+  const server=roomService(),teacher=client(server,true),s=client(server,false);
+  await teacher.app.enter(true);
+  s.log.transport='connecting';
+  await s.app.enter(false);
+  const seat=s.log.state.seat;
+  const expired=s.log.expire;
+  expired();
+  await until(()=>s.log.peers===2 && s.log.state.streams.size===1);
+  expired();
+  s.log.lastPeer.connectionState='connected';
+  s.log.lastPeer.onconnectionstatechange();
+  s.log.expire();
+  assert.equal(s.log.state.seat,seat);
+  assert.equal(s.log.closed,1);
+  assert.equal(s.log.captures,0);
+  assert.equal(s.app.repairTimer,undefined);
+  s.app.close();teacher.app.close();
 });

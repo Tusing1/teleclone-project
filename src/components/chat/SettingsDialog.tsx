@@ -6,6 +6,8 @@ import { useCallActivity } from '@/hooks/useCallActivity';
 import { hasActiveCall } from '@/lib/callActivity';
 import { handlePageDuringCall } from '@/lib/callNavigation';
 import { useState, useEffect } from 'react';
+import { Diagnostics } from './Diagnostics';
+import { Activity } from 'lucide-react';
 import { Agenda } from './Planner';
 import { AndroidAlerts } from './AndroidEvents';
 import { SafetySettings } from './Safety';
@@ -39,7 +41,7 @@ interface SettingsDialogProps {
 }
 
 export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }: SettingsDialogProps) {
-  const [page,setPage] = useState<'planner'|'storage'|'calls'|'key'|'safety'|'alerts'|null>(null);
+  const [page,setPage] = useState<'planner'|'storage'|'calls'|'key'|'safety'|'alerts'|'health'|null>(null);
   const { user, profile } = useAuth();
   const recent=useRecentEnabled(user?.id);
   const { getCacheStats } = useFileCache();
@@ -93,6 +95,7 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
     {id:'storage',label:'Storage and downloads',icon:HardDrive},
     {id:'calls',label:'Calls and recordings',icon:Phone},
     {id:'key',label:'Chat history backup',icon:KeyRound},
+    {id:'health',label:'App diagnostics',icon:Activity},
     {id:'safety',label:'Safety and account deletion',icon:Shield},
   ] as const;
   const title=choices.find(c=>c.id===page)?.label || 'Settings';
@@ -144,6 +147,7 @@ export function SettingsDialog({ open, onClose, onEditProfile, onOpenDownloads }
               </button>
             </div>
           </div> : <div className="space-y-3 p-5 text-sm">
+          {page==='health' && <Diagnostics/>}
           {page==='planner' && <Agenda/>}
           {page==='storage' && <section className="space-y-3">
             <DataOptions/>

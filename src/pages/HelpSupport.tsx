@@ -39,7 +39,7 @@ export default function HelpSupport() {
     },
     {
       question: "Can I use the app offline?",
-      answer: "Keep recent chats offline saves up to seven days on this device. Use Save offline on a file and check Downloaded before leaving Wi-Fi. A queued text needs StudyGram open and online to send. Calls need a connection."
+      answer: "Keep recent chats offline saves up to seven days on this device. Use Save offline on a file and check Downloaded before leaving Wi-Fi. While signed in, queued texts send when you reopen StudyGram online. After an offline launch without a session, confirm them in Settings → Planner and outbox. Files need a connection. Calls need a connection."
     },
     {
       question: "How do I read a PDF without leaving a class?",

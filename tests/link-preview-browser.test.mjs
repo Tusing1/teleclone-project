@@ -228,3 +228,31 @@ test('a local domain card preserves a non-approved link without asking for crede
   const link='https://unrelated.com/course#intro';
   assert.equal((await previews.loadLinkPreview(link)).url,link);
 });
+
+test('email gateway stays disabled until configured and isolates and throttles code requests',async()=>{
+ const calls=[],pending=[];
+ const worker=compile('../worker/index.ts',{}, {fetch:async(url,init)=>{calls.push({url,init});return new Response(null,{status:202})}}).default;
+ const allow={limit:async()=>({success:true})},deny={limit:async()=>({success:false})};
+ const env={TITAN_GATE:'server-test',RESET_NETWORK:allow,RESET_EMAIL:allow,RESET_ALL:allow};
+ const home='https://studdybuddyapp.com',mail='Student+test@invalid.example';
+ const send=async(custom={},origin=home,email=mail)=>{
+   const body=JSON.stringify({email});
+   const req=new Request(home+'/api/request-code',{method:'POST',body,headers:{
+     Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length),
+     'CF-Connecting-IP':'192.0.2.2',Cookie:'private',Authorization:'Bearer local-user'}});
+   return worker.fetch(req,{...env,...custom},{waitUntil:p=>pending.push(p)});
+ };
+ assert.equal((await send({TITAN_GATE:undefined})).status,404);
+ assert.equal((await send({},'https://other.invalid')).status,403);
+ assert.equal((await send({},home,'x@test.com,extra@test.com')).status,400);
+ for(const k of ['RESET_NETWORK','RESET_EMAIL','RESET_ALL'])assert.equal((await send({[k]:deny})).status,429);
+ assert.equal(calls.length,0);
+ const res=await send();
+ assert.equal(res.status,202);
+ assert.equal(await res.text(),'');
+ await Promise.all(pending);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].init.redirect,'error');
+ assert.deepEqual(JSON.parse(calls[0].init.body),{email:mail.toLowerCase()});
+ assert.deepEqual(Object.keys(calls[0].init.headers).sort(),['Content-Type','X-StudyGram-Gate']);
+});

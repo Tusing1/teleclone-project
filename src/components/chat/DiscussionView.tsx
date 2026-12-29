@@ -1,7 +1,7 @@
 import {fileLabel} from '@/lib/media';
 import {scrollToLatest} from '@/lib/threadScroll';
 import { useDraft } from '@/hooks/useDraft';
-import { schedule } from '@/lib/outbox';
+import { submitText } from '@/lib/outbox';
 import { ChatPlanner } from './Planner';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, MessageCircle, Smile, Paperclip, Send, Image as ImageIcon, Radio, Ban, Trash2 } from 'lucide-react';
@@ -151,27 +151,20 @@ export function DiscussionView({
     if (online && reactionIds) void fetchReactions(reactionIds.split(','));
   }, [online,reactionIds,fetchReactions]);
 
+  const sendingNow=useRef(false);
   const handleSend = async (time?:number) => {
-    if (!user || !messageText.trim() || sending || isRestricted || !replyToMessage) return false;
-
-    setSending(true);
+    if (!user || !messageText.trim() || sending || sendingNow.current || isRestricted || !replyToMessage) return false;
+    sendingNow.current=true;setSending(true);
     try {
-    // Send message with reply reference
-    const replyToId = replyToMessage?.id;
-    const text=replyingTo ? `> ${replyingTo.sender?.username || 'Student'}: ${(replyingTo.content || 'Attachment').slice(0, 160)}\n\n${messageText.trim()}` : messageText.trim();
-    if(time || !navigator.onLine){
-      await schedule({owner:user.id,chat:conversation.id,label:conversation.name||'Comment',text,time:time||Date.now(),kind:'text',reply:replyToId});
-      setMessageText(''); setReplyingTo(null); toast.success(time?'Comment scheduled':'Comment queued'); return true;
-    }
-    const sent = await sendMessage(text,
-      'text',
-      undefined,
-      replyToId
-    );
-    if (sent) { setMessageText(''); setReplyingTo(null); return true; }
-    else throw new Error();
-    } catch { toast.error('Could not send comment. Try again.'); return false; }
-    finally { setSending(false); }
+      const reply=replyToMessage.id;
+      const text=replyingTo ? '> '+(replyingTo.sender?.username || 'Student')+': '+(replyingTo.content || 'Attachment').slice(0,160)+'\n\n'+messageText.trim() : messageText.trim();
+      const status=await submitText({owner:user.id,chat:conversation.id,label:conversation.name||'Comment',text,roomType:conversation.type,reply},
+        time,id=>sendMessage(text,'text',undefined,reply,id));
+      setMessageText('');setReplyingTo(null);
+      if(status!=='sent')toast.success(status==='scheduled'?'Comment scheduled':'Comment queued · Sends when open and connected.');
+      return true;
+    } catch { toast.error('Comment not sent. Check access and device storage.');return false; }
+    finally{sendingNow.current=false;setSending(false);}
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'file') => {

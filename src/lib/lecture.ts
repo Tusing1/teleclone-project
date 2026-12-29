@@ -11,7 +11,7 @@ type Room = {
   media?: { id: string; description: RTCSessionDescriptionInit };
 };
 export type LectureState = Room & { muted: boolean; microphone: boolean; streams: Map<string, MediaStream> };
-type Peer = { pc: RTCPeerConnection; publication: string; stream?: MediaStream };
+type Peer = { pc: RTCPeerConnection; publication: string; stream?: MediaStream; timer?: ReturnType<typeof setTimeout>; lost?: () => void };
 class RequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -127,11 +127,16 @@ export class LectureSession {
         return;
       }
       this.peers.delete(seat);
+      clearTimeout(item.timer);
       pc.close();
       this.update();
       this.repair();
     };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') lost(); };
+    item.lost = lost;
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') clearTimeout(item.timer);
+      if (pc.connectionState === 'failed') lost();
+    };
     pc.ontrack = event => {
       if (this.stopped || this.peers.get(seat) !== item) return;
       event.track.onended = lost;
@@ -164,6 +169,7 @@ export class LectureSession {
     for (const [seat,peer] of this.peers) {
       if (peer.publication === wanted.get(seat)) continue;
       this.peers.delete(seat);
+      clearTimeout(peer.timer);
       peer.pc.close();
       if (seat === room.seat) {
         this.microphone?.stop();
@@ -180,6 +186,14 @@ export class LectureSession {
         await item.pc.setRemoteDescription(result.media!.description);
         const description = await local(item.pc, await item.pc.createAnswer());
         await this.call('answer',{target:result.media!.id,description});
+        // An answer can succeed while the receiver stays stuck connecting.
+        // Detect transport setup only. Silent/muted speakers are still connected.
+        const pending = () => ['new','connecting'].includes(item.pc.connectionState);
+        if (this.peers.get(seat) === item && pending()) {
+          item.timer = setTimeout(() => {
+            if (pending() && !['connected','completed'].includes(item.pc.iceConnectionState)) item.lost?.();
+          }, 12000);
+        }
       } catch (e) {
         if (this.peers.get(seat) === item) {
           this.peers.delete(seat);
@@ -291,7 +305,7 @@ export class LectureSession {
     this.repairTimer = undefined;
     this.watching?.abort();
     this.microphone?.stop();
-    this.peers.forEach(p=>p.pc.close());
+    this.peers.forEach(p=>{clearTimeout(p.timer);p.pc.close();});
     this.peers.clear();
     if (android && this.serviceMode !== undefined) void device.audio({active:false}).catch(()=>{});
     this.release?.();

@@ -16,9 +16,18 @@ const { auth } = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env
 });
 
 export default function Recovery({ route }: { route: RecoveryRoute }) {
-  const [step, setStep] = useState<'request'|'sent'|'checking'|'invalid'|'reset'|'updated'|'continue'|'transfer'>(
-    route.mode === 'request' ? 'request' : 'checking'
+  const [step, setStep] = useState<'request'|'sent'|'checking'|'invalid'|'reset'|'updated'|'continue'|'transfer'|'otp'|'requestCode'>(
+    route.mode !== 'request' ? 'checking' :
+      new URLSearchParams(location.search).get('method')==='code' ? 'otp' : 'request'
   );
+  const [codeEnabled,setCodeEnabled]=useState(false);
+  useEffect(()=>{
+    if (route.mode!=='request' || !['studdybuddyapp.com','www.studdybuddyapp.com'].includes(location.hostname)) return;
+    const abort = new AbortController();
+    void fetch('/api/request-code',{credentials:'omit',cache:'no-store',signal:abort.signal,redirect:'error'})
+      .then(response=>{if(response.status===204)setCodeEnabled(true);}).catch(()=>{});
+    return ()=>abort.abort();
+  },[route]);
   const [pendingCode,setPendingCode]=useState('');
   const [reveal,setReveal]=useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,13 +62,37 @@ export default function Recovery({ route }: { route: RecoveryRoute }) {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || (step==='request' && retryIn)) return;
+    if (busy || ((step==='request' || step==='requestCode') && retryIn)) return;
     const form = e.currentTarget;
     const values = new FormData(form);
     setBusy(true);
     setError('');
     try {
-      if (step==='continue' || step==='sent') {
+      if (step==='otp' || step==='requestCode') {
+        if(!navigator.onLine){setError('Connect to the internet to finish the reset.');return;}
+        const address=email.trim().toLowerCase();
+        if(step==='requestCode'){
+          if(!codeEnabled)return;
+          const response=await fetch('/api/request-code',{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify({email:address})});
+          if(response.status===429){setRetryIn(60);setError('Too many requests. Wait a minute or use a reset link.');return;}
+          if(response.status!==202){setError('Email codes are unavailable. Use a reset link instead.');return;}
+          setEmail(address);
+          setRetryIn(60);
+          setStep('otp');
+          return;
+        }
+        const token=String(values.get('otp')||'').trim();
+        if(!/^[0-9]{6,10}$/.test(token)){setError('Enter the digits from the newest email.');return;}
+        const result=await auth.verifyOtp({email:address,token,type:'recovery'});
+        if(result.error || !result.data.session || result.data.user?.email?.toLowerCase()!==address){
+          await auth.signOut({scope:'local'}).catch(()=>{});
+          setError(result.error?.status===429?'Wait a minute before trying again.':'Check the email address and newest code. The code may have expired.');
+          return;
+        }
+        setEmail(address);
+        setStep('reset');
+      } else if (step==='continue' || step==='sent') {
         const code=step==='continue'?pendingCode:String(values.get('code')||'').trim();
         if(!validRecoveryCode(code) || !storage.getItem(verifierKey)){
           setError('Use the code from the email page in the browser where you requested the reset.');
@@ -115,10 +148,21 @@ export default function Recovery({ route }: { route: RecoveryRoute }) {
         {step === 'sent' ? <MailCheck/> : <KeyRound/>} StudyGram
       </div>
       <h1 className="text-2xl font-bold">{({
-        request: 'Forgot your password?', sent: 'Check your email', checking: 'Checking your link…',
+        otp:'Enter your email code', requestCode:'Get an email code', request: 'Forgot your password?', sent: 'Check your email', checking: 'Checking your link…',
         continue: 'Finish your reset', transfer:'Return to your first browser',
         invalid: 'This link is unavailable', reset: 'Choose a new password', updated: 'Password changed',
       })[step]}</h1>
+      {step==='request' && codeEnabled && <Button variant="secondary" onClick={()=>{setError('');setStep('requestCode');}}>Use an email code instead</Button>}
+      {(step==='otp'||step==='requestCode') && <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-muted-foreground">{step==='otp'?'Enter the code from the newest StudyGram reset email. Never share it, even with support.':'If this address has an account, we’ll email a one-time code. Keep this page open.'}</p>
+        <Label htmlFor="email">Email address</Label>
+        <Input id="email" autoComplete="email" type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/>
+        {step==='otp' && <><Label htmlFor="otp">One-time code</Label>
+          <Input id="otp" name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" minLength={6} maxLength={10} required/></>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <Button className="w-full" disabled={busy || (step==='requestCode' && !!retryIn)}>{busy?'Please wait…':step==='otp'?'Verify code':retryIn?'Try again in '+retryIn+'s':'Send email code'}</Button>
+        <Button type="button" variant="secondary" disabled={busy} onClick={()=>{setError('');setStep('request');}}>Use a reset link instead</Button>
+      </form>}
       {step === 'sent' && <div className="space-y-4">
         <p role="status">If this address has an account, a reset link is on its way. Check Spam too. Open the newest link in this browser. Keep this tab open if you read mail elsewhere.</p>
         <details>

@@ -317,7 +317,8 @@ export function useMessages(
     content: string, 
     type: 'text' | 'image' | 'file' | 'system' = 'text', 
     fileData?: { url: string; name: string; size: number },
-    replyToChannelMessageId?: string
+    replyToChannelMessageId?: string,
+    clientId?: string
   ) => {
     if (!user || !conversationId || !canPublish) return null;
     if (!navigator.onLine) throw new Error('Offline. Your message is still here. Reconnect to send.');
@@ -335,7 +336,9 @@ export function useMessages(
       isEncrypted = true;
     }
 
+    if (clientId && (await supabase.auth.getSession()).data.session?.user.id!==user.id) throw Error('Sign in again.');
     const messageData: TablesInsert<'messages'> = {
+      ...(clientId ? {id:clientId}:{}),
       conversation_id: conversationId,
       sender_id: user.id,
       content: finalContent,
@@ -354,11 +357,9 @@ export function useMessages(
       messageData.reply_to_channel_message_id = replyToChannelMessageId;
     }
 
-    const { data, error } = await supabase
-      .from('messages')
-      .insert(messageData)
-      .select()
-      .single();
+    const insertion = supabase.from('messages').insert(messageData).select();
+    const {data,error,status} = await (clientId ? insertion.abortSignal(AbortSignal.timeout(15000)) : insertion).single();
+    if(error && clientId)throw Object.assign(new Error(status===403?'This chat no longer accepts your messages.':'Could not send. Your draft is still here.'),{status,code:error.code});
 
     if (error) return null;
     if (recipientUserId && !encryptionReady) {
