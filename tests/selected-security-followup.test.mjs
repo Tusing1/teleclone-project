@@ -133,6 +133,20 @@ test('combined live rules allow direct hangup during recording and limit group r
   await asUser(peer);
   await assert.rejects(db.query("update public.calls set recording_title='renamed' where id=$1",[groupCall]),{code:'42501'});
   await assert.rejects(db.query("update public.calls set is_recording=false where id=$1",[live]),{code:'42501'});
+  // The prior app explicitly cleared is_recording while hanging up.
+  await assert.rejects(db.query('update public.calls set is_active=false,is_recording=false where id=$1',[live]),{code:'42501'});
+  await owner();
+  const compatibility=readFileSync(new URL('../supabase/migrations/20261229140000_studygram_direct_hangup.sql',import.meta.url),'utf8');
+  await db.exec(compatibility);
+  await db.exec(compatibility);
+  const legacy='49990000-0000-4000-8000-000000000002';
+  await db.exec("select set_config('app.uid','',false);");
+  await db.query('insert into public.calls(id,conversation_id,started_by,is_recording,recorded_by) values ($1,$2,$3,true,$3)',[legacy,direct,actor]);
+  await asUser(peer);
+  await assert.rejects(db.query('update public.calls set is_recording=false where id=$1',[legacy]),{code:'42501'});
+  await assert.rejects(db.query("update public.calls set is_active=false,is_recording=false,recording_title='forged' where id=$1",[legacy]),{code:'42501'});
+  const old=await db.query('update public.calls set is_active=false,is_recording=false,ended_at=now() where id=$1 returning is_active,is_recording,recorded_by',[legacy]);
+  assert.deepEqual(old.rows,[{is_active:false,is_recording:false,recorded_by:actor}]);
   const ended=await db.query('update public.calls set is_active=false,ended_at=now() where id=$1 returning is_active,is_recording,ended_at',[live]);
   assert.equal(ended.rows[0].is_active,false);
   assert.equal(ended.rows[0].is_recording,false);
