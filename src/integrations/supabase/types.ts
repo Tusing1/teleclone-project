@@ -1082,7 +1082,12 @@ export type Database = {
     }
     Views: {
       interest_categories: {
-        Row: { id: string; name: string; emoji: string; created_at: string }
+        Row: {
+          created_at: string | null
+          emoji: string | null
+          id: string | null
+          name: string | null
+        }
         ComputedFields: never
         Relationships: []
       }
@@ -1106,11 +1111,6 @@ export type Database = {
       }
     }
     Functions: {
-      study_chat_keys: { Args: {p_peer:string}; Returns:{user_id:string;public_key:string;devices:string[]}[] }
-      study_chat_device: { Args:{p_primary:string;p_device:string;p_remove?:boolean}; Returns:boolean }
-      study_inbox: { Args: Record<never, never>; Returns: Json }
-      study_inbox_change: { Args: { chats: string[]; operation: string }; Returns: undefined }
-      study_direct_chat: { Args: { peer: string; request_id?: string }; Returns: string }
       claim_android_delivery: {
         Args: { delivery: string; proof: string }
         Returns: Json
@@ -1180,6 +1180,27 @@ export type Database = {
       security_member: {
         Args: { target_conversation: string; target_user: string }
         Returns: boolean
+      }
+      study_chat_device: {
+        Args: { p_device: string; p_primary: string; p_remove?: boolean }
+        Returns: boolean
+      }
+      study_chat_keys: {
+        Args: { p_peer: string }
+        Returns: {
+          devices: string[]
+          public_key: string
+          user_id: string
+        }[]
+      }
+      study_direct_chat: {
+        Args: { peer: string; request_id?: string }
+        Returns: string
+      }
+      study_inbox: { Args: Record<PropertyKey, never>; Returns: Json }
+      study_inbox_change: {
+        Args: { chats: string[]; operation: string }
+        Returns: undefined
       }
     }
     Enums: {
