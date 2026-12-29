@@ -1,8 +1,15 @@
-# StudyGram Android 1.8.1 release notes
+# StudyGram Android 1.8.2 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.8.1
+## New in 1.8.2
+
+- The regular phone button still uses the existing WebRTC service with Metered TURN. Only a deliberate choice of Lecture pilot uses Cloudflare. The live room stays limited to 12 people including the teacher and 15 minutes.
+- Students on a shared network get separate account limits. Lecture audio setup can run concurrently, and unchanged attendance checks now return much less data. The app can recover an interrupted guest subscription and respects a withdrawn invitation during audio setup. Ending a session avoids redundant leave requests and retries cleanup in batches.
+- Local simulations passed for 25, 100 and 300 students plus the teacher, including two invited students speaking. See [methods and results](lecture/loadtest/README.md). No live class was created for this test. Internet quality, service capacity and real costs at these sizes remain unverified.
+- 157 automated checks and 14 Android emulator checks passed. The signed bundle validated and the app launched offline from its generated test APKs. Both physical phones received the matching preview update in place.
+
+## From 1.8.1
 
 - Open a lecture from a PDF using the reader toolbar. The lecture now opens above the document. The down arrow or Android Back returns to the same page. A teacher can mute and end the session from the reader. Ending leaves the PDF open.
 - A standard HTTPS Google Meet code shared in a group or channel becomes a Join Google Meet button. The meeting opens externally in Meet or a browser. Android can offer a choice of apps. The shortcut strips query parameters and only passes the meeting code. No Google sign-in, authorization or purchase is needed by StudyGram. Google’s own access rules and meeting limits apply. Opening the shortcut while in a StudyGram call prompts you to finish the call first.
@@ -19,7 +26,7 @@ After the fix, both phones opened the reader, moved to page two, opened lecture 
 - Regular calls remain on WebRTC with the existing Metered TURN relay. Open a live channel or group to join muted. A confirmed end changes the original session notice to Ended with elapsed time. Older ambiguous posts stay neutral. Reconnect to check the final server state. No extra end post or audible alert is sent.
 - Hosts can choose End session for everyone or leave the room running. Recent calls show the channel or group name and the time you attended. Joining late no longer counts as missing a call. Upcoming calls is in the conversation menu and uses local time. Admins start the call manually.
 - Lecture pilot is an optional separate Cloudflare service. It never takes over an existing call. Open the group or channel menu and select Lecture pilot. The designated teacher must be an admin or owner. Start with the microphone on. Members join as listeners from the same menu, without an automatic alert. Up to two guests can opt in to speaking. Invite, revoke or remove questions from the session. The last 25 questions are visible until it ends.
-- This trial allows 12 people including the teacher, 15 minutes and four starts per UTC day. Cloudflare charges for usage above its shared allowance. See [pilot operations](lecture/README.md). There has been no large-class load test. Continue using an established service with sufficient capacity for full classes.
+- This trial allows 12 people including the teacher, 15 minutes and four starts per UTC day. Cloudflare charges for usage above its shared allowance. See [pilot operations](lecture/README.md). The larger tests in 1.8.2 were local simulations. Continue using an established service with sufficient capacity for full classes.
 - The new service was checked with an empty connection without publishing audio. Two simulated clients exercised the speaking invitation, questions, revocation and teardown. Network handoff, long background sessions and classroom load still need testing.
 
 ### 1.8 preview checks
@@ -82,7 +89,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.8.1-play.aab uses com.studygram.app, version code 10, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.8.2-play.aab uses com.studygram.app, version code 11, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).

@@ -16,7 +16,9 @@ Run node --test tests/lecture*.test.mjs. These local simulations do not contact 
 
 Before increasing capacity, test with consenting participants on different networks. Include mic denial, invitation refusal, revocation, ending from the host, suspended devices, reader controls, changing networks, private connectivity restrictions and abrupt disconnects. Check actual audio quality, time to first sound, battery use and billing metrics. This pilot uses STUN and may fail on restrictive networks. Evaluate TURN separately if those tests require it.
 
-For larger events replace six-second polling and per-request membership lookups with authenticated push updates, efficient fan-out, permission renewal and explicit revocation. Batch subscriptions, add moderation and congestion handling, and measure 25, 100 and 300+ participants before raising limits. Current seat limits, signaling and polling are deliberately for small tests. Never claim a 300-person capacity based on the provider alone.
+[Local simulations](loadtest/README.md) covered 25, 100 and 300 students with one or three speakers. The limit override lives only in the local harness. The Worker bounds remote setup at 24 concurrent exchanges, verifies the same seat, invitation and publication at commit, and saves each participant separately. Older clients receive the full participant list. Current clients can skip unchanged responses. The Worker prioritizes closing publishers, then drains smaller batches using alarms. The room can migrate the earlier storage format on first load. End active pilots and allow clean-up before reverting to an older Worker that expects a single record.
+
+At 301 participants, six-second checks alone would cause around 9,030 remote authentication and membership requests per minute. Implement push updates with permission renewal and explicit revocation, then measure real traffic, costs and time to first sound in an isolated environment before considering a higher limit. Test long sessions and moderate at scale before using this for full classes.
 
 ## Billing and recovery
 

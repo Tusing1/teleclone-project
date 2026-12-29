@@ -28,8 +28,14 @@ async function authorize(request, env, input) {
     check(res.ok, res.status >= 500 ? 503 : 403);
     return res.json();
   };
+  // A repeated invalid token should not be able to spend the campus budget
+  // on remote verification. Never send a token itself to the limiter.
+  const fingerprint=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(authorization));
+  const key='token:'+Array.from(new Uint8Array(fingerprint)).join('.');
+  check((await env.ACCESS.limit({key})).success, 429, 'Try again in a minute');
   const { id } = await get('/auth/v1/user');
   check(uuid.test(id));
+  check((await env.ACCESS.limit({key: 'user:' + id})).success, 429, 'Try again in a minute');
   const [membership, rooms] = await Promise.all([
     get('/rest/v1/conversation_participants?select=role&conversation_id=eq.' + input.room + '&user_id=eq.' + id),
     get('/rest/v1/conversations?select=type&id=eq.' + input.room),
@@ -57,7 +63,10 @@ export default {
     try {
       check(request.method === 'POST' && new URL(request.url).pathname === '/lecture', 404);
       check(configured(env), 503, 'Pilot is not configured');
-      check((await env.ACCESS.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'})).success, 429, 'Try again in a minute');
+      // Coarse inbound flood protection for the network, then the existing
+      // 180/minute budget for each verified account, even behind campus NAT.
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      check((await env.CAMPUS.limit({key:ip})).success, 429, 'Try again in a minute');
       check(request.headers.get('Content-Type') === 'application/json' && Number(request.headers.get('Content-Length') ?? 0) < 32768, 400);
       const raw = await request.text();
       check(raw.length < 32768, 413);
@@ -82,18 +91,81 @@ export class Lecture {
     this.store = ctx.storage;
     this.env = env;
     this.tail = Promise.resolve();
+    this.room = undefined;
+    this.nextAlarm = Infinity;
+    this.inFlight = new Set();
+    this.mediaSlots = 0;
+    this.waiters = [];
   }
-  // Serialize changes across network awaits without holding a DO input gate over an SFU request.
+  // The simulation overrides this getter in a local subclass only. No request,
+  // user claim or environment variable can raise the production limit.
+  get limit() { return maxSeats; }
+
+  // Serialize local changes, never a remote audio handshake. Reload persisted
+  // data after a storage failure rather than serving a half-written snapshot.
   run(fn) {
     const work = this.tail.then(fn);
-    this.tail = work.catch(() => {});
+    this.tail = work.catch(error => {
+      if (!(error instanceof Fault)) { this.room=undefined; this.nextAlarm=Infinity; }
+    });
     return work;
   }
-  fetch(request) {
-    return this.run(async () => {
-      const { actor, input } = await request.json();
-      return Response.json(await this.execute(actor, input));
-    }).catch(failure);
+  async fetch(request) {
+    try {
+      const {actor,input} = await request.json();
+      return Response.json(await this.execute(actor,input));
+    } catch (e) { return failure(e); }
+  }
+  async schedule(time) {
+    if (time >= this.nextAlarm) return;
+    await this.store.setAlarm(time);
+    this.nextAlarm = time;
+  }
+  async load() {
+    if (this.room !== undefined) return this.room;
+    this.nextAlarm = await this.store.getAlarm?.() ?? Infinity;
+    const data = await this.store.get('room');
+    if (!data) return this.room=null;
+    // Older pilot rooms kept all subscriptions in one value.
+    if (data.people) {
+      data.revision=crypto.randomUUID();
+      this.room=data;
+      for (const p of data.people) await this.saveSeat(data,p);
+      await this.saveHeader(data);
+      return data;
+    }
+    const rows = await this.store.list({prefix:'seat:'+data.teacher+':'});
+    const r = {...data,revision:crypto.randomUUID(),people:[],links:[]};
+    for (const {person,links} of rows.values()) {
+      r.people.push(person);
+      r.links.push(...links);
+    }
+    if (!r.people.some(p=>p.seat===r.teacher)) {
+      await this.drop(r,[r.teacher]); return null;
+    }
+    this.room=r;
+    return r;
+  }
+  async saveHeader(r) {
+    const {chat,until,teacher,questions}=r;
+    await this.store.put('room',{chat,until,teacher,questions});
+  }
+  async saveSeat(r,person) {
+    const links=r.links.filter(l=>l.seat===person.seat);
+    await this.store.put('seat:'+r.teacher+':'+person.seat,{person,links});
+  }
+  async media(fn) {
+    // Bound the number of concurrent SFU exchanges during an arrival burst.
+    if (this.mediaSlots>=24) {
+      check(this.waiters.length < 320,429,'Audio is busy. Please retry.');
+      await new Promise(resolve=>this.waiters.push(resolve));
+    } else this.mediaSlots++;
+    try { return await fn(); }
+    finally {
+      const next=this.waiters.shift();
+      if (next) next();
+      else this.mediaSlots--;
+    }
   }
   async rtc(path, body, method='POST') {
     const res = await fetch('https://rtc.live.cloudflare.com/v1/apps/' + this.env.SFU_ID + '/sessions/' + path, {
@@ -105,134 +177,250 @@ export class Lecture {
     check(!data.errorCode && !data.tracks?.some(t => t.errorCode), 502, 'Audio track unavailable');
     return data;
   }
-  async disconnect(links) {
-    const failed = [];
-    for (let i=0; i<links.length; i+=5) {
-      await Promise.all(links.slice(i,i+5).map(async link => {
-        try {
-          await this.rtc(link.session + '/tracks/close',{tracks:[{mid:link.mid}],force:true},'PUT');
-        } catch {
-          if ((link.attempts ?? 0) < 3) failed.push({...link,attempts:(link.attempts ?? 0)+1});
-        }
-      }));
+  // Keep a durable close queue. A free Worker has a subrequest budget per
+  // invocation. Prioritize publisher tracks and process the tail across alarms.
+  async enqueue(removed) {
+    if (!removed.length) return;
+    const pending = await this.store.get('retry') ?? [];
+    const unique = new Map([...pending,...removed].map(l=>[l.id,l]));
+    await this.schedule(Date.now()+1000);
+    await this.store.put('retry',[...unique.values()].sort((a,b)=>Number(b.publisher)-Number(a.publisher)));
+  }
+  async drain(limit) {
+    if (this.draining) return;
+    this.draining = true;
+    try {
+      const batch = await this.run(async()=> (await this.store.get('retry') ?? []).slice(0,limit));
+      if (!batch.length) return;
+      const attempts=new Map();
+      for (let i=0;i<batch.length;i+=5) {
+        await Promise.all(batch.slice(i,i+5).map(async link=>{
+          try {
+            await this.rtc(link.session+'/tracks/close',{tracks:[{mid:link.mid}],force:true},'PUT');
+            attempts.set(link.id,0);
+          } catch {
+            attempts.set(link.id,(link.attempts ?? 0)+1);
+          }
+        }));
+      }
+      await this.run(async()=>{
+        const next=(await this.store.get('retry') ?? []).filter(link=>{
+          if (!attempts.has(link.id)) return true;
+          link.attempts=attempts.get(link.id);
+          return link.attempts>0 && link.attempts<=3;
+        });
+        await this.store.put('retry',next);
+        if (next.length) await this.schedule(Date.now()+(next.length>5?1000:10000));
+      });
+    } finally { this.draining=false; }
+  }
+  async drop(r,ids,micOnly=false) {
+    r.revision=crypto.randomUUID();
+    const all=!micOnly && ids.includes(r.teacher);
+    const seats=new Set(ids);
+    const changed=new Set();
+    const removed=r.links.filter(l=>all || seats.has(l.source) || (!micOnly && seats.has(l.seat)));
+    for (const l of removed) changed.add(l.seat);
+    const removedIds=new Set(removed.map(l=>l.id));
+    r.links=r.links.filter(l=>!removedIds.has(l.id));
+    await this.enqueue(removed);
+    const leaving=[],updated=[];
+    for (const member of r.people) {
+      if (all || (!micOnly && seats.has(member.seat))) {
+        leaving.push('seat:'+r.teacher+':'+member.seat);
+        continue;
+      }
+      if (micOnly && seats.has(member.seat)) {
+        member.invited=false;
+        delete member.grant;
+        changed.add(member.seat);
+      }
+      if (changed.has(member.seat)) updated.push(member);
     }
-    await this.store.put('retry', failed);
-    if (failed.length) await this.store.setAlarm(Date.now()+15000);
-  }
-  async save(room) {
-    await this.store.setAlarm(Math.min(room.until, Date.now()+30000));
-    await this.store.put('room', room);
-  }
-  async drop(room, ids, micOnly=false) {
-    const all = !micOnly && ids.includes(room.teacher);
-    const removed = room.links.filter(l => all || ids.includes(l.source) || (!micOnly && ids.includes(l.seat)));
-    room.links = room.links.filter(l => !removed.includes(l));
-    if (!micOnly) room.people = room.people.filter(p => !ids.includes(p.seat));
-    else for (const p of room.people) if (ids.includes(p.seat)) p.invited=false;
-    const pending = [...await this.store.get('retry') ?? [], ...removed];
-    await this.store.put('retry', pending);
-    if (all) await this.store.delete('room');
-    else await this.save(room);
-    await this.disconnect(pending);
-    return all ? null : room;
+    for (let i=0;i<updated.length;i+=50) {
+      await Promise.all(updated.slice(i,i+50).map(p=>this.saveSeat(r,p)));
+    }
+    for (let i=0;i<leaving.length;i+=100) {
+      await Promise.all(leaving.slice(i,i+100).map(k=>this.store.delete(k)));
+    }
+    if (all) {
+      await this.store.delete('room');
+      this.room=null;
+      return null;
+    }
+    if (!micOnly) r.people=r.people.filter(p=>!seats.has(p.seat));
+    return r;
   }
   async expire(now) {
-    let room = await this.store.get('room');
-    if (room) {
-      const stale = room.people.filter(p => p.last + grace <= now || room.until <= now);
-      if (stale.length) room = await this.drop(room, stale.map(p => p.seat));
-    }
+    const room = await this.load();
+    if (!room) return null;
+    if (now>=room.until) return this.drop(room,[room.teacher]);
+    const stale=room.people.filter(p=>p.last+grace<=now);
+    if (stale.length) return this.drop(room,stale.map(p=>p.seat));
     return room;
   }
-  alarm() {
-    return this.run(async () => {
-      const pending = await this.store.get('retry');
-      if (pending?.length) await this.disconnect(pending);
-      const room = await this.expire(Date.now());
-      if (room) await this.store.setAlarm(Math.min(room.until,Date.now()+30000));
+  async alarm() {
+    await this.run(async()=>{
+      this.nextAlarm=Infinity;
+      const room=await this.expire(Date.now());
+      if (room) await this.schedule(Math.min(room.until,Date.now()+30000));
+      if ((await this.store.get('retry'))?.length) await this.schedule(Date.now()+10000);
     });
+    await this.drain(35);
   }
-  async execute(actor, input) {
-    const {action, room:chat, target} = input;
-    const now = Date.now();
-    let r = await this.expire(now);
-    if (action === 'status') return {
-      live:r?.chat === chat && r.links.some(l => l.publisher && l.seat === r.teacher),
-      host:actor.host, available:!r, limit:maxSeats, minutes:lifetime/60000,
+  snapshot(r,me,input,media) {
+    // Old clients still receive a complete roster. On large calls, the teacher
+    // can invite anyone but listeners only need themselves and the stage.
+    if (input.version===2 && input.action==='sync' && input.known===r.revision) {
+      return {seat:me.seat,unchanged:true,revision:r.revision};
+    }
+    const publishers=new Map(r.links.filter(l=>l.publisher).map(l=>[l.seat,l.id]));
+    const roster = input.version===2 && r.people.length>12 && me.seat!==r.teacher ?
+      r.people.filter(p=>p.seat===me.seat || p.seat===r.teacher || publishers.has(p.seat)) : r.people;
+    const people=roster.map(({seat,name,invited})=>({seat,name,invited,track:publishers.get(seat)}));
+    return {seat:me.seat,teacher:r.teacher,until:r.until,media,questions:r.questions,
+      people,total:r.people.length,revision:r.revision};
+  }
+  async execute(actor,input) {
+    const result=await this.run(()=>this.prepare(actor,input));
+    if (result.perform) {
+      try { return await this.media(result.perform); }
+      finally { this.inFlight.delete(result.key); }
+    }
+    if (input.action==='leave' || input.action==='demote') await this.drain(5);
+    return result;
+  }
+  async prepare(actor,input) {
+    const {action,room:chat,target}=input;
+    const now=Date.now();
+    let r=await this.expire(now);
+    if (action==='status') return {
+      live:r?.chat===chat && r.links.some(l=>l.publisher && l.seat===r.teacher),
+      host:actor.host,available:!r,limit:this.limit,minutes:lifetime/60000,
     };
-    const enter = action === 'start' || action === 'join';
-    if (action === 'start') {
+    const enter=action==='start'||action==='join';
+    if (action==='start') {
       check(actor.host);
       check(!r,409,'Another pilot is already running');
-      const day = Math.floor(now/86400000);
-      const count = await this.store.get('daily');
-      const used = count?.day === day ? count.used : 0;
-      check(used < 4,429,'Daily pilot limit reached');
+      const day=Math.floor(now/86400000);
+      const count=await this.store.get('daily');
+      const used=count?.day===day ? count.used : 0;
+      check(used<4,429,'Daily pilot limit reached');
       await this.store.put('daily',{day,used:used+1});
-      r = {chat, until:now+lifetime, people:[], questions:[], links:[], teacher:crypto.randomUUID()};
+      r={chat,until:now+lifetime,people:[],questions:[],links:[],teacher:crypto.randomUUID()};
+      this.room=r;
+      await this.saveHeader(r);
     }
-    check(r && r.chat === chat,410,'This lecture has ended');
+    check(r && r.chat===chat,410,'This lecture has ended');
+    await this.schedule(Math.min(r.until,now+30000));
     let me;
     if (enter) {
-      check(action === 'start' || r.links.some(l => l.publisher && l.seat === r.teacher),409,'Host is connecting');
+      check(action==='start'||r.links.some(l=>l.publisher&&l.seat===r.teacher),409,'Host is connecting');
       check(!r.people.some(p=>p.id===actor.id),409,'Already joined. After disconnecting, wait up to 90 seconds.');
-      check(r.people.length < maxSeats,409,'This pilot is full');
-      me = { id:actor.id, seat:action==='start'?r.teacher:crypto.randomUUID(), name:actor.name, last:now, invited:action==='start' };
+      check(r.people.length<this.limit,409,'This pilot is full');
+      me={id:actor.id,seat:action==='start'?r.teacher:crypto.randomUUID(),name:actor.name,last:now,invited:action==='start'};
       r.people.push(me);
     } else {
-      me = r.people.find(p=>p.id===actor.id && p.seat===input.seat);
+      me=r.people.find(p=>p.id===actor.id && p.seat===input.seat);
       check(me,410,'Your seat expired');
-      me.last = now;
+      me.last=now;
     }
-    const host = me.seat === r.teacher;
-    if (host && !actor.host) { await this.drop(r,[me.seat]); throw new Fault(403,'Host permission changed'); }
-    const member = r.people.find(p=>p.seat===target);
-    let media;
-    if (action === 'leave') { await this.drop(r,[me.seat]); return {left:true}; }
-    if (action === 'invite' || action === 'demote') {
-      check(host && member && member !== me);
+    const host=me.seat===r.teacher;
+    if (host && !actor.host) { await this.drop(r,[me.seat]);throw new Fault(403,'Host permission changed'); }
+    const member=r.people.find(p=>p.seat===target);
+    if (action==='leave') { await this.drop(r,[me.seat]);return {left:true}; }
+    if (action==='invite'||action==='demote') {
+      check(host && member && member!==me);
       if (action==='invite') {
-        check(r.people.filter(p=>p.invited).length < 3,409,'Two guests can speak at a time');
+        check(!member.invited && r.people.filter(p=>p.invited).length<3,409,'Two guests can speak at a time');
         member.invited=true;
+        member.grant=crypto.randomUUID();
+        await this.saveSeat(r,member);
       } else await this.drop(r,[target],true);
     } else if (action==='ask') {
-      const text = typeof input.text==='string' && input.text.trim();
+      const text=typeof input.text==='string' && input.text.trim();
       check(text && text.length<=300,400,'Use 1–300 characters');
-      check(!me.asked || me.asked+5000<=now,429,'Wait a few seconds before posting again');
+      check(!me.asked||me.asked+5000<=now,429,'Wait a few seconds before posting again');
       me.asked=now;
-      r.questions = [...r.questions.slice(-24), {id:crypto.randomUUID(),name:me.name,text}];
+      r.questions=[...r.questions.slice(-24),{id:crypto.randomUUID(),name:me.name,text}];
+      await this.saveHeader(r);
     } else if (action==='remove') {
       check(host);
       r.questions=r.questions.filter(q=>q.id!==target);
-    } else if (action==='publish' || action==='listen') {
-      const pub = action==='publish';
-      const source = pub ? me.seat : target;
-      const upstream = r.links.find(l=>l.publisher && l.seat===source);
-      check(pub ? me.invited : member && member!==me && upstream);
-      check(!r.links.some(l=>l.seat===me.seat && l.source===source),409,'Already connected');
-      check(!me.attempts || me.attempts < 12,429,'Audio connection limit reached');
-      const description = pub ? sdp(input.description,'offer') : undefined;
-      if (pub) check(typeof input.mid==='string' && /^\d{1,4}$/.test(input.mid),400);
-      me.attempts=(me.attempts||0)+1;
-      await this.save(r);
-      const {sessionId:session} = await this.rtc('new');
-      check(typeof session==='string' && /^[\w-]+$/.test(session),502);
-      const trackName = pub ? crypto.randomUUID() : upstream.trackName;
-      const track = pub ? {location:'local',trackName,mid:input.mid} : {location:'remote',sessionId:upstream.session,trackName};
-      const response = await this.rtc(session+'/tracks/new',{sessionDescription:description,tracks:[track]});
-      const mid = response.tracks?.[0]?.mid ?? (pub ? input.mid : undefined);
-      check(typeof mid === 'string' && response.sessionDescription?.type === (pub?'answer':'offer'),502,'Audio negotiation failed');
-      const id = crypto.randomUUID();
-      r.links.push({id,seat:me.seat,source,publisher:pub,session,mid,trackName,answered:pub});
-      media = {id,description:response.sessionDescription};
-    } else if (action==='answer') {
-      const link = r.links.find(l=>l.seat===me.seat && l.id===target && !l.answered);
-      check(link && !link.publisher);
-      await this.rtc(link.session+'/renegotiate',{sessionDescription:sdp(input.description,'answer')},'PUT');
-      link.answered=true;
+      await this.saveHeader(r);
+    } else if (['publish','listen','answer'].includes(action)) {
+      return this.reserve(r,me,member,input);
     } else if (!enter) check(action==='sync',400,'Unknown operation');
-    await this.save(r);
-    return { seat:me.seat, teacher:r.teacher, until:r.until, media, questions:r.questions,
-      people:r.people.map(({seat,name,invited})=>({seat,name,invited,track:r.links.find(l=>l.publisher && l.seat===seat)?.id})) };
+    if (action!=='sync') r.revision=crypto.randomUUID();
+    await this.saveSeat(r,me);
+    return this.snapshot(r,me,input);
+  }
+  async reserve(r,me,member,input) {
+    const pub=input.action==='publish',answer=input.action==='answer';
+    const seat=me.seat,grant=me.grant;
+    const waiting=answer && r.links.find(l=>l.seat===seat && l.id===input.target && !l.answered && !l.publisher);
+    if (answer) check(waiting);
+    const source=pub?seat:answer?waiting.source:input.target;
+    const upstream=r.links.find(l=>l.publisher && l.seat===source);
+    const prior=!answer && r.links.find(l=>l.seat===seat && l.source===source);
+    if (!answer) {
+      if (pub) check(me.invited);
+      else if (input.version===2) {
+        check(member && member!==me && upstream && input.publication===upstream.id,409,'Speaker changed');
+      } else check(member && member!==me && upstream);
+      check(!prior || (!pub && input.version===2 && input.replace===true),409,'Already connected');
+      check((me.attempts??0)<12,429,'Audio connection limit reached');
+    }
+    const key=seat+':'+source;
+    check(!this.inFlight.has(key),409,'Audio is connecting');
+    const description=pub?sdp(input.description,'offer'):answer?sdp(input.description,'answer'):undefined;
+    if (pub) check(typeof input.mid==='string' && /^\d{1,4}$/.test(input.mid),400);
+    // An offer or answer can be lost after the Worker committed it. Replace
+    // only this seat's subscription to the same publication on explicit retry.
+    if (prior) {
+      await this.enqueue([prior]);
+      r.links=r.links.filter(l=>l!==prior);
+    }
+    if (!answer) me.attempts=(me.attempts||0)+1;
+    await this.saveSeat(r,me);
+    this.inFlight.add(key);
+    // A slow SFU request must not block joins, revocations or ending a class.
+    // Check the seat, invitation generation and exact publication again at commit.
+    const valid=()=>this.room===r && r.until>Date.now() && r.people.includes(me) &&
+      (pub ? me.invited && me.grant===grant : r.links.includes(upstream)) &&
+      (!answer || r.links.includes(waiting));
+    const staleStatus=()=>this.room===r && r.until>Date.now() && r.people.includes(me) ? 409 : 410;
+    return {key,perform:async()=>{
+      check(valid(),staleStatus(),'This audio session ended');
+      if (answer) {
+        await this.rtc(waiting.session+'/renegotiate',{sessionDescription:description},'PUT');
+        return this.run(async()=>{
+          check(valid(),staleStatus(),'This audio session ended');
+          waiting.answered=true;
+          await this.saveSeat(r,me);
+          return this.snapshot(r,me,input);
+        });
+      }
+      const {sessionId:session}=await this.rtc('new');
+      check(typeof session==='string' && /^[\w-]+$/.test(session),502);
+      check(valid(),staleStatus(),'This audio session ended');
+      const trackName=pub?crypto.randomUUID():upstream.trackName;
+      const track=pub?{location:'local',trackName,mid:input.mid}:{location:'remote',sessionId:upstream.session,trackName};
+      const response=await this.rtc(session+'/tracks/new',{sessionDescription:description,tracks:[track]});
+      const mid=response.tracks?.[0]?.mid ?? (pub?input.mid:undefined);
+      check(typeof mid==='string',502,'Audio negotiation failed');
+      const id=crypto.randomUUID();
+      const link={id,seat,source,publisher:pub,session,mid,trackName,answered:pub};
+      return this.run(async()=>{
+        if (!valid() || response.sessionDescription?.type!==(pub?'answer':'offer')) {
+          await this.enqueue([link]);
+          throw new Fault(valid()?502:staleStatus(),'Audio connection expired');
+        }
+        if (pub) r.revision=crypto.randomUUID();
+        r.links.push(link);
+        await this.saveSeat(r,me);
+        return this.snapshot(r,me,input,{id,description:response.sessionDescription});
+      });
+    }};
   }
 }

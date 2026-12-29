@@ -9,6 +9,7 @@ function pilot(){
   const store=new Map(), sent=[];
   const ctx={storage:{
     put:(k,v)=>store.set(k,structuredClone(v)),get:k=>structuredClone(store.get(k)),delete:k=>store.delete(k),
+    list:({prefix})=>new Map([...store].filter(([key])=>key.startsWith(prefix)).map(([key,v])=>[key,structuredClone(v)])),
     setAlarm:time=>store.set('alarm',time)
   }};
   const service=new Lecture(ctx,{});
@@ -30,7 +31,7 @@ test('off by default, excludes untrusted origins and members without a valid acc
   const send=(origin,env)=>worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({room,action:'start'})}),env);
   assert.equal((await send('https://elsewhere.invalid',{})).status,403);
   assert.equal((await send('https://localhost',{})).status,503);
-  assert.equal((await send('https://localhost',{HOST_ID:teacher.id,PUBLIC_KEY:'d',SFU_ID:'a',SFU_SECRET:'b',ACCESS:{limit:()=>({success:true})}})).status,401);
+  assert.equal((await send('https://localhost',{HOST_ID:teacher.id,PUBLIC_KEY:'d',SFU_ID:'a',SFU_SECRET:'b',CAMPUS:{limit:()=>({success:true})},ACCESS:{limit:()=>({success:true})}})).status,401);
 });
 test('permission, seat isolation, invite consent, questions, revocation and silent teardown', async()=>{
   const {act,sent,start,store}=pilot();
@@ -79,18 +80,20 @@ test('cap seats, close on host timeout, retry failed closes and enforce daily li
   await assert.rejects(act(student(),'join'),/full/);
   const routine=service.rtc;
   service.rtc=async()=>{throw Error('offline')};
-  store.get('room').people[0].last=1;
+  const owner=store.get('room').teacher;
+  store.get('seat:'+owner+':'+owner).person.last=1;
+  service.room=undefined;
   await service.alarm();
   assert.ok(!store.has('room'));
   assert.equal(store.get('retry').length,1);
   service.rtc=routine;
   await service.alarm();
   assert.equal(store.get('retry').length,0);
-  for(let i=0;i<3;i++){await start();store.get('room').until=1;await service.alarm();}
+  for(let i=0;i<3;i++){await start();store.get('room').until=1;service.room=undefined;await service.alarm();}
   await assert.rejects(start(),/Daily/);
 });
 test('auth verifies the caller via Supabase and rejects a missing membership before room access',async t=>{
-  const env={HOST_ID:teacher.id,PUBLIC_KEY:'example',SFU_ID:'a',SFU_SECRET:'private',ACCESS:{limit:()=>({success:true})}};
+  const env={HOST_ID:teacher.id,PUBLIC_KEY:'example',SFU_ID:'a',SFU_SECRET:'private',CAMPUS:{limit:()=>({success:true})},ACCESS:{limit:()=>({success:true})}};
   const fetch=t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(new URL(url).hostname,'plhzfgfrlxywxaccewyh.supabase.co');
     assert.equal(options.headers.apikey,'example');
@@ -100,4 +103,77 @@ test('auth verifies the caller via Supabase and rejects a missing membership bef
   const response=await worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin:'https://localhost','Content-Type':'application/json',Authorization:'Bearer '+'a'.repeat(60)},body:JSON.stringify({room,action:'start'})}),env);
   assert.equal(response.status,403);
   assert.equal(fetch.mock.calls.length,3);
+});
+
+test('a paused subscription cannot block joins or survive the teacher ending the room',async()=>{
+  const {start,service,act,store,sent}=pilot();
+  const host=await start(), a=student(), {seat}=await act(a,'join');
+  const slow=Promise.withResolvers(), entered=Promise.withResolvers(), rtc=service.rtc;
+  service.rtc=async(path,...args)=>{
+    if(path.endsWith('/tracks/new')){ entered.resolve(); await slow.promise; }
+    return rtc(path,...args);
+  };
+  const waiting=act(a,'listen',seat,{target:host});
+  await entered.promise;
+  await assert.rejects(act(a,'listen',seat,{target:host}),/connecting/);
+  await act(student(),'join');
+  await act(teacher,'leave',host);
+  slow.resolve();
+  await assert.rejects(waiting,{status:410});
+  await service.alarm();
+  assert.equal(store.get('retry').length,0);
+  assert.equal(sent.filter(x=>x.path.endsWith('/close')).length,2);
+  assert.equal([...store.keys()].filter(k=>k.startsWith('seat:')).length,0);
+});
+
+test('demoting and reinviting someone invalidates their old in-flight mic offer',async()=>{
+  const {start,service,act}=pilot();
+  const host=await start(), a=student(), {seat}=await act(a,'join');
+  await act(teacher,'invite',host,{target:seat});
+  const paused=Promise.withResolvers(), entered=Promise.withResolvers(), rtc=service.rtc;
+  service.rtc=async(path,...args)=>{
+    if(path.endsWith('/tracks/new')){entered.resolve();await paused.promise;}
+    return rtc(path,...args);
+  };
+  const waiting=act(a,'publish',seat,{mid:'0',description:audio('offer')});
+  await entered.promise;
+  await act(teacher,'demote',host,{target:seat});
+  await act(teacher,'invite',host,{target:seat});
+  paused.resolve();
+  await assert.rejects(waiting,{status:409});
+  const state=await act(a,'sync',seat,{version:2});
+  assert.ok(!state.people.find(p=>p.seat===seat).track);
+  assert.equal((await act(a,'sync',seat,{version:2,known:state.revision})).unchanged,true);
+  const change=await act(a,'publish',seat,{mid:'0',description:audio('offer')});
+  assert.notEqual(change.revision,state.revision);
+  assert.equal((await act(a,'sync',seat,{known:change.revision})).people.length,2);
+});
+
+test('older pilot storage reopens with its existing seats and publication',async()=>{
+  const {start,act,store,service}=pilot();
+  const host=await start(), a=student(), {seat}=await act(a,'join');
+  const legacy=structuredClone(service.room);
+  delete legacy.revision;
+  store.clear();
+  store.set('room',legacy);
+  const resumed=new Lecture({storage:service.store},{});
+  const state=await resumed.execute(a,{room,action:'sync',seat});
+  assert.equal(state.teacher,host);
+  assert.equal(state.people[0].track,legacy.links[0].id);
+  assert.equal(store.get('room').people,undefined);
+  assert.equal((await resumed.execute(a,{room,action:'sync',seat,version:2,known:state.revision})).unchanged,true);
+});
+
+test('a shared address does not bypass account or token throttling',async t=>{
+  let deny='user:';
+  const env={HOST_ID:teacher.id,PUBLIC_KEY:'test',SFU_ID:'a',SFU_SECRET:'b',CAMPUS:{limit:()=>({success:true})},
+    ACCESS:{limit:({key})=>{assert.ok(!key.includes('bearer-value'));return {success:!key.startsWith(deny)};}}};
+  const remote=t.mock.method(globalThis,'fetch',async()=>Response.json({id:teacher.id}));
+  const attempt=()=>worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',
+    headers:{origin:'https://localhost','Content-Type':'application/json',Authorization:'Bearer '+'bearer-value'.repeat(6)},
+    body:JSON.stringify({room,action:'status'})}),env);
+  assert.equal((await attempt()).status,429);
+  deny='token:';
+  assert.equal((await attempt()).status,429);
+  assert.equal(remote.mock.calls.length,1);
 });

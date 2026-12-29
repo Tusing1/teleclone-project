@@ -6,7 +6,7 @@ const endpoint = 'https://studygram-lectures.juliustusing1.workers.dev/lecture';
 export type PilotStatus = { live: boolean; available: boolean; host: boolean; limit: number; minutes: number };
 type Person = { seat: string; name: string; invited: boolean; track?: string };
 type Room = {
-  seat: string; teacher: string; until: number; people: Person[];
+  seat: string; teacher: string; until: number; people: Person[]; total?: number; revision?: string;
   questions: { id: string; name: string; text: string }[];
   media?: { id: string; description: RTCSessionDescriptionInit };
 };
@@ -75,10 +75,16 @@ export class LectureSession {
   }
   private async call(action: string, args = {}) {
     if (this.stopped) throw Error('Lecture closed.');
-    const s = await request<Room>(this.uid, this.room, action, { ...args, seat:this.state?.seat });
+    const s = await request<Room | { seat:string; unchanged:true; revision:string }>(this.uid, this.room, action, {
+      ...args, seat:this.state?.seat, version:2, known:action==='sync' ? this.state?.revision : undefined,
+    });
     if (this.stopped) {
       if (action === 'join' || action === 'start') void this.depart(s.seat);
       throw Error('Lecture closed.');
+    }
+    if ('unchanged' in s) {
+      if (!this.state || this.state.seat !== s.seat || s.revision !== this.state.revision) throw Error('Lecture state is out of date.');
+      return this.state;
     }
     this.state = s;
     return s;
@@ -134,7 +140,7 @@ export class LectureSession {
       if (this.stopped || seat === room.seat || this.peers.has(seat)) continue;
       const item = this.peer(seat,track);
       try {
-        const result = await this.call('listen',{target:seat});
+        const result = await this.call('listen',{target:seat,publication:track,replace:true});
         await item.pc.setRemoteDescription(result.media!.description);
         const description = await local(item.pc, await item.pc.createAnswer());
         await this.call('answer',{target:result.media!.id,description});
@@ -176,17 +182,23 @@ export class LectureSession {
     const result = this.tail.then(async () => {
       if (this.stopped || !this.state) return false;
       try {
+        const previous = this.state;
         if (action === 'speak') {
           if (this.microphone || !this.state.people.find(p=>p.seat===this.state!.seat)?.invited) return;
           await this.capture();
           await this.publish();
         } else await this.call(action, action === 'ask' ? {text:target} : {target});
-        await this.reconcile();
+        // A failed subscription must still be retried even with an unchanged roster.
+        const tracks = this.state.people.filter(p=>p.track);
+        if (this.state !== previous || this.failures > 0 || tracks.length !== this.peers.size ||
+          tracks.some(p=>this.peers.get(p.seat)?.publication !== p.track)) await this.reconcile();
         this.failures = 0;
         return true;
       } catch (e) {
         if (this.stopped) return;
-        if (e instanceof RequestError && [401,403,410].includes(e.status)) this.close(e.message);
+        // Do not send a redundant leave from every student when the host already
+        // closed the room. During a large simultaneous shutdown that can starve retries.
+        if (e instanceof RequestError && [401,403,410].includes(e.status)) this.close(e.message,false,e.status!==410);
         else if (action === 'speak' && this.microphone) this.close('Could not start your microphone. Rejoin to listen.');
         else if (action === 'sync') {
           if (++this.failures >= 3) this.close('Lost contact with the lecture. Rejoin when online.');
@@ -203,7 +215,7 @@ export class LectureSession {
       if (!(error instanceof RequestError && error.status===410)) this.warn('Disconnected here. The server will close your inactive seat automatically.');
     }
   }
-  close(message?: string, quiet=false) {
+  close(message?: string, quiet=false, notifyServer=true) {
     if (this.stopped) return;
     this.stopped=true;
     clearInterval(this.timer);
@@ -212,7 +224,7 @@ export class LectureSession {
     this.peers.clear();
     if (android && this.serviceMode !== undefined) void device.audio({active:false}).catch(()=>{});
     this.release?.();
-    if (this.state) void this.depart(this.state.seat);
+    if (this.state && notifyServer) void this.depart(this.state.seat);
     if (!quiet) this.ended(message);
   }
 }

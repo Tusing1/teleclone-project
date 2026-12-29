@@ -20,7 +20,7 @@ function roomService(){
 }
 function client(server,host){
   const id=crypto.randomUUID();
-  const log={captures:0,active:false,service:[],errors:[],ended:[],closed:0,stopped:0,peers:0,uploads:0};
+  const log={leaves:0,captures:0,active:false,service:[],errors:[],ended:[],closed:0,stopped:0,peers:0,uploads:0};
   const api={};
   const modules={
     '@/integrations/supabase/client':{supabase:{auth:{getSession:()=>({data:{session:{user:{id},access_token:'test'}}})}}},
@@ -41,6 +41,7 @@ function client(server,host){
     navigator:{mediaDevices:{getUserMedia:async()=>{log.captures++;return {getAudioTracks:()=>[{enabled:true,stop:()=>log.stopped++}]}}}},
     fetch:async (url,{body})=>{
       assert.equal(url,'https://studygram-lectures.juliustusing1.workers.dev/lecture');
+      if(JSON.parse(body).action==='leave')log.leaves++;
       return server.fetch(new Request('https://test.invalid',{method:'POST',body:JSON.stringify({
         actor:{id,name:host?'Teacher':'Listener',host},input:JSON.parse(body)
       })}));
@@ -79,6 +80,8 @@ test('two simulated Android clients listen without mic, opt into speech, return 
   teacher.app.close();
   await new Promise(resolve=>setImmediate(resolve));
   await student.app.action('sync');
+  assert.equal(teacher.log.leaves,1);
+  assert.equal(student.log.leaves,0);
   for(const {log} of [teacher,student]){
     assert.deepEqual(log.errors,[]);
     assert.equal(log.active,false);
@@ -93,4 +96,29 @@ test('opening the pilot cannot take over an existing regular call',async()=>{
   await assert.rejects(app.enter(true),/Leave your current call first/);
   assert.equal(log.captures,0);
   assert.equal(log.service.length,0);
+});
+
+test('an interrupted guest answer recovers on the next unchanged sync without losing the teacher',async()=>{
+  const server=roomService(), teacher=client(server,true), guest=client(server,false), viewer=client(server,false);
+  await teacher.app.enter(true);
+  await guest.app.enter(false);
+  await viewer.app.enter(false);
+  await teacher.app.action('invite',guest.log.state.seat);
+  await guest.app.action('sync');
+  await guest.app.action('speak');
+  const rtc=server.rtc;
+  let fail=true;
+  server.rtc=async(path,...args)=>{
+    if(fail && path.endsWith('/renegotiate')){fail=false;throw Error('connection interrupted');}
+    return rtc(path,...args);
+  };
+  await viewer.app.action('sync');
+  assert.equal(viewer.log.errors.length,1);
+  await viewer.app.action('sync');
+  assert.equal(viewer.log.state.streams.size,2);
+  assert.equal(viewer.log.captures,0);
+  assert.equal(viewer.log.ended.length,0);
+  assert.equal(server.room.links.filter(l=>l.seat===viewer.log.state.seat).length,2);
+  await server.alarm();
+  teacher.app.close();guest.app.close();viewer.app.close();
 });

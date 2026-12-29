@@ -128,7 +128,7 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
             <button aria-label="Minimize lecture" className="sg-call-icon shrink-0" onClick={()=>setSmall(true)}><ChevronDown/></button>
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate text-base font-semibold">{name}</DialogTitle>
-              <p className="text-xs text-white/75">Pilot · {state.people.length} here · Ends {new Date(state.until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</p>
+              <p className="text-xs text-white/75">Pilot · {state.total ?? state.people.length} here · Ends {new Date(state.until).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</p>
             </div>
             {mic}{leave}
           </header>

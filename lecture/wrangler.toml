@@ -16,3 +16,7 @@ new_sqlite_classes = ["Lecture"]
 name = "ACCESS"
 namespace_id = "6100919"
 simple = { limit = 180, period = 60 }
+[[ratelimits]]
+name = "CAMPUS"
+namespace_id = "6100920"
+simple = { limit = 7200, period = 60 }
