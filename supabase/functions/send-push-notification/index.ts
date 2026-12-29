@@ -22,6 +22,7 @@ serve(async req => {
     let recipients: string[] = [];
     let title = 'StudyGram', body = '', tag = 'notification', data: Record<string, unknown> = {};
     let ttl = 300;
+    let room: string | undefined;
     if (input.call_id) {
       const { data: call, error } = await db.from('calls').select('id, conversation_id, started_by, started_at, is_active').eq('id', input.call_id).single();
       if (error || !call || !call.is_active || call.started_by !== user.id) return reply({ error: 'Call is unavailable or not yours' }, 403);
@@ -29,9 +30,8 @@ serve(async req => {
       // Check with the caller session, including bans inherited from a channel.
       const { data: activeRole, error: roleError } = await auth.rpc('conversation_actor_role', { target_conversation: call.conversation_id });
       if (roleError || !activeRole) return reply({ error: 'Not authorized' }, 403);
-      const [{ data: conversation, error: roomError }, { data: caller }, { data: members, error: membersError }, { data: bans, error: bansError }] = await Promise.all([
-        db.from('conversations').select('name, type').eq('id', call.conversation_id).single(),
-        db.from('profiles').select('full_name, username').eq('user_id', user.id).single(),
+      const [{ data: conversation, error: roomError }, { data: members, error: membersError }, { data: bans, error: bansError }] = await Promise.all([
+        db.from('conversations').select('type').eq('id', call.conversation_id).single(),
         db.from('conversation_participants').select('user_id, role').eq('conversation_id', call.conversation_id),
         db.from('channel_banned_users').select('user_id').eq('conversation_id', call.conversation_id)
       ]);
@@ -40,9 +40,9 @@ serve(async req => {
       const host = members?.find(member => member.user_id === user.id);
       if (!host || excluded.has(user.id) || host.role !== activeRole || (conversation.type !== 'direct' && !['owner', 'admin'].includes(activeRole))) return reply({ error: 'Not authorized' }, 403);
       recipients = Array.from(new Set<string>((members || []).map(member => member.user_id))).filter(id => id !== user.id && !excluded.has(id));
-      const name = caller?.full_name || caller?.username || 'A member';
-      title = conversation?.type === 'direct' ? name : conversation?.name || 'Study session';
-      body = conversation?.type === 'direct' ? 'Incoming voice call' : name + ' started a live audio session';
+      room = call.conversation_id;
+      title = 'StudyGram';
+      body = conversation.type === 'direct' ? 'Incoming voice call' : 'A live audio session has started';
       tag = 'call-' + call.id;
       data = { type: conversation?.type === 'direct' ? 'call' : 'live_call', callId: call.id, conversationId: call.conversation_id };
       ttl = 60;
@@ -56,7 +56,15 @@ serve(async req => {
     }
     let sent = 0, failed = 0;
     for (let offset = 0; offset < recipients.length; offset += 100) {
-      const { data: subscriptions, error } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', recipients.slice(offset, offset + 100));
+      let batch = recipients.slice(offset, offset + 100);
+      if (room) {
+        const { data: active, error: checkError } = await db.rpc('study_active_alert_recipients', { room, candidates: batch });
+        if (checkError || !Array.isArray(active)) return reply({ error: 'Call membership unavailable' }, 503);
+        const allowed = new Set(active.map(row => row.user_id));
+        batch = batch.filter(id => allowed.has(id));
+        if (!batch.length) continue;
+      }
+      const { data: subscriptions, error } = await db.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', batch);
       if (error) throw error;
       for (let at = 0; at < (subscriptions?.length || 0); at += 20) {
         await Promise.all(subscriptions!.slice(at, at + 20).map(async subscription => {

@@ -35,6 +35,10 @@ begin insert into net.outbox values(body);return 1;end$$;
 insert into public.conversations values('${chat}','direct');
 insert into public.conversation_participants values('${a}','${chat}'),('${b}','${chat}');`);
 await run(migration('20261228035748_android_delivery_and_safety.sql').replace(/create extension.*;/i,'').replace(/[a-f0-9]{64}/,digest));
+const member=readFileSync('drizzle/migrations/0000_selected_security_access_and_integrity.sql','utf8');
+await run('create role service_role; alter table conversations add column linked_discussion_id uuid; create table channel_banned_users(user_id uuid, conversation_id uuid);');
+await run(member.slice(member.indexOf('CREATE OR REPLACE FUNCTION public.security_member('),member.indexOf('CREATE OR REPLACE FUNCTION public.is_conversation_member(')));
+await run(migration('20261229150000_studygram_active_delivery.sql').replace(/[a-f0-9]{64}/,digest));
 const login=id=>run(`reset role;set role authenticated;set app.uid='${id}';`);
 await login(b);
 const upsert=`insert into android_devices(id,user_id,token) values('${dev}','${b}',repeat('z',60))
@@ -58,6 +62,25 @@ const [payload]=await redeem(first);
 assert.equal(payload.recipient,b);
 assert.equal(payload.kind,'message');
 assert.deepEqual(await redeem(first),[]);
+const parent=randomUUID();
+await run(`reset role; insert into conversations values('${parent}','channel','${chat}');`);
+for (const room of [chat,parent]) {
+ await login(a);await run(send);
+ const waiting=await ticket();
+ await run(`reset role;insert into channel_banned_users values('${b}','${room}');set role anon;`);
+ assert.deepEqual(await redeem(waiting),[]);
+ const check=`select user_id from public.study_active_alert_recipients('${chat}',array['${b}'::uuid])`;
+ await assert.rejects(q(check));
+ await run('set role service_role');
+ assert.deepEqual(await q(check),[]);
+ await login(a);
+ await assert.rejects(q(check));
+ await run(send);
+ await run('reset role');
+ assert.equal((await q('select count(*)::int as n from net.outbox'))[0].n,0);
+ await run('delete from channel_banned_users;set role service_role');
+ assert.equal((await q(check))[0].user_id,b);
+}
 await login(c);
 const report=id=>`insert into study_reports(user_id,message_id,reported_id,reason) values('${id}','${msg}','${a}','spam')`;
 await assert.rejects(q(report(c)));

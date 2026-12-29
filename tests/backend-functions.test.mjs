@@ -98,7 +98,7 @@ test('push never sends a request to arbitrary endpoints', async () => {
   assert.equal((await (await run({ user_id: 'me' })).json()).failed, 1);
   assert.equal(sent.length, 0);
 });
-function callHarness({activeRole='admin',role='admin',bans=[],type='channel',failed=false}={}){
+function callHarness({activeRole='admin',role='admin',bans=[],type='channel',failed=false,inherited=[],lookupFails=false}={}){
   const sent=[],recipients=[];
   const rows={
     calls:{id:'c',conversation_id:'room',started_by:'me',started_at:new Date().toISOString(),is_active:true},
@@ -108,6 +108,10 @@ function callHarness({activeRole='admin',role='admin',bans=[],type='channel',fai
     push_subscriptions:[{endpoint:'https://fcm.googleapis.com/send/test',id:'device'}]
   };
   const db={rpc:async(name,args)=>{
+    if(name==='study_active_alert_recipients'){
+      assert.equal(args.room,'room');
+      return lookupFails?{error:{},data:null}:{data:args.candidates.filter(id=>!inherited.includes(id)).map(user_id=>({user_id})),error:null};
+    }
     assert.equal(name,'conversation_actor_role');assert.equal(args.target_conversation,'room');
     return {data:activeRole,error:null};
   },from(table){
@@ -118,7 +122,7 @@ function callHarness({activeRole='admin',role='admin',bans=[],type='channel',fai
     };
     return query;
   }};
-  const run=loadFunction('send-push-notification',{env:{VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test'},db,push:async()=>sent.push(1)});
+  const run=loadFunction('send-push-notification',{env:{VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test'},db,push:async(_,value)=>sent.push(JSON.parse(value))});
   return {run:()=>run({call_id:'c'}),sent,recipients};
 }
 test('web call invites fail closed for removed, banned, demoted or unverified hosts',async()=>{
@@ -134,4 +138,19 @@ test('verified hosts and direct callers keep alerts, excluding banned recipients
     assert.equal((await h.run()).status,200);
     assert.equal(h.sent.length,1);assert.deepEqual(h.recipients,['listener']);
   }
+});
+
+test('web call push honors parent bans and never includes host or group text',async()=>{
+  const h=callHarness({inherited:['former']});
+  assert.equal((await h.run()).status,200);
+  assert.deepEqual(h.recipients,['listener']);
+  assert.equal(h.sent[0].title,'StudyGram');
+  assert.equal(h.sent[0].body,'A live audio session has started');
+  const blocked=callHarness({lookupFails:true});
+  assert.equal((await blocked.run()).status,503);
+  assert.deepEqual(blocked.recipients,[]);
+  const direct=callHarness({type:'direct',activeRole:'member',role:'member'});
+  assert.equal((await direct.run()).status,200);
+  assert.equal(direct.sent[0].title,'StudyGram');
+  assert.equal(direct.sent[0].body,'Incoming voice call');
 });
