@@ -1,6 +1,13 @@
-# StudyGram Android 1.9.6 release notes
+# StudyGram Android 1.9.7 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
+
+## New in 1.9.7
+
+- Password reset opens the StudyGram website on Android. Each new request pairs a temporary verifier in the original browser with the emailed code. Continue on the same browser or enter the code on the original request page. Never share the code with support. Older recovery links remain supported.
+- Public storage now rejects client listing, replacement and deletion. Before reading older chat attachments over the network, the updated app checks access to an existing post. Saved downloads, reading progress and annotations keep their original identifiers. Shared files can still open through another eligible chat.
+- The original public URLs still open directly outside the app by owner choice. Do not treat them as private. All 64 earlier URLs returned their expected sizes. The live inventory has 66 objects, including two newer uploads. The 40 original message references still match.
+- Keep both preview installations in place. The Play package is separate and requires its own sign-in and local downloads. Run the internal track with test accounts before considering a public release.
 
 ## New in 1.9.6
 
@@ -150,7 +157,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.9.6-play.aab uses com.studygram.app, version code 18, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.9.7-play.aab uses com.studygram.app, version code 19, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).

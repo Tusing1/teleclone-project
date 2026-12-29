@@ -14,7 +14,7 @@ configureMobile();
 
 const root = createRoot(document.getElementById('root')!);
 const failed = () => root.render(<LaunchScreen failed/>);
-const route = recoveryRoute(location.pathname, location.hash);
+const route = recoveryRoute(location.pathname, location.hash, location.search);
 if (route) {
   if (route.mode === 'reset') history.replaceState(null, '', '/reset-password');
   void import('./pages/Recovery').then(({ default: Recovery }) => root.render(<Recovery route={route}/>)).catch(failed);

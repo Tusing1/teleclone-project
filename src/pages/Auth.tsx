@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { isNative } from '@/lib/mobile';
+import { openNativeLink } from '@/lib/openNativeLink';
 import { validCode } from '@/lib/profileLinks';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Camera, Loader2 } from 'lucide-react';
@@ -301,7 +303,12 @@ export default function Auth() {
             )}
           </div>
 
-          {!isSignUp && <a href="/forgot-password" className="block text-right text-sm font-medium text-primary py-2">Forgot password?</a>}
+          {!isSignUp && <a href="/forgot-password" onClick={event=>{
+            if(isNative){
+              event.preventDefault();
+              void openNativeLink('https://studdybuddyapp.com/forgot-password').catch(()=>window.location.assign('/forgot-password'));
+            }
+          }} className="block text-right text-sm font-medium text-primary py-2">Forgot password?</a>}
           {isSignUp && <div className="space-y-2 text-sm">
             <details>
               <summary className="cursor-pointer text-primary">Community rules and child safety</summary>

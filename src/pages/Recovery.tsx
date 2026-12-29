@@ -4,22 +4,35 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { KeyRound, MailCheck } from 'lucide-react';
-import { resetDestination, type RecoveryRoute } from '@/lib/recovery';
+import { recoveryKey, recoveryStorage, resetDestination, validRecoveryCode, verifierKey, type RecoveryRoute } from '@/lib/recovery';
 
+const storage=recoveryStorage({
+  getItem:key=>window.localStorage.getItem(key),
+  setItem:(key,value)=>window.localStorage.setItem(key,value),
+  removeItem:key=>window.localStorage.removeItem(key),
+});
 const { auth } = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, {
-  auth: { storageKey: 'studygram-recovery', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  auth: { storageKey: recoveryKey, storage, flowType:'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false },
 });
 
 export default function Recovery({ route }: { route: RecoveryRoute }) {
-  const [step, setStep] = useState<'request'|'sent'|'checking'|'invalid'|'reset'|'updated'>(
+  const [step, setStep] = useState<'request'|'sent'|'checking'|'invalid'|'reset'|'updated'|'continue'|'transfer'>(
     route.mode === 'request' ? 'request' : 'checking'
   );
+  const [pendingCode,setPendingCode]=useState('');
+  const [reveal,setReveal]=useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
   const [retryIn, setRetryIn] = useState(0);
   useEffect(() => {
     if (route.mode !== 'reset') return;
+    if(route.code){
+      setPendingCode(route.code);
+      route.code=null;
+      setStep(storage.getItem(verifierKey)?'continue':'transfer');
+      return;
+    }
     const tokens = route.tokens;
     route.tokens = null;
     if (!tokens) { setStep('invalid'); return; }
@@ -40,16 +53,37 @@ export default function Recovery({ route }: { route: RecoveryRoute }) {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || retryIn) return;
+    if (busy || (step==='request' && retryIn)) return;
     const form = e.currentTarget;
     const values = new FormData(form);
     setBusy(true);
     setError('');
     try {
-      if (step === 'request') {
+      if (step==='continue' || step==='sent') {
+        const code=step==='continue'?pendingCode:String(values.get('code')||'').trim();
+        if(!validRecoveryCode(code) || !storage.getItem(verifierKey)){
+          setError('Use the code from the email page in the browser where you requested the reset.');
+          return;
+        }
+        if(!navigator.onLine){setError('Connect to the internet to finish the reset.');return;}
+        const result=await auth.exchangeCodeForSession(code);
+        setPendingCode('');
+        if(result.error || !('redirectType' in result.data) || result.data.redirectType!=='PASSWORD_RECOVERY' || !result.data.user?.email || !result.data.session){
+          await auth.signOut({scope:'local'}).catch(()=>{});
+          setStep('invalid');
+          return;
+        }
+        setEmail(result.data.user.email);
+        setStep('reset');
+      } else if (step === 'request') {
+        if (!globalThis.crypto?.subtle) {setError('Open this page in a secure browser.');return;}
+        try {
+          window.localStorage.setItem(recoveryKey+'-check','1');
+          window.localStorage.removeItem(recoveryKey+'-check');
+        } catch {setError('Allow site storage in your browser before requesting a reset.');return;}
         const result = await auth.resetPasswordForEmail(email.trim(), { redirectTo: resetDestination });
         if (result.error && result.error.status !== 404) {
-          if (result.error.status === 429) setRetryIn(60);
+          if (result.error.status === 429) {setRetryIn(60);setError('Too many requests. Wait a minute before trying again.');return;}
           throw new Error();
         }
         setRetryIn(60);
@@ -82,14 +116,37 @@ export default function Recovery({ route }: { route: RecoveryRoute }) {
       </div>
       <h1 className="text-2xl font-bold">{({
         request: 'Forgot your password?', sent: 'Check your email', checking: 'Checking your link…',
+        continue: 'Finish your reset', transfer:'Return to your first browser',
         invalid: 'This link is unavailable', reset: 'Choose a new password', updated: 'Password changed',
       })[step]}</h1>
-      {step === 'sent' && <p role="status">If this address has an account, a reset link is on its way. Check your spam folder too. Don’t share the link.</p>}
-      {step === 'invalid' && <p role="status">It may have expired or already been used. Request a new link and open it in this browser.</p>}
+      {step === 'sent' && <div className="space-y-4">
+        <p role="status">If this address has an account, a reset link is on its way. Check Spam too. Open the newest link in this browser. Keep this tab open if you read mail elsewhere.</p>
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-primary">Opened the link on another device?</summary>
+          <form className="space-y-3 pt-3" onSubmit={submit}>
+            <Label htmlFor="code">Reset code from the StudyGram page</Label>
+            <Input id="code" type="password" name="code" autoComplete="off" maxLength={512} required/>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <Button disabled={busy} className="w-full">Continue</Button>
+          </form>
+        </details>
+      </div>}
+      {step==='continue' && <form onSubmit={submit} className="space-y-4">
+        <p>Continue only if you requested a password reset. You’ll choose your password on the next screen.</p>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <Button className="w-full" disabled={busy}>{busy?'Checking…':'Continue to password reset'}</Button>
+      </form>}
+      {step==='transfer' && <div className="space-y-4">
+        <p>This link was opened in a different browser. In the original StudyGram tab, choose “Opened the link on another device?” and enter the code below.</p>
+        <p className="text-sm font-medium">Never share the code with anyone, including support. Only use it if you started the reset yourself.</p>
+        <Button variant="secondary" onClick={()=>setReveal(!reveal)}>{reveal?'Hide code':'Show reset code'}</Button>
+        {reveal && <p className="rounded-lg bg-secondary p-3 break-all font-mono select-all">{pendingCode}</p>}
+      </div>}
+      {step === 'invalid' && <p role="status">{route.mode==='reset' && route.expired?'This link expired or was already used.':'The link is incomplete, expired or already used.'} Request a fresh link and use it once in the same browser.</p>}
       {step === 'updated' && <p role="status">Open StudyGram and sign in with your new password.</p>}
       {(step === 'request' || step === 'reset') && <form className="space-y-4" onSubmit={submit}>
         {step === 'request' ? <>
-          <p className="text-sm text-muted-foreground">Enter the email you use to sign in. We’ll send a link to reset your password.</p>
+          <p className="text-sm text-muted-foreground">Enter the email you use to sign in. We’ll send a link. Open it in this browser to finish the reset.</p>
           <Label htmlFor="email">Email address</Label>
           <Input id="email" autoComplete="email" type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} />
         </> : <>
@@ -100,9 +157,9 @@ export default function Recovery({ route }: { route: RecoveryRoute }) {
           <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/>
         </>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button className="w-full" disabled={busy || !!retryIn}>{busy ? 'Please wait…' : retryIn ? 'Try again in '+retryIn+'s' : step === 'reset' ? 'Save password' : 'Send reset link'}</Button>
+        <Button className="w-full" disabled={busy || (step==='request' && !!retryIn)}>{busy ? 'Please wait…' : step==='request' && retryIn ? 'Try again in '+retryIn+'s' : step === 'reset' ? 'Save password' : 'Send reset link'}</Button>
       </form>}
-      {(step === 'invalid' || step === 'sent') && <Button variant="secondary" disabled={!!retryIn} onClick={()=>{setError(''); setStep('request');}}>{retryIn ? 'Request again in '+retryIn+'s' : 'Request a fresh link'}</Button>}
+      {(step === 'invalid' || step === 'sent' || step==='transfer') && <Button variant="secondary" disabled={!!retryIn} onClick={()=>{setError(''); setPendingCode(''); setReveal(false); setStep('request');}}>{retryIn ? 'Request again in '+retryIn+'s' : 'Request a fresh link'}</Button>}
       <a href="/auth" className="block py-2 text-sm font-semibold text-primary">Back to sign in</a>
     </section>
   </main>;

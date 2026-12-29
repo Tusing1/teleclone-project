@@ -1181,6 +1181,7 @@ export type Database = {
         Args: { target_conversation: string; target_user: string }
         Returns: boolean
       }
+      study_legacy_file_visible: { Args: { original: string }; Returns: boolean }
       study_active_alert_recipients: {
         Args: { candidates: string[]; room: string }
         Returns: {
