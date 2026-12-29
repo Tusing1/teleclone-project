@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { StudyDetailsForm } from './StudyDetailsForm';
 import { emptyStudyDetails, readStudyDetails, studyDetailsError, type StudyDetails } from '@/lib/studyDetails';
 import type { Json } from '@/integrations/supabase/types';
+import { removeReplacedAvatar } from '@/lib/profileMedia';
 
 import { availableInterests } from '@/lib/interests';
 
@@ -115,6 +116,7 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
 
   const handleSave = async () => {
     if (!user) return;
+    const previousAvatarUrl = profile?.avatar_url || null;
 
     // Validate username
     if (!username.trim()) {
@@ -155,6 +157,14 @@ export function EditProfileDialog({ open, onClose }: EditProfileDialogProps) {
         .eq('user_id', user.id);
 
       if (error) throw error;
+
+      try {
+        await removeReplacedAvatar(previousAvatarUrl, avatarUrl, user.id);
+      } catch (cleanupError) {
+        console.error('Error removing replaced avatar:', cleanupError);
+        toast.error('Profile saved, but the old photo could not be removed. Save again to retry.');
+        return;
+      }
 
       toast.success('Profile updated!');
       if ((studies.course || studies.qualification) && !Object.prototype.hasOwnProperty.call(profile || {}, 'study_details')) toast.info('Study details saved to your account.');

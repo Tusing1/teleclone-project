@@ -638,6 +638,11 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   // Start recording
   const startRecording = async (title: string) => {
     if (!user || !activeStream || !localStream) return;
+    if (direct && activeStream.started_by !== user.id) {
+      const message = 'Only the call host can start recording.';
+      toast.error(message);
+      throw new Error(message);
+    }
 
     try {
       recordedChunks.current = [];

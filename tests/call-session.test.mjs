@@ -8,11 +8,11 @@ const microphoneModule = { exports: {} };
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/microphoneCheck.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { module: microphoneModule, exports: microphoneModule.exports, setTimeout, clearTimeout });
 
 // Exercise the real hook with fake media/signaling; no accounts or shared calls are touched.
-function harness({ signalingFails = false, microphoneFails = false, remote = false, inSession = false, failUpdate = '', direct = false } = {}) {
+function harness({ signalingFails = false, microphoneFails = false, remote = false, inSession = false, failUpdate = '', direct = false, callStarter = 'me' } = {}) {
   const log = { microphones: 0, stopped: 0, closed: 0, removed: 0, signals: [], ice: [], notices: [] };
   const track = { enabled: true, stop() { log.stopped++; }, applyConstraints: async () => {} };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
-  const call = { id: 'call', conversation_id: 'room', started_by: 'me', is_active: true, is_recording: false };
+  const call = { id: 'call', conversation_id: 'room', started_by: callStarter, is_active: true, is_recording: false };
   const members = remote ? [{ id: 'remote-row', user_id: 'them', call_id: 'call', left_at: null }] : [];
   const events = new Map();
   const lifecycle = {
@@ -143,6 +143,11 @@ test('unmute reports a disconnected microphone instead of falsely enabling it', 
   track.enabled = false; track.readyState = 'ended';
   await assert.rejects(room.toggleMute(), /microphone disconnected/);
   assert.equal(track.enabled, false);
+});
+
+test('a direct-call participant cannot start recording before media capture', async () => {
+  const { room } = harness({ inSession: true, direct: true, callStarter: 'them' });
+  await assert.rejects(room.startRecording('Class'), /Only the call host can start recording/);
 });
 
 test('leaving a direct call releases media even if server end fails', async () => {

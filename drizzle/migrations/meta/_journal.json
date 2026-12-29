@@ -15,6 +15,13 @@
       "when": 1798432630552,
       "tag": "0001_selected_security_block_self_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798546405389,
+      "tag": "0002_selected_security_followup",
+      "breakpoints": true
     }
   ]
 }

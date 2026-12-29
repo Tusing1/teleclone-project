@@ -1227,6 +1227,10 @@ export type Database = {
           total: number
         }[]
       }
+      study_read_direct_messages: {
+        Args: { ids: string[] }
+        Returns: undefined
+      }
       study_sync_discussion: {
         Args: { operation: string; peer: string; room: string }
         Returns: boolean
