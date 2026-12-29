@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
-import { z } from 'npm:zod@3.25.76'
+import { readSmallJson } from '../_shared/requestBody.ts'
+import { z } from 'npm:zod@4.6.7'
 import { canCreateDirectChat } from '../_shared/securityRules.ts'
 
 Deno.serve(async (req) => {
@@ -39,11 +40,13 @@ Deno.serve(async (req) => {
       })
     }
 
+    const body = await readSmallJson(req, corsHeaders)
+    if (body instanceof Response) return body
     const parsed = z.object({
       type: z.enum(['direct','group','channel','saved']).optional(), name: z.string().max(200).optional(),
       description: z.string().max(2000).optional(), memberIds: z.array(z.string().uuid()).max(100).optional(),
       enableDiscussion: z.boolean().optional(), participantId: z.string().uuid().optional()
-    }).safeParse(await req.json())
+    }).safeParse(body.value)
     if (!parsed.success) return new Response(JSON.stringify({ error: 'Invalid conversation request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     const { type, name, description, memberIds, enableDiscussion } = parsed.data
     let { participantId } = parsed.data

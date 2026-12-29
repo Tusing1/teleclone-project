@@ -41,7 +41,7 @@ export function SafetyDialog({owner}:{owner?:string}) {
       toast.success(block?'Direct contact blocked.':'Report recorded for review.');
       setItem(undefined);
       setText('');
-    } catch {toast.error('Could not save. Try again or email nursesrevision@gmail.com.');}
+    } catch {toast.error('Could not save. Try again or email support@studdybuddyapp.com.');}
     finally {setBusy(false);}
   }
   return <Dialog open onOpenChange={v=>{if(!v&&!busy)setItem(undefined);}}>
@@ -57,22 +57,23 @@ export function SafetyDialog({owner}:{owner?:string}) {
 }
 
 export function Deletion({owner}:{owner:string}) {
+  const [receipt,setReceipt]=useState<string>();
   const [state,setState]=useState<'idle'|'confirm'|'saving'|'sent'|'checking'>('checking');
   useEffect(()=>{
     let active=true;
-    void supabase.from('study_deletion_requests').select('user_id').eq('user_id',owner).maybeSingle()
-      .then(({data})=>{if(active)setState(data?'sent':'idle');});
+    void supabase.from('study_deletion_requests').select('user_id,created_at').eq('user_id',owner).maybeSingle()
+      .then(({data})=>{if(active){setReceipt(data?.created_at);setState(data?'sent':'idle');}});
     return ()=>{active=false;};
   },[owner]);
   async function request(){
     setState('saving');
-    const {error}=await supabase.from('study_deletion_requests').insert({user_id:owner});
+    const {data,error}=await supabase.from('study_deletion_requests').insert({user_id:owner}).select('created_at').single();
     if(error && error.code!=='23505'){
-      toast.error('Could not submit. Email nursesrevision@gmail.com from your account address.');
+      toast.error('Could not submit. Email support@studdybuddyapp.com from your account address.');
       setState('idle');
-    }else setState('sent');
+    }else {setReceipt(data?.created_at);setState('sent');}
   }
-  if(state==='sent')return <p role="status">Account deletion requested. Support will review it. Your account is still active.</p>;
+  if(state==='sent')return <p role="status">Account deletion requested{receipt?' on '+new Date(receipt).toLocaleDateString():''}. Support will review it. Your account is still active. <a className="text-primary" href="mailto:support@studdybuddyapp.com?subject=StudyGram%20deletion%20status">Check status with support</a></p>;
   return state==='confirm' ? <div className="space-y-2">
     <p>Ask support to permanently delete your account and associated data, including your profile, messages and uploads? You may need to verify ownership. Copies saved by others may remain.</p>
     <Button variant="destructive" onClick={request}>Confirm deletion request</Button>
@@ -103,7 +104,7 @@ export function SafetySettings({owner}:{owner:string}) {
   }
   return <section className="space-y-3 text-sm">
     <h3 className="font-medium text-base">Safety and account</h3>
-    <p className="text-muted-foreground">Use the menu beside a message to report abuse or block direct contact. For child safety concerns, email nursesrevision@gmail.com. Never forward explicit material.</p>
+    <p className="text-muted-foreground">Use the menu beside a message to report abuse or block direct contact. For child safety concerns, email support@studdybuddyapp.com. Never forward explicit material.</p>
     {failed && <p>Unable to load blocked accounts.</p>}
     {list.map(p=><div key={p.id} className="flex items-center justify-between gap-2"><span className="truncate">@{p.label}</span><Button size="sm" variant="outline" onClick={()=>unblock(p.id)}>Unblock</Button></div>)}
     <Deletion owner={owner}/>

@@ -4,6 +4,7 @@
  */
 
 import { get, set, del } from 'idb-keyval';
+import {android,device} from './android';
 
 const PRIVATE_KEY_STORAGE_KEY = 'e2ee_private_key';
 const KEY_ALGORITHM = { name: 'ECDH', namedCurve: 'P-256' };
@@ -137,25 +138,58 @@ export const decryptMessage = async (
 // Link a secondary device only to the exact primary it was enrolled against.
 export const deviceAnchor = (id:string) => get<string>('sg-device-anchor-' + id);
 export const setDeviceAnchor = (id:string,primary:string) => set('sg-device-anchor-' + id,publicKeyIdentity(primary));
-export const historyKeys = async (id:string) => (await get<CryptoKey[]>('sg-history-'+id)) || [];
+type Wrapped = { version: 'android-v1'; wrapped: string };
+const wrap = async (scope:string, input:string):Promise<Wrapped> => {
+  const {output}=await device.protectChatKey({scope,input,opening:false});
+  const protectedKey:Wrapped={version:'android-v1',wrapped:output};
+  // Verify before the atomic IndexedDB replacement, never discard an unreadable key.
+  if(!output || await unwrap(scope,protectedKey)!==input) throw new Error('Could not verify protected chat key.');
+  return protectedKey;
+};
+const unwrap = async (scope:string, value:Wrapped) => {
+  if(!android || value?.version!=='android-v1' || !value.wrapped)throw new Error('Unable to open this device key.');
+  return (await device.protectChatKey({scope,input:value.wrapped,opening:true})).output;
+};
+export async function historyKeys(id:string):Promise<CryptoKey[]> {
+  const slot='sg-history-'+id, scope='history:'+id;
+  const data=await get<CryptoKey[]|Wrapped>(slot);
+  if(!data)return [];
+  if(!Array.isArray(data)){
+    const entries:string[]=JSON.parse(await unwrap(scope,data));
+    return Promise.all(entries.map(importPrivateKey));
+  }
+  if(android && data.length){
+    try { await set(slot,await wrap(scope,JSON.stringify(await Promise.all(data.map(exportPrivateKey))))); }
+    catch { /* Leave all existing history readable and retry on next launch. */ }
+  }
+  return data;
+}
 export async function addHistoryKey(id:string,key:CryptoKey) {
   const keys = await historyKeys(id);
   const identity = publicKeyIdentity(await publicKeyFromPrivate(key));
   for (const k of keys) if (identity === publicKeyIdentity(await publicKeyFromPrivate(k))) return;
-  await set('sg-history-'+id,[...keys,key]);
+  const next=[...keys,key];
+  await set('sg-history-'+id,android?await wrap('history:'+id,JSON.stringify(await Promise.all(next.map(exportPrivateKey)))):next);
 }
 
-// Store private key in IndexedDB
 export const storePrivateKey = async (userId: string, privateKey: CryptoKey): Promise<void> => {
   const exportedKey = await exportPrivateKey(privateKey);
-  await set(`${PRIVATE_KEY_STORAGE_KEY}_${userId}`, exportedKey);
+  await set(PRIVATE_KEY_STORAGE_KEY+'_'+userId, android ? await wrap('current:'+userId,exportedKey) : exportedKey);
 };
 
-// Retrieve private key from IndexedDB
 export const getStoredPrivateKey = async (userId: string): Promise<CryptoKey | null> => {
-  const exportedKey = await get(`${PRIVATE_KEY_STORAGE_KEY}_${userId}`);
-  if (!exportedKey) return null;
-  return await importPrivateKey(exportedKey);
+  const slot=PRIVATE_KEY_STORAGE_KEY+'_'+userId;
+  const existing=await get<string|Wrapped>(slot);
+  if(existing==null)return null;
+  if(typeof existing!=='string')return importPrivateKey(await unwrap('current:'+userId,existing));
+  const key=await importPrivateKey(existing);
+  if(android){
+    try {
+      const protectedKey=await wrap('current:'+userId,existing);
+      if(await get(slot)===existing)await set(slot,protectedKey);
+    } catch { /* Keep the original intact and retry migration at the next load. */ }
+  }
+  return key;
 };
 
 // Delete private key from IndexedDB

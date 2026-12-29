@@ -1,3 +1,4 @@
+import { uploadAttachment } from '@/lib/attachments';
 import type { Tables } from '@/integrations/supabase/types';
 import { createRecordingMixer } from '@/lib/recordingMixer';
 import { getSavedMessages } from '@/lib/savedMessages';
@@ -784,25 +785,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
 
     try {
       const extension = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
-      const fileName = `recording_${Date.now()}.${extension}`;
-      const filePath = `${user.id}/${fileName}`;
-
-      console.log('Uploading to storage:', filePath);
-      const { error: uploadError } = await supabase.storage
-        .from('chat-media')
-        .upload(filePath, blob);
-
-      if (uploadError) {
-        console.error('Error uploading recording:', uploadError);
-        toast.error('Failed to upload recording', { id: 'save-recording' });
-        return;
-      }
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('chat-media')
-        .getPublicUrl(filePath);
-
-      console.log('Uploaded, public URL:', publicUrl);
+      const ref = await uploadAttachment(user.id, blob, extension);
 
       // Channel recordings belong in the owner's Telegram-style Saved Messages.
       const savedMessagesId = await getSavedMessages(user.id);
@@ -820,7 +803,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           sender_id: user.id,
           content: displayTitle,
           message_type: 'file',
-          file_url: publicUrl,
+          file_url: ref,
           file_name: `${safeFileTitle}.${extension}`,
           file_size: blob.size,
         });

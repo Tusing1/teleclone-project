@@ -11,6 +11,12 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  // Only the authenticated scheduler may start a broadcast. No job is
+  // scheduled at installation. Fail closed until an operator provisions it.
+  const expected=Deno.env.get('STUDY_SCHEDULER_SECRET');
+  if(req.method!=='POST' || !expected || expected.length<32 || req.headers.get('x-study-scheduler')!==expected)
+    return new Response(null,{status:403});
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -103,7 +109,7 @@ serve(async (req) => {
           sentCount++;
         }
       } catch (e) {
-        console.error(`Error sending push to user ${sub.user_id}:`, e);
+        console.error('Reminder delivery failed');
       }
     }
 
@@ -120,7 +126,7 @@ serve(async (req) => {
   } catch (error) {
     console.error("Streak reminder error:", error);
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
+      JSON.stringify({ error: 'Reminder unavailable' }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

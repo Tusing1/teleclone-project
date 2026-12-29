@@ -43,6 +43,7 @@ function handler(name,{role=null,target=true,ban=false,friend=false,likes=false,
   if(path.includes('/cors')) return {corsHeaders:{}};
   if(path.includes('supabase-js')) return {createClient:()=>client};
   if(path.includes('zod')) return {z};
+  if(path.includes('requestBody')) return compile('../supabase/functions/_shared/requestBody.ts',{Response, TextDecoder});
   if(path.includes('securityRules')) return rules;
   throw new Error(path);
  }});

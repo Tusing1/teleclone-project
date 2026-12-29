@@ -152,18 +152,19 @@ export default function HelpSupport() {
         {/* Contact Support */}
         <section className="space-y-4">
           <h3 className="text-lg font-semibold">Still need help?</h3>
+          <p className="text-sm text-muted-foreground">If the support inbox is unavailable, email <a href="mailto:nursesrevision@gmail.com" className="text-primary break-all">nursesrevision@gmail.com</a>.</p>
           <Card className="border-border/50">
             <CardContent className="pt-6">
               <div className="flex flex-col sm:flex-row gap-4">
                 <Button 
                   variant="outline" 
                   className="flex-1 h-auto py-4"
-                  onClick={() => window.open('mailto:nursesrevision@gmail.com', '_blank')}
+                  onClick={() => window.open('mailto:support@studdybuddyapp.com', '_blank')}
                 >
                   <div className="flex flex-col items-center gap-2">
                     <Mail className="h-6 w-6" />
                     <span className="font-medium">Email Support</span>
-                    <span className="text-xs text-muted-foreground">nursesrevision@gmail.com</span>
+                    <span className="text-xs text-muted-foreground">support@studdybuddyapp.com</span>
                   </div>
                 </Button>
                 <Button 

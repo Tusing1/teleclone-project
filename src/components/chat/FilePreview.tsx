@@ -1,3 +1,4 @@
+import { attachmentSource } from '@/lib/attachments';
 import {fileLabel} from '@/lib/media';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 import {useChatTools} from '@/hooks/useChatTools';
@@ -25,7 +26,8 @@ export function FilePreview({ url, fileName, fileSize, className, variant = 'ful
     void getCachedFile(url).then(cached => {
       if (!active) return;
       if (cached) objectUrl = URL.createObjectURL(cached.blob);
-      setThumbnailUrl(objectUrl || (prefs.saver?null:url));
+      if(objectUrl)setThumbnailUrl(objectUrl);
+      else if(!prefs.saver)void attachmentSource(url).then(src=>{if(active)setThumbnailUrl(src);}).catch(()=>{});
     });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [url, getCachedFile, visible, kind,prefs.saver]);

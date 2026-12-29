@@ -1,6 +1,14 @@
-# StudyGram Android 1.9.2 release notes
+# StudyGram Android 1.9.3 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
+
+## New in 1.9.3
+
+- New chat uploads use a private bucket. Access follows ownership or a conversation where the file was shared. A separate temporary link is used to open an online copy. Existing public links still work and keep the same local identifiers. Update both people in a chat before trying a new attachment. Older readers cannot reliably open the new private paths.
+- Android uses a device keystore to protect chat keys. A migration reads the protected copy back before replacing the original. Keep app data and any existing key backups. Clearing storage, uninstalling or switching from the preview package to the Play package will not transfer private keys or files.
+- Forgot password sends a link to the registered email. The recovery session is kept in memory and separate from the inbox. Deletion requests show their submission date. Support, privacy and safety inquiries use support@studdybuddyapp.com, with nursesrevision@gmail.com as a fallback.
+- The chat handlers limit actual request bytes and use updated validation. Streak reminders require a separate scheduler secret. Verify the revisions in Lovable before relying on them. Never put the scheduler credential in an app build.
+- 181 automated checks, 16 Android emulator tests, TypeScript, release lint, the signed bundle and offline sign-in passed. Both preview installations preserved three existing downloads each. The 64 older uploads are still public by link. A separate migration and an access review are needed before closing that legacy route.
 
 ## New in 1.9.2
 
@@ -109,7 +117,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.9.2-play.aab uses com.studygram.app, version code 14, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.9.3-play.aab uses com.studygram.app, version code 15, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).
@@ -129,7 +137,7 @@ The sender previously completed a zero-recipient round trip. On preview 1.5 one 
 
 ## Release checks
 
-The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All 14 Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
+The full npm and Bun dependency audits returned zero findings. Android release lint reported no issues. All 16 Android emulator checks passed, including notification playback state and private downloads. StudyGram opened to sign-in in airplane mode. The offline launch check does not measure signed-in inbox time or network performance. The simulated voice screen passed minimize, resume, mute and end checks. The Android build uses Gradle 8.14.9 with its distribution checksum pinned. The generated Cordova configuration is loaded by name at runtime. The app identifies it as a required resource.
 
 The database metadata after activation showed one owner-only profile read policy and no phone column on the limited view. The referral insert policy was absent, all client insert privileges on rewards were removed and the award trigger was disabled. The old ContactsDialog was removed from the source. The local checks included 152 automated tests, TypeScript, a web build, a native build and a separate isolated delivery simulation. No real account data was used in the authorization tests.
 

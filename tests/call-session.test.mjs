@@ -76,7 +76,7 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
   const effects = [];
   const react = { useState: value => { const index = stateIndex++; return [inSession && index === 0 ? call : inSession && index === 2 ? true : inSession && index === 3 ? stream : typeof value === 'function' ? value() : value, () => {}]; }, useRef: value => ({ current: value }), useEffect: (fn, deps) => effects.push({ fn, deps }), useCallback: fn => fn };
   const imports = {
-    react, '@/integrations/supabase/client': { supabase: db },
+    react, '@/lib/attachments': {}, '@/integrations/supabase/client': { supabase: db },
     './useAuth': { useAuth: () => ({ user: { id: 'me' } }) },
     './useCallPreferences': { getCallPreferences: () => ({ noiseSuppression: true }), updateCallPreference() {} },
     '@/lib/recordingMixer': { createRecordingMixer: async () => {} },

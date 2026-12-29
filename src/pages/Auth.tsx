@@ -301,10 +301,11 @@ export default function Auth() {
             )}
           </div>
 
+          {!isSignUp && <a href="/forgot-password" className="block text-right text-sm font-medium text-primary py-2">Forgot password?</a>}
           {isSignUp && <div className="space-y-2 text-sm">
             <details>
               <summary className="cursor-pointer text-primary">Community rules and child safety</summary>
-              <p>Do not post abuse, threats, hate, spam, sexual exploitation or impersonation. Grooming and child sexual abuse material are forbidden. Violations can lead to removal. Report concerns from the message menu or email nursesrevision@gmail.com.</p>
+              <p>Do not post abuse, threats, hate, spam, sexual exploitation or impersonation. Grooming and child sexual abuse material are forbidden. Violations can lead to removal. Report concerns from the message menu or email support@studdybuddyapp.com.</p>
             </details>
             <label className="flex gap-2 items-center"><input type="checkbox" required className="size-5 shrink-0"/>I agree to StudyGram’s community rules.</label>
           </div>}

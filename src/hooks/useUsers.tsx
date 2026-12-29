@@ -53,15 +53,9 @@ export function useUsers() {
   const searchUsers = async (query: string): Promise<Profile[]> => {
     if (!user || !query.trim()) return [];
 
-    const { data, error } = await supabase
-      .from('study_directory')
-      .select('*')
-      .neq('user_id', user.id)
-      .or(`username.ilike.%${query}%,full_name.ilike.%${query}%`)
-      .limit(10);
-
-    if (error) return [];
-    return data as Profile[];
+    const term=query.trim().replace(/^@/,'').toLowerCase();
+    return users.filter(person => [person.username,person.full_name].some(
+      value=>value?.toLowerCase().includes(term))).slice(0,10);
   };
 
   return { users, loading, searchUsers };

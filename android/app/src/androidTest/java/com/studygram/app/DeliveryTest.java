@@ -114,6 +114,12 @@ public class DeliveryTest {
             if(tag.equals(n.getTag()))return true;
         return false;
     }
+    private void awaitNotification(String tag, boolean expected) {
+        long deadline=android.os.SystemClock.elapsedRealtime()+5000;
+        while(present(tag)!=expected && android.os.SystemClock.elapsedRealtime()<deadline)
+            android.os.SystemClock.sleep(75);
+        assertEquals("Notification visibility", expected, present(tag));
+    }
     @Test public void silentEndWinsOverLateInvitationAndProtectsNextMessage(){
         String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
         android.content.SharedPreferences alerts=context.getSharedPreferences(StudyMessaging.PREFS,0);
@@ -125,16 +131,16 @@ public class DeliveryTest {
             alerts.edit().putString("owner",me).apply();
             long now=System.currentTimeMillis();
             StudyMessaging.show(context,me,"call",room,event,now);
-            android.os.SystemClock.sleep(350);
-            if(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled())assertTrue(present("call:"+event));
+            boolean enabled=androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled();
+            if(enabled)awaitNotification("call:"+event,true);
             StudyMessaging.show(context,me,"ended",room,event,now+1);
             StudyMessaging.show(context,me,"message",room,event,now);
             StudyMessaging.show(context,me,"call",room,event,now);
             android.os.SystemClock.sleep(350);
-            assertFalse(present("call:"+event));
+            awaitNotification("call:"+event,false);
             assertFalse(present("chat:"+room));
             StudyMessaging.show(context,me,"message",room,UUID.randomUUID().toString(),now+2);
-            android.os.SystemClock.sleep(350);
+            if(enabled)awaitNotification("chat:"+room,true);
             StudyMessaging.show(context,me,"ended",room,event,now+1);
             android.os.SystemClock.sleep(300);
             if(androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled())assertTrue(present("chat:"+room));

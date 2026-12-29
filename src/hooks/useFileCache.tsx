@@ -1,3 +1,4 @@
+import { fetchAttachment } from '@/lib/attachments';
 import { nativeStore } from '@/lib/offlineFiles';
 import { get, set, del, keys } from 'idb-keyval';
 import { useCallback } from 'react';
@@ -110,7 +111,7 @@ export function useFileCache() {
         if (savedOffline && !cached.savedOffline) await cacheFile(url, cached.blob, name, true);
         return cached.blob;
       }
-      const response = await fetch(url);
+      const response = await fetchAttachment(url);
       if (!response.ok) throw new Error('Download failed');
       const blob = await response.blob();
       await cacheFile(url, blob, name, savedOffline);
@@ -127,7 +128,7 @@ export function useFileCache() {
     try {
       const cached = await getCachedFile(url);
       if (cached) { if(!cached.savedOffline)await cacheFile(url, cached.blob, name, true); onProgress(100); return cached.blob; }
-      const response = await fetch(url);
+      const response = await fetchAttachment(url);
       if (!response.ok) throw new Error('Download failed');
       const length = Number(response.headers.get('content-length'));
       if (!response.body || !length) {

@@ -18,6 +18,21 @@ import java.lang.ref.WeakReference;
 
 @CapacitorPlugin(name="StudyDevice", permissions=@Permission(alias="alerts",strings={Manifest.permission.POST_NOTIFICATIONS}))
 public class StudyDevicePlugin extends Plugin {
+    private static final java.util.concurrent.ExecutorService vaultWorker =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    @PluginMethod public void protectChatKey(PluginCall call) {
+        vaultWorker.execute(() -> {
+            try {
+                String result = ChatKeyVault.process(call.getString("scope"),call.getString("input"),
+                    call.getBoolean("opening",false));
+                JSObject data=new JSObject();
+                data.put("output",result);
+                call.resolve(data);
+            } catch (Exception e) {
+                call.reject("Unable to access your device key. Keep app data intact and retry.");
+            }
+        });
+    }
     @PluginMethod public void onWifi(PluginCall call){
         android.net.ConnectivityManager cm=getContext().getSystemService(android.net.ConnectivityManager.class);
         android.net.NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());

@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 export const android = Capacitor.getPlatform() === 'android';
 export const device = registerPlugin<{
+  protectChatKey(options:{scope:string; input:string; opening:boolean}):Promise<{output:string}>;
   openMeet(options:{code:string}):Promise<void>;
   onWifi():Promise<{allowed:boolean}>;
   appLock(options:{enabled?:boolean}):Promise<{enabled:boolean;available:boolean}>;

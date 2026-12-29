@@ -1,3 +1,4 @@
+import { attachmentSource } from '@/lib/attachments';
 import {fileLabel} from '@/lib/media';
 import {useState,useRef,useEffect} from 'react';
 import {Check, Download, Loader2, Pause, Play, Trash2} from 'lucide-react';
@@ -46,7 +47,8 @@ export function ChannelAudioPlayer({url,title,fileName,channelName,duration:hint
         };
         media.onloadedmetadata=remember;media.ondurationchange=remember;
         if(cached)blob=URL.createObjectURL(cached.blob);
-        media.src=blob||url;
+        if(blob)media.src=blob;
+        else void attachmentSource(url).then(src=>{if(active && media)media.src=src;}).catch(()=>{});
       });
     });
     observer.observe(node.current);

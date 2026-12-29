@@ -1,3 +1,4 @@
+import { attachmentSource } from '@/lib/attachments';
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
 import { useFileCache } from './useFileCache';
 import { useAuth } from './useAuth';
@@ -118,7 +119,14 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     if (ticket !== generation.current) return;
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
     ownedUrl.current = cached ? URL.createObjectURL(cached.blob) : null;
-    audio.src = ownedUrl.current || url;
+    try {
+      const src=ownedUrl.current || await attachmentSource(url);
+      if(ticket!==generation.current)return;
+      audio.src=src;
+    } catch {
+      if(ticket===generation.current) toast.error('Audio unavailable. Check your connection or saved copy.');
+      return;
+    }
     if (cached && /webm/i.test(cached.blob.type || url) && typeof Audio!=='undefined'){
       // A separate, local-only element can find the end of an unindexed
       // MediaRecorder file without moving the user's playback position.

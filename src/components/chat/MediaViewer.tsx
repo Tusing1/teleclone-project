@@ -1,3 +1,4 @@
+import { attachmentSource } from '@/lib/attachments';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { FileHeader } from './FileHeader';
@@ -28,7 +29,7 @@ export function MediaViewer({ open, onClose, url, fileName, visualKind }: { visu
     let active = true; let objectUrl: string | undefined;
     setDisplayUrl(undefined);
     if(!open || !['image','video','text'].includes(kind))return;
-    void getCachedFile(url).then(cached => { if (active && cached) { objectUrl = URL.createObjectURL(cached.blob); setDisplayUrl(objectUrl); }else if(active)setDisplayUrl(url); });
+    void getCachedFile(url).then(cached => { if (active && cached) { objectUrl = URL.createObjectURL(cached.blob); setDisplayUrl(objectUrl); }else if(active)void attachmentSource(url).then(src=>{if(active)setDisplayUrl(src);}).catch(()=>{if(active)setError(true);}); });
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [url, getCachedFile, open, kind]);
   useEffect(() => {

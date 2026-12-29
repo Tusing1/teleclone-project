@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
-import { z } from 'npm:zod@3.25.76'
+import { readSmallJson } from '../_shared/requestBody.ts'
+import { z } from 'npm:zod@4.6.7'
 import { canSyncDiscussion } from '../_shared/securityRules.ts'
 
 // This function syncs channel members to their linked discussion groups
@@ -44,7 +45,9 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    const parsed = z.object({ channelId: z.string().uuid(), userId: z.string().uuid().optional(), action: z.enum(['add','remove','sync_all']) }).safeParse(await req.json())
+    const body = await readSmallJson(req, corsHeaders)
+    if (body instanceof Response) return body
+    const parsed = z.object({ channelId: z.string().uuid(), userId: z.string().uuid().optional(), action: z.enum(['add','remove','sync_all']) }).safeParse(body.value)
     if (!parsed.success || (parsed.data.action !== 'sync_all' && !parsed.data.userId)) {
       return new Response(JSON.stringify({ error: 'Invalid sync request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }

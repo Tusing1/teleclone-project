@@ -11,7 +11,7 @@ function compile(file, imports, globals = {}) {
 }
 function harness(remote=new Map(),devices=new Map()) {
   const local = new Map(); let inserts = 0;
-  const crypto = compile('../src/lib/encryption.ts', { 'idb-keyval': { get: async id => local.get(id), set: async (id, key) => local.set(id, key), del: async id => local.delete(id) } });
+  const crypto = compile('../src/lib/encryption.ts', { './android': {android:false}, 'idb-keyval': { get: async id => local.get(id), set: async (id, key) => local.set(id, key), del: async id => local.delete(id) } });
   const supabase = {
     async rpc(name,args) {
       if (name==='study_chat_keys') return {data:[...remote].map(([user_id,public_key])=>({user_id,public_key,devices:devices.get(user_id)||[]}))};
@@ -148,4 +148,32 @@ test('wrapped key moves between installations of one account without replacing e
   await restoreKey('a',backup,code);
   assert.equal(await h.session.decryptForAccount('a',before.encryptedContent,before.metadata),'hello');
   assert.equal(h.insertCount(),2);
+});
+
+test('Android key migration keeps both originals until a successful vault read-back', async () => {
+  const local = new Map();
+  let fail = true;
+  const vault = new Map();
+  const device = { protectChatKey: async ({scope,opening,input}) => {
+    if (!opening) { vault.set(scope,input); return {output:'wrapped'}; }
+    return {output: fail ? 'wrong' : vault.get(scope)};
+  } };
+  const lib = compile('../src/lib/encryption.ts', {'./android':{android:true,device}, 'idb-keyval':{
+    get:async id=>local.get(id),set:async (id,val)=>local.set(id,val)
+  }});
+  const { privateKey } = await lib.generateKeyPair();
+  const raw=await lib.exportPrivateKey(privateKey);
+  const slot='e2ee_private_key_me', history='sg-history-me';
+  local.set(slot,raw);
+  local.set(history,[privateKey]);
+  assert.equal(await lib.exportPrivateKey(await lib.getStoredPrivateKey('me')),raw);
+  await lib.historyKeys('me');
+  assert.equal(local.get(slot),raw);
+  assert.equal(local.get(history)[0],privateKey);
+  fail=false;
+  await lib.getStoredPrivateKey('me');
+  await lib.historyKeys('me');
+  for(const key of [slot,history])assert.equal(local.get(key).version,'android-v1');
+  assert.equal(await lib.exportPrivateKey(await lib.getStoredPrivateKey('me')),raw);
+  assert.equal(await lib.exportPrivateKey((await lib.historyKeys('me'))[0]),raw);
 });

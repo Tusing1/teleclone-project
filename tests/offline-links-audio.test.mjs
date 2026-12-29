@@ -47,7 +47,7 @@ function audioHarness({ cache = async () => null, rejectPlay = false } = {}) {
   let cursor = 0, api, props; const slots = []; const effects = []; const errors = []; const revoked = [];
   const element = { removeAttribute(name){if(name==='src')this.src='';}, currentTime: 0, duration: 100, pause() {}, play: async () => { if (rejectPlay) throw new Error('autoplay'); }, removeAttribute() {}, src: '' };
   const react = { createContext: () => ({ Provider: 'provider' }), useContext() {}, useState: initial => { const index = cursor++; if (!(index in slots)) slots[index] = initial; return [slots[index], value => { slots[index] = typeof value === 'function' ? value(slots[index]) : value; }]; }, useRef: initial => { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; }, useCallback: fn => fn, useEffect: fn => { effects.push(fn); }, createElement: (type, properties, ...children) => { if (type === 'audio') { props = properties; properties.ref.current = element; } if (type === 'provider') api = properties.value; return { type, properties, children }; } };
-  const { GlobalAudioProvider } = compile('../src/hooks/useGlobalAudio.tsx', { react, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) }, './useFileCache': { useFileCache: () => ({ getCachedFile: cache }) }, sonner: { toast: { error: message => errors.push(message) } } }, { localStorage: { getItem: () => null, setItem() {} }, window: { addEventListener() {}, removeEventListener() {} }, URL: { createObjectURL: () => 'blob:cached', revokeObjectURL: url => revoked.push(url) }, setInterval: () => 1, clearInterval() {} });
+  const { GlobalAudioProvider } = compile('../src/hooks/useGlobalAudio.tsx', { '@/lib/attachments': {attachmentSource: async url=>url}, react, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) }, './useFileCache': { useFileCache: () => ({ getCachedFile: cache }) }, sonner: { toast: { error: message => errors.push(message) } } }, { localStorage: { getItem: () => null, setItem() {} }, window: { addEventListener() {}, removeEventListener() {} }, URL: { createObjectURL: () => 'blob:cached', revokeObjectURL: url => revoked.push(url) }, setInterval: () => 1, clearInterval() {} });
   const render = () => { cursor = 0; GlobalAudioProvider({ children: null }); return api; }; render();
   return { render, element, errors, revoked, event: name => props[name]() };
 }
@@ -82,7 +82,11 @@ test('opening Saved Messages does not merge or delete existing duplicate chats',
 test('voice-note upload preserves the recorder MIME type and file extension', async () => {
   const writes = []; const uploads = [];
   const db = { storage: { from: () => ({ upload: async (path, blob, options) => { uploads.push({ path, options }); return { error: null }; }, getPublicUrl: path => ({ data: { publicUrl: `https://example.org/${path}` } }) }) }, from: table => ({ insert: async value => { writes.push(value); return { error: null }; }, update: () => ({ eq: async () => ({ error: null }) }) }) };
-  const { useVoiceMessage } = compile('../src/hooks/useVoiceMessage.tsx', { react: { useState: value => [value, () => {}], useCallback: fn => fn }, '@/integrations/supabase/client': { supabase: db }, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) } });
+  const { useVoiceMessage } = compile('../src/hooks/useVoiceMessage.tsx', { '@/lib/attachments': {uploadAttachment: async (owner,blob,extension)=>{
+    const path = owner+'/sample.'+extension;
+    await db.storage.from('study-files').upload(path,blob,{contentType:blob.type});
+    return 'https://example.org/'+path;
+  }}, react: { useState: value => [value, () => {}], useCallback: fn => fn }, '@/integrations/supabase/client': { supabase: db }, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) } });
   await useVoiceMessage({ conversationId: 'room' }).sendVoiceMessage({ type: 'audio/mp4', size: 128 }, 10);
   assert.match(uploads[0].path, /\.m4a$/); assert.equal(uploads[0].options.contentType, 'audio/mp4');
   assert.match(writes[0].file_name, /\.m4a$/);

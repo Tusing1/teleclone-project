@@ -1,3 +1,4 @@
+import { attachmentSource } from '@/lib/attachments';
 import { useEffect, useRef, useState } from 'react';
 import { registerReader } from '@/lib/readerSlot';
 import { usePdfNotes } from '@/hooks/usePdfNotes';
@@ -55,9 +56,13 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
     setFile(null); setPage(1); setNumPages(0); setZoom(1); setRotation(0);
     // Choose one source before mounting; switching a loaded source destroys
     // its worker while newly visible pages may still request that document.
-    void getCachedFile(url).then(cached => { if (active) setFile(cached?.blob || url); }).catch(() => { if (active) setFile(url); });
+    void getCachedFile(url).then(async cached => {
+      if (!active) return;
+      const source = cached?.blob || await attachmentSource(url);
+      if (active) setFile(source);
+    }).catch(() => { if (active) setFile(url); });
     return () => { active = false; };
-  }, [url, getCachedFile]);
+  }, [url, getCachedFile, retry]);
   useEffect(() => {
     if (!container) return;
     const observer = new ResizeObserver(entries => setWidth(Math.max(200, Math.min(900, entries[0].contentRect.width - 32))));

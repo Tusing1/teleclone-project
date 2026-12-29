@@ -1,3 +1,4 @@
+import { uploadAttachment } from '@/lib/attachments';
 import { readKey, viewedPreview,applySeen,type Seen } from '@/lib/readReceipt';
 import type { ConversationWithDetails } from '@/types/chat';
 import type {Tables, TablesInsert, TablesUpdate} from '@/integrations/supabase/types';
@@ -396,20 +397,9 @@ export function useMessages(
       return null;
     }
 
-    const fileName = `${user.id}/${Date.now()}${fileExt}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('chat-media')
-      .upload(fileName, file);
-
-    if (uploadError) return null;
-
-    const { data: { publicUrl } } = supabase.storage
-      .from('chat-media')
-      .getPublicUrl(fileName);
-
+    const ref = await uploadAttachment(user.id, file, fileExt);
     return {
-      url: publicUrl,
+      url: ref,
       name: file.name,
       size: file.size
     };

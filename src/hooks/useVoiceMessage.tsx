@@ -1,3 +1,4 @@
+import { uploadAttachment } from '@/lib/attachments';
 import { useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
@@ -23,22 +24,7 @@ export function useVoiceMessage({ conversationId, replyToChannelMessageId, onSuc
       const timestamp = Date.now();
       const extension = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
       const fileName = `voice_${timestamp}.${extension}`;
-      const filePath = `${user.id}/${fileName}`;
-
-      // Upload to storage
-      const { error: uploadError } = await supabase.storage
-        .from('chat-media')
-        .upload(filePath, blob, {
-          contentType: blob.type || 'audio/webm',
-          cacheControl: '3600',
-        });
-
-      if (uploadError) throw uploadError;
-
-      // Get public URL
-      const { data: { publicUrl } } = supabase.storage
-        .from('chat-media')
-        .getPublicUrl(filePath);
+      const ref = await uploadAttachment(user.id, blob, extension);
 
       // Create message
       const { error: messageError } = await supabase
@@ -48,7 +34,7 @@ export function useVoiceMessage({ conversationId, replyToChannelMessageId, onSuc
           sender_id: user.id,
           content: `🎤 Voice message (${formatDuration(duration)})`,
           message_type: 'file',
-          file_url: publicUrl,
+          file_url: ref,
           file_name: fileName,
           file_size: blob.size,
           reply_to_channel_message_id: replyToChannelMessageId || null,
