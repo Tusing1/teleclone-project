@@ -166,6 +166,45 @@ public class DeliveryTest {
             android.os.SystemClock.sleep(75);
         assertEquals("Notification visibility", expected, present(tag));
     }
+    @Test public void openingChatOnlyDismissesMatchingMessage(){
+        String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
+        String other=UUID.randomUUID().toString(),call=UUID.randomUUID().toString();
+        android.content.SharedPreferences alerts=context.getSharedPreferences(StudyMessaging.PREFS,0);
+        String old=alerts.getString("owner",null);
+        boolean visible=StudyMessaging.visible;
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        try{
+            StudyMessaging.visible=false;
+            alerts.edit().putString("owner",me).apply();
+            long now=System.currentTimeMillis();
+            StudyMessaging.show(context,me,"message",room,event,now);
+            StudyMessaging.show(context,me,"call",room,call,now);
+            awaitNotification("chat:"+room,true);
+            awaitNotification("call:"+call,true);
+            StudyMessaging.dismissRead(context,me,room,other);
+            StudyMessaging.dismissRead(context,other,room,event);
+            StudyMessaging.dismissRead(context,me,other,event);
+            android.os.SystemClock.sleep(300);
+            assertTrue(present("chat:"+room));
+            StudyMessaging.dismissRead(context,me,room,event);
+            awaitNotification("chat:"+room,false);
+            StudyMessaging.show(context,me,"message",room,event,now);
+            android.os.SystemClock.sleep(300);
+            assertFalse(present("chat:"+room));
+            assertTrue(present("call:"+call));
+            String newer=UUID.randomUUID().toString();
+            StudyMessaging.show(context,me,"message",room,newer,now+1);
+            awaitNotification("chat:"+room,true);
+            StudyMessaging.dismissRead(context,me,room,event);
+            android.os.SystemClock.sleep(300);
+            assertTrue(present("chat:"+room));
+        }finally{
+            nm.cancel("call:"+call,201);
+            nm.cancel("chat:"+room,201);
+            alerts.edit().putString("owner",old).apply();
+            StudyMessaging.visible=visible;
+        }
+    }
     @Test public void silentEndWinsOverLateInvitationAndProtectsNextMessage(){
         String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString(),event=UUID.randomUUID().toString();
         android.content.SharedPreferences alerts=context.getSharedPreferences(StudyMessaging.PREFS,0);

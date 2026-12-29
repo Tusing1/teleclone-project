@@ -262,6 +262,10 @@ public class StudyDevicePlugin extends Plugin {
             c.resolve(new JSObject().put("token",t.getResult()));
         });
     }
+    @PluginMethod public void dismissRead(PluginCall c){
+        StudyMessaging.dismissRead(getContext(),c.getString("owner"),c.getString("chat"),c.getString("event"));
+        c.resolve();
+    }
     @PluginMethod public void activate(PluginCall c){
         String owner=c.getString("owner");
         if(!configured() || !permitted() || !StudyMessaging.validId(owner)){c.reject("Invalid registration");return;}

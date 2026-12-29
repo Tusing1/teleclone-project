@@ -58,7 +58,7 @@ test('a mixed public/private DNS response is refused before requesting the page'
     if (url.startsWith('https://cloudflare-dns.com')) return url.endsWith('type=A') ? dnsReply('1.1.1.1') : dnsReply('10.0.0.1');
     pages++; return new Response('bad');
   };
-  await assert.rejects(worker(fetcher).validateDestination('https://github.com', AbortSignal.timeout(1000), fetcher), /Private destination/);
+  await assert.rejects(worker(fetcher).validateDestination('https://www.who.int', AbortSignal.timeout(1000), fetcher), /Private destination/);
   assert.equal(pages, 0);
 });
 
@@ -69,7 +69,7 @@ test('redirects are revalidated and never carry authorization or cookies', async
     calls.push({ url, options });
     return new Response(null, { status: 302, headers: { location: 'https://127.0.0.1/private' } });
   };
-  await assert.rejects(worker(fetcher).fetchPage('https://github.com', AbortSignal.timeout(1000), fetcher), /Unsupported destination/);
+  await assert.rejects(worker(fetcher).fetchPage('https://www.who.int', AbortSignal.timeout(1000), fetcher), /Unsupported destination/);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].options.redirect, 'manual');
   assert.equal(calls[0].options.credentials, 'omit');
@@ -157,11 +157,11 @@ test('native previews use only the pinned endpoint, skip private chats by defaul
   }, { navigator: { onLine: true }, window: { location }, fetch: async (url, options) => {
     assert.equal(url, 'https://studygram-link-previews.juliustusing1.workers.dev/api/link-preview');
     assert.equal(options.redirect,'error'); assert.equal(options.credentials,'omit');
-    assert.equal(options.body, JSON.stringify({url:'https://example.org/'}));
+    assert.equal(options.body, JSON.stringify({url:'https://www.nhs.uk/'}));
     calls++;
     return Response.json({ title: 'Class notes', url: 'https://evil.org', thumbnail: 'https://tracker.example.org/pixel' });
   } });
-  const url = 'https://example.org/#secret';
+  const url = 'https://www.nhs.uk/#secret';
   for (const opts of [{ encrypted: true }, { allowNetwork: false }, { owner: 'another' }]) await api.loadLinkPreview(url, opts);
   assert.equal(calls, 0);
   const privateCard = await api.loadLinkPreview(url, { encrypted: true, allowNetwork: true });
@@ -182,12 +182,12 @@ test('preview metadata is reused offline and never crosses account caches or per
     requests++; assert.equal(url, '/api/link-preview'); assert.equal(options.headers.Authorization, 'Bearer private-test-token');
     return Response.json({ title: 'Real page title', description: 'Description', image: 'javascript:alert(1)', favicon: 'https://127.0.0.1/icon.png' });
   } });
-  const loaded = await previews.loadLinkPreview('https://github.com/ionic-team');
+  const loaded = await previews.loadLinkPreview('https://www.who.int/ionic-team');
   assert.equal(loaded.title, 'Real page title'); assert.equal(loaded.image, undefined); assert.equal(loaded.favicon, undefined);
   navigator.onLine = false;
-  assert.equal((await previews.loadLinkPreview('https://github.com/ionic-team')).title, 'Real page title');
-  assert.equal((await previews.loadLinkPreview('https://github.com/ionic-team#second')).url, 'https://github.com/ionic-team#second');
-  account = 'other'; assert.notEqual((await previews.loadLinkPreview('https://github.com/ionic-team')).title, 'Real page title');
+  assert.equal((await previews.loadLinkPreview('https://www.who.int/ionic-team')).title, 'Real page title');
+  assert.equal((await previews.loadLinkPreview('https://www.who.int/ionic-team#second')).url, 'https://www.who.int/ionic-team#second');
+  account = 'other'; assert.notEqual((await previews.loadLinkPreview('https://www.who.int/ionic-team')).title, 'Real page title');
   assert.equal(requests, 1); assert.doesNotMatch(JSON.stringify(Array.from(store.values())), /private-test-token|public-test-key/);
 });
 
@@ -200,4 +200,31 @@ test('authentication and rate failures never reach a destination website', async
   authStatus = 200; limited = true;
   assert.equal((await api.fetch(request(), env, { waitUntil() {} })).status, 429);
   assert.ok(requests.every(url => url === 'https://plhzfgfrlxywxaccewyh.supabase.co/auth/v1/user'));
+});
+
+test('only an approved page or picture may use the service, including on every redirect',async()=>{
+  for(const url of ['https://random.edu/','https://www.who.int.unrelated.com/','https://www.who.int./','https://i.ytimg.com/']){
+    assert.equal(policy.approvedPreview(url),null);
+  }
+  for(const url of ['https://nursesrevisionuganda.com/','https://www.nhs.uk/','https://www.youtube.com/']){
+    assert.equal(policy.approvedPreview(url),url);
+  }
+  assert.equal(policy.approvedPreview('https://i.ytimg.com/art.jpg',true),'https://i.ytimg.com/art.jpg');
+  const calls=[];
+  const send=async url=>{
+    calls.push(url);
+    if(url.startsWith('https://cloudflare-dns.com'))return dnsReply('1.1.1.1');
+    return new Response(null,{status:302,headers:{location:'https://unrelated.com/redirect'}});
+  };
+  const api=worker(send);
+  await assert.rejects(api.fetchPage('https://unrelated.com/',AbortSignal.timeout(1000),send),/Unsupported/);
+  assert.equal(calls.length,0);
+  await assert.rejects(api.fetchPage('https://www.nhs.uk/',AbortSignal.timeout(1000),send),/Unsupported/);
+  assert.equal(calls.length,3);
+  assert.ok(calls.every(url=>!url.includes('unrelated')));
+});
+test('a local domain card preserves a non-approved link without asking for credentials or metadata',async()=>{
+  const previews=compile('../src/lib/linkPreview.ts',{'./messageLinks':links,'./linkPolicy':policy});
+  const link='https://unrelated.com/course#intro';
+  assert.equal((await previews.loadLinkPreview(link)).url,link);
 });

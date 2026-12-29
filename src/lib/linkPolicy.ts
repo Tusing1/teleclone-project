@@ -27,7 +27,24 @@ export function publicPreviewUrl(value: string): string | null {
   return url.href;
 }
 
-// Conservative global-unicast allowlist; ambiguous/special address ranges fail closed.
+// Exact hosts only. A shared link may still be opened by the reader when it
+// is not eligible for automatic metadata fetching. Never infer trust from a suffix.
+const studyHosts = new Set([
+  ...STUDYGRAM_HOSTS, 'nursesrevisionuganda.com', 'www.nursesrevisionuganda.com',
+  'who.int','www.who.int','iris.who.int','www.cdc.gov','www.nhs.uk',
+  'pubmed.ncbi.nlm.nih.gov','pmc.ncbi.nlm.nih.gov','www.ncbi.nlm.nih.gov',
+  'medlineplus.gov','en.wikipedia.org','www.khanacademy.org','openstax.org',
+  'www.youtube.com','youtube.com','m.youtube.com','youtu.be',
+]);
+const artworkHosts = new Set(['i.ytimg.com','upload.wikimedia.org','cdn.who.int','cdn.ncbi.nlm.nih.gov']);
+export function approvedPreview(value:string, picture=false):string|null {
+  const safe=publicPreviewUrl(value);
+  if(!safe)return null;
+  const host=new URL(safe).hostname;
+  return studyHosts.has(host) || (picture && artworkHosts.has(host)) ? safe : null;
+}
+
+// Reject ambiguous and special address ranges.
 export function isPublicAddress(ip: string): boolean {
   if (ip.includes(':')) {
     const first = parseInt(ip.split(':')[0], 16);

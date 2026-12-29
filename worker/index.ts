@@ -1,4 +1,4 @@
-import { isPublicAddress, publicPreviewUrl } from '../src/lib/linkPolicy';
+import { approvedPreview, isPublicAddress, publicPreviewUrl } from '../src/lib/linkPolicy';
 
 declare const HTMLRewriter: any;
 type Env = {
@@ -10,8 +10,8 @@ const MAX_HTML = 512 * 1024;
 const ALLOWED_ORIGINS = new Set(['https://studdybuddyapp.com', 'https://www.studdybuddyapp.com', 'https://localhost', 'http://localhost', 'capacitor://localhost', 'http://localhost:8080', 'http://127.0.0.1:8080']);
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
-export async function validateDestination(value: string, signal: AbortSignal, fetcher = fetch): Promise<string> {
-  const safe = publicPreviewUrl(value);
+export async function validateDestination(value: string, signal: AbortSignal, fetcher = fetch, picture = false): Promise<string> {
+  const safe = approvedPreview(value,picture);
   if (!safe) throw new Error('Unsupported destination');
   const host = new URL(safe).hostname;
   const answers = await Promise.all(['A', 'AAAA'].map(async type => {
@@ -31,7 +31,7 @@ export async function validateDestination(value: string, signal: AbortSignal, fe
 export async function fetchPage(value: string, signal: AbortSignal, fetcher = fetch, accept = 'text/html'): Promise<{ response: Response; url: string }> {
   let next = value;
   for (let hop = 0; hop < 4; hop++) {
-    const url = await validateDestination(next, signal, fetcher);
+    const url = await validateDestination(next, signal, fetcher, accept.startsWith('image/'));
     // Never forward StudyGram cookies, authorization, or a user's browser headers.
     const response = await fetcher(url, { signal, redirect: 'manual', credentials: 'omit', headers: { Accept: accept, 'User-Agent': 'StudyGram-LinkPreview/1.0' } });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -159,9 +159,10 @@ export async function handleRequest(request: Request, env: Env, ctx: { waitUntil
       } finally { await reader.cancel(); }
       const value = JSON.parse(body).url;
       if (typeof value !== 'string' || !publicPreviewUrl(value)) return json({ error: 'Public HTTPS links only' }, 400);
+      if (!approvedPreview(value)) return json({ title: new URL(value).hostname, description: '' });
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(publicPreviewUrl(value)!));
       const hash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-      const cacheKey = new Request(`${new URL(request.url).origin}/__preview-cache/v3/${hash}`);
+      const cacheKey = new Request(`${new URL(request.url).origin}/__preview-cache/approved-v1/${hash}`);
       const cache = (caches as unknown as { default: Cache }).default;
       const cached = await cache.match(cacheKey);
       if (cached) return json(await cached.json());

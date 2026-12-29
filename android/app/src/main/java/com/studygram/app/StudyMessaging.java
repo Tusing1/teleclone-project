@@ -47,6 +47,21 @@ public class StudyMessaging extends FirebaseMessagingService {
         if(kept>=256 && first!=null) edit.remove(first);
         edit.putLong(key,value).apply();
     }
+    // Opening the chat from the app icon does not trigger Android's auto-cancel.
+    // Match the exact event under the same lock used to post new alerts.
+    static synchronized void dismissRead(Context ctx,String owner,String chat,String event) {
+        if (!validId(owner) || !validId(chat) || !validId(event)
+                || !owner.equals(ctx.getSharedPreferences(PREFS,MODE_PRIVATE).getString("owner",null))) return;
+        String key=owner+":"+chat+":"+event;
+        remember(ctx.getSharedPreferences("study_read_alerts",MODE_PRIVATE),key,System.currentTimeMillis());
+        dismissMessage(ctx.getSystemService(NotificationManager.class),chat,key);
+    }
+    private static void dismissMessage(NotificationManager nm,String chat,String key) {
+        for(android.service.notification.StatusBarNotification active:nm.getActiveNotifications()){
+            if (active.getId()==201 && ("chat:"+chat).equals(active.getTag()) &&
+                key.equals(active.getNotification().extras.getString("study_event"))) nm.cancel(active.getTag(),201);
+        }
+    }
     static synchronized void show(Context ctx,String recipient,String kind,String chat,String event,long sent) {
         SharedPreferences prefs=ctx.getSharedPreferences(PREFS,MODE_PRIVATE);
         if (!validId(recipient) || !recipient.equals(prefs.getString("owner",null)) || !validId(chat) || !validId(event)) return;
@@ -68,12 +83,9 @@ public class StudyMessaging extends FirebaseMessagingService {
                 remember(recent,key,System.currentTimeMillis());
             }
             // Cancel only a matching announcement, never a newer chat message.
-            for(android.service.notification.StatusBarNotification active:nm.getActiveNotifications()){
-                if (active.getId()==201 && ("chat:"+chat).equals(active.getTag()) &&
-                    key.equals(active.getNotification().extras.getString("study_event"))) nm.cancel(active.getTag(),201);
-            }
+            dismissMessage(nm,chat,key);
             if(ended) return;
-        } else if(previous!=0L) return;
+        } else if(previous!=0L || ctx.getSharedPreferences("study_read_alerts",MODE_PRIVATE).contains(key)) return;
         if ((!call && !"message".equals(kind)) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return;
         long remaining=(call ? 45000L : 3600000L)-Math.max(0L,System.currentTimeMillis()-sent);
         if (remaining<=0) return;

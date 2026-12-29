@@ -38,7 +38,7 @@ function VisualTile({ url, fileName, video, saver, stamp }: {
   const aspect=(w:number,h:number)=>{
     if(w>0 && h>0)setRatio(Math.min(1.9,Math.max(0.86,w/h)));
   };
-  const source = useLocalMedia(visible && saved !== undefined ? url : null, saver, saved);
+  const source = useLocalMedia(visible && saved !== undefined ? url : null, saver, saved, video);
   const label = video ? 'Open video' : 'Open image';
   const file = fileName || (video ? 'Video.mp4' : 'Image.jpg');
   const { download, downloading } = useMediaDownload(url, file);

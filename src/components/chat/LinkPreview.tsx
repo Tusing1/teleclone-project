@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Image as Picture } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { publicPreviewUrl } from '@/lib/linkPolicy';
+import { approvedPreview } from '@/lib/linkPolicy';
 import { basicLinkPreview, loadLinkPreview } from '@/lib/linkPreview';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -48,7 +48,7 @@ export function LinkPreview({ url, className, onOpenBrowser, encrypted, saver, r
 
   const destination = new URL(url);
   const host = destination.host.replace(/^www\./, '');
-  const showRequest = encrypted && !readOnly && !saver && !requested && !preview.image && publicPreviewUrl(url);
+  const showRequest = encrypted && !readOnly && !saver && !requested && !preview.image && approvedPreview(url);
   return (
     <div className={cn('w-[20rem] max-w-full overflow-hidden rounded-xl border border-border/50 bg-card text-card-foreground', className)}>
       <a ref={anchor} data-hold-link draggable={false} href={readOnly ? undefined : url} target={onOpenBrowser ? undefined : '_blank'}

@@ -23,13 +23,14 @@ export function FilePreview({ url, fileName, fileSize, className, variant = 'ful
     let active = true; let objectUrl: string | undefined;
     setThumbnailUrl(null);
     if(!visible || !['image','video','pdf'].includes(kind))return;
+    const request=new AbortController();
     void getCachedFile(url).then(cached => {
       if (!active) return;
       if (cached) objectUrl = URL.createObjectURL(cached.blob);
       if(objectUrl)setThumbnailUrl(objectUrl);
-      else if(!prefs.saver)void attachmentSource(url).then(src=>{if(active)setThumbnailUrl(src);}).catch(()=>{});
+      else if(!prefs.saver)void attachmentSource(url,{signal:request.signal,metadata:kind==='video',thumbnail:true}).then(src=>{if(active)setThumbnailUrl(src);}).catch(()=>{});
     });
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    return () => { active = false; request.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [url, getCachedFile, visible, kind,prefs.saver]);
   useEffect(() => {
     const observer = new IntersectionObserver(entries => {

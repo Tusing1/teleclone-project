@@ -11,7 +11,7 @@ function compile(path, imports = {}, env = {}) {
   }}).outputText;
   const exports = {};
   const jsx = (type, props) => ({ type, props });
-  vm.runInNewContext(code, { exports, require: name => name === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : imports[name] || {}, ...env });
+  vm.runInNewContext(code, { AbortController, exports, require: name => name === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : imports[name] || {}, ...env });
   return exports;
 }
 

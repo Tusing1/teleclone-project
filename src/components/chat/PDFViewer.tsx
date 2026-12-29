@@ -1,6 +1,6 @@
 import { deviceSource,offlineSaveFeedback } from '@/lib/playbackFeedback';
 import { useOnline } from '@/hooks/useRecent';
-import { attachmentSource } from '@/lib/attachments';
+import { attachmentFile } from '@/lib/attachments';
 import { useEffect, useRef, useState } from 'react';
 import { registerReader } from '@/lib/readerSlot';
 import { usePdfNotes } from '@/hooks/usePdfNotes';
@@ -66,13 +66,14 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
     setFailed(false); setFile(null); setPage(1); setNumPages(0); setZoom(1); setRotation(0);
     // Choose one source before mounting; switching a loaded source destroys
     // its worker while newly visible pages may still request that document.
+    const request=new AbortController();
     void getCachedFile(url).then(async cached => {
       if (!active) return;
       if (!cached && !deviceSource(url) && navigator.onLine===false) {setFailed(true);return;}
-      const source = cached?.blob || await attachmentSource(url);
+      const source = cached?.blob || await attachmentFile(url,{signal:request.signal});
       if (active) setFile(source);
     }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+    return () => { active = false; request.abort(); };
   }, [url, getCachedFile, retry]);
   useEffect(() => {
     if (!container) return;

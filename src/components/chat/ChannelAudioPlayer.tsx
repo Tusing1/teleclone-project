@@ -35,6 +35,7 @@ export function ChannelAudioPlayer({url,title,fileName,channelName,duration:hint
   const running=!!current?.isPlaying;
   useEffect(()=>{
     if(!node.current || isCurrent || duration || savedOffline===undefined)return;
+    const request=new AbortController();
     let active=true,blob:string|undefined,media:HTMLAudioElement|undefined;
     const observer=new IntersectionObserver(entries=>{
       if(!entries.some(e=>e.isIntersecting))return;
@@ -49,11 +50,11 @@ export function ChannelAudioPlayer({url,title,fileName,channelName,duration:hint
         media.onloadedmetadata=remember;media.ondurationchange=remember;
         if(cached)blob=URL.createObjectURL(cached.blob);
         if(blob)media.src=blob;
-        else void attachmentSource(url).then(src=>{if(active && media)media.src=src;}).catch(()=>{});
+        else void attachmentSource(url,{signal:request.signal,metadata:true}).then(src=>{if(active && media)media.src=src;}).catch(()=>{});
       });
     });
     observer.observe(node.current);
-    return ()=>{active=false;observer.disconnect();media?.removeAttribute('src');if(blob)URL.revokeObjectURL(blob);};
+    return ()=>{active=false;request.abort();observer.disconnect();media?.removeAttribute('src');if(blob)URL.revokeObjectURL(blob);};
   },[url,isCurrent,duration,getCachedFile,savedOffline]);
   const start=(at?:number)=>{
     play(url,name,channelName,at,source?{...source,duration}:undefined,desired);

@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 function compile(file, imports = {}, globals = {}) {
   const module = { exports: {} };
-  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText, { module, exports: module.exports, require: name => imports[name], ...globals });
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText, { AbortController, module, exports: module.exports, require: name => imports[name], ...globals });
   return module.exports;
 }
 const preferences = new Map();

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { get, set } from 'idb-keyval';
 import { supabase } from '@/integrations/supabase/client';
-import { publicPreviewUrl, STUDYGRAM_HOSTS } from './linkPolicy';
+import { approvedPreview, STUDYGRAM_HOSTS } from './linkPolicy';
 import { safeWebUrl } from './messageLinks';
 
 export interface LinkPreviewData {
@@ -65,7 +65,7 @@ export async function smallPicture(image: unknown): Promise<string | undefined> 
 export async function loadLinkPreview(value: string, options: Options = {}): Promise<LinkPreviewData> {
   const basic = basicLinkPreview(value);
   if (!basic) throw new Error('Unsupported link');
-  const publicUrl = publicPreviewUrl(value);
+  const publicUrl = approvedPreview(value);
   if (!publicUrl || basic.image || (options.encrypted && !options.allowNetwork)) return basic;
   const network = options.allowNetwork !== false && navigator.onLine;
   const session = network || (!options.owner && options.allowNetwork !== false) ? (await supabase.auth.getSession()).data.session : null;

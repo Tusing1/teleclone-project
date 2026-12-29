@@ -33,6 +33,7 @@ export function MediaViewer({ open, onClose, url, fileName, visualKind }: { visu
     setDisplayUrl(undefined);
     setZoom(1); setControlsVisible(true); setText(null); setError(false);
     if(!open || !['image','video','text'].includes(kind))return;
+    const request=new AbortController();
     void getCachedFile(url).then(async cached => {
       if (!active) return;
       if (cached) {
@@ -41,11 +42,11 @@ export function MediaViewer({ open, onClose, url, fileName, visualKind }: { visu
       } else if (!navigator.onLine && !url.startsWith('blob:')) {
         setError(true);
       } else {
-        const src = await attachmentSource(url);
+        const src = await attachmentSource(url,{signal:request.signal});
         if (active) setDisplayUrl(src);
       }
     }).catch(() => { if (active) setError(true); });
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    return () => { active = false; request.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [url, getCachedFile, open, kind, attempt]);
   useEffect(() => {
     if (!error || !open || displayUrl?.startsWith('blob:')) return;

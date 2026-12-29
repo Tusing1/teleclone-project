@@ -44,10 +44,11 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
   const { getCachedFile } = useFileCache();
   const ownedUrl = useRef<string | null>(null);
   const generation = useRef(0);
+  const loading = useRef<AbortController | null>(null);
   const pendingSeek = useRef<number | null>(null);
   useEffect(() => {
     const audio=audioRef.current;
-    const cancel=()=>{generation.current++;audio?.pause();};
+    const cancel=()=>{generation.current++;loading.current?.abort();audio?.pause();};
     cancel();
     if (audioRef.current) audioRef.current.removeAttribute('src');
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
@@ -111,6 +112,7 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     if (!audio) return;
 
     const ticket=++generation.current;
+    loading.current?.abort();
     // Re-resolve failed or expired remote sources. Never evict the previous
     // player just because the next item has not been downloaded.
     if (audioState?.url === url && !audio.error && audio.src && (deviceSource(audio.src) || navigator.onLine!==false)) {
@@ -128,20 +130,24 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     const cached = await getCachedFile(url).catch(()=>null);
     if(ticket!==generation.current)return;
     if(!cached && !deviceSource(url) && navigator.onLine===false) { report(false); return; }
+    const request = new AbortController();
+    loading.current=request;
     let src:string;
     try {
-      src=cached ? URL.createObjectURL(cached.blob) : deviceSource(url) ? url : await attachmentSource(url);
+      src=cached ? URL.createObjectURL(cached.blob) : deviceSource(url) ? url : await attachmentSource(url,{signal:request.signal});
     } catch {
       if(ticket===generation.current) report(!!cached);
       return;
     }
     if(ticket!==generation.current){if(cached)URL.revokeObjectURL(src); return;}
+    loading.current=null;
+    const owned=!!cached || (src!==url && src.startsWith('blob:'));
     const savedPosition = startTime ?? (audioState?.url===url ? audioState.currentTime : getSavedPosition(url));
     audio.pause();
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
-    ownedUrl.current = cached ? src : null;
+    ownedUrl.current = owned ? src : null;
     audio.src=src;
-    if (cached && /webm/i.test(cached.blob.type || url) && typeof Audio!=='undefined'){
+    if (owned && /webm/i.test(cached?.blob.type || url) && typeof Audio!=='undefined'){
       // A separate, local-only element can find the end of an unindexed
       // MediaRecorder file without moving the user's playback position.
       const probe=new Audio();
@@ -214,6 +220,7 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
     audio.pause();
     audio.removeAttribute('src');
     generation.current++;
+    loading.current?.abort();
     pendingSeek.current = null;
     if (ownedUrl.current) URL.revokeObjectURL(ownedUrl.current);
     ownedUrl.current = null;
