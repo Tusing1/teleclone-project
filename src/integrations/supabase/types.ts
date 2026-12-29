@@ -1193,16 +1193,43 @@ export type Database = {
           user_id: string
         }[]
       }
+      study_create_room: {
+        Args: {
+          details: string
+          discussion: boolean
+          kind: string
+          peers: string[]
+          title: string
+        }
+        Returns: Json
+      }
       study_direct_chat: {
         Args: { peer: string; request_id?: string }
         Returns: string
       }
-      study_group_contacts: { Args: Record<PropertyKey, never>; Returns: { user_id: string }[] }
-      study_reaction_totals: { Args: { ids: string[] }; Returns: { message_id: string; emoji: string; total: number; mine: boolean }[] }
+      study_group_contacts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          user_id: string
+        }[]
+      }
       study_inbox: { Args: Record<PropertyKey, never>; Returns: Json }
       study_inbox_change: {
         Args: { chats: string[]; operation: string }
         Returns: undefined
+      }
+      study_reaction_totals: {
+        Args: { ids: string[] }
+        Returns: {
+          emoji: string
+          message_id: string
+          mine: boolean
+          total: number
+        }[]
+      }
+      study_sync_discussion: {
+        Args: { operation: string; peer: string; room: string }
+        Returns: boolean
       }
     }
     Enums: {
