@@ -306,7 +306,7 @@ export function ChatView({
       container.scrollTop += container.scrollHeight - historyScroll.current;
       historyScroll.current = null;
     } else if (historyScroll.current === null) {
-      const newestId = timeline.at(-1)?.id || null;
+      const newestId = timeline[timeline.length - 1]?.id || null;
       if (container && reading.current && lastMessageId.current) {
         const target=document.getElementById(reading.current.id);
         if (target && container.contains(target)) container.scrollTop+=target.getBoundingClientRect().top-container.getBoundingClientRect().top-reading.current.top;

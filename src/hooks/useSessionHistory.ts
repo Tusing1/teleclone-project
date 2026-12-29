@@ -11,7 +11,7 @@ export function useSessionHistory(uid: string | undefined, room: string | undefi
   const times = notices.map(m => Date.parse(m.created_at)).filter(Number.isFinite);
   const since = directIds ? cleared || undefined : times.length ? new Date(Math.min(...times) - 60000).toISOString() : undefined;
   const { data } = useQuery({
-    queryKey: ['audio-history', uid, room, since, notices.at(-1)?.id, active, directIds],
+    queryKey: ['audio-history', uid, room, since, notices[notices.length - 1]?.id, active, directIds],
     enabled: !!uid && !!room && (!!directIds || notices.length > 0),
     queryFn: async () => {
       if(directIds){

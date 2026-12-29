@@ -167,7 +167,7 @@ export function useMessages(
     if(owner && slot && live && cacheEnabled && !waitingForKey) void saveRoom(owner,slot,live);
   },[owner,slot,live,cacheEnabled,waitingForKey]);
   const loading=!live && !cached.value && (cached.pending || (isPending && online));
-  const latest = messages.at(-1);
+  const latest = messages[messages.length - 1];
   useEffect(() => {
     if (!visible || !latest || !owner || !history || !conversationId || threadId || waitingForKey) return;
     const read = () => {
@@ -181,7 +181,7 @@ export function useMessages(
       queryClient.setQueryData<Seen>(readKey(owner),v=>({...v,...marker}));
       queryClient.setQueryData<ConversationWithDetails[]>(key,rows=>rows && applySeen(rows,marker));
       // Server time is the read boundary. Never advance it based on an old offline page.
-      if (!online || !live || latest.id!==live.at(-1)?.id) return;
+      if (!online || !live || latest.id!==live[live.length - 1]?.id) return;
       void supabase.rpc('study_inbox_change',{chats:history.split(','),operation:'read'}).then(({error}) => {
         if(queryClient.getQueryData<Seen>(readKey(owner))?.[conversationId]!==id)return;
         if (!error) void queryClient.invalidateQueries({ queryKey:key });

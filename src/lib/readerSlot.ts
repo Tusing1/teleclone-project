@@ -7,7 +7,10 @@ const subscribe = (notify: () => void) => {
   listeners.add(notify);
   return () => { listeners.delete(notify); };
 };
-const current = () => Array.from(slots).at(-1) ?? null;
+const current = () => {
+  const elements = Array.from(slots);
+  return elements[elements.length - 1] ?? null;
+};
 
 export function registerReader(element: HTMLElement) {
   slots.add(element);
