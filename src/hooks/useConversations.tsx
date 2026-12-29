@@ -8,6 +8,7 @@ import { getSavedMessages } from '@/lib/savedMessages';
 
 import { useOnline, useRecent, useRecentEnabled } from './useRecent';
 import { inboxKey, saveInbox, forgetRoom } from '@/lib/recentChats';
+import {applySeen,readKey,type Seen} from '@/lib/readReceipt';
 import { prepareInbox } from '@/lib/inbox';
 import { encryptForAccount } from '@/lib/encryptionSession';
 
@@ -32,11 +33,12 @@ export function useConversations() {
     refetchOnReconnect: 'always',
   });
   const cached=useRecent<ConversationWithDetails[]>(live ? undefined : user?.id,inboxKey);
-  const conversationsData=useMemo(()=>live ?? cached.value ?? [],[live,cached.value]);
+  const {data:seen}=useQuery<Seen>({queryKey:readKey(user?.id),enabled:false,queryFn:()=>({})});
+  const conversationsData=useMemo(()=>applySeen(live ?? cached.value ?? [],seen),[live,cached.value,seen]);
   const loading=!live && !cached.value && (cached.pending || (isPending && online));
   useEffect(()=>{
-    if (user && live && cacheEnabled && dataUpdatedAt) void saveInbox(user.id,live);
-  },[user,live,cacheEnabled,dataUpdatedAt]);
+    if (user && live && cacheEnabled && dataUpdatedAt) void saveInbox(user.id,conversationsData);
+  },[user,live,cacheEnabled,dataUpdatedAt,conversationsData]);
 
   const { active, archived } = useMemo(() => {
     const active = conversationsData.filter(c => !c.hidden && !c.isSelfChat && !c.is_archived);

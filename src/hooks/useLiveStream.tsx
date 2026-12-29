@@ -538,8 +538,8 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       if (error || !data) throw new Error('Session could not be ended. Check your connection and try again.');
       cleanup(); setActiveStream(null); setParticipants([]);
       await supabase.from('call_participants').update({ left_at: new Date().toISOString() }).eq('call_id', activeStream.id).eq('user_id', user.id);
-      // The original announcement now reflects the call state. No second
-      // message or push is needed when the session ends.
+      // The timeline derives a separate end entry from ended_at. A second
+      // database message would duplicate it and trigger an extra push.
     } finally { busy.current = false; }
   };
 

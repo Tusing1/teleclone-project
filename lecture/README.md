@@ -18,7 +18,9 @@ Before increasing capacity, test with consenting participants on different netwo
 
 [Local simulations](loadtest/README.md) covered 25, 100 and 300 students with one or three speakers. The limit override lives only in the local harness. The Worker bounds remote setup at 24 concurrent exchanges, verifies the same seat, invitation and publication at commit, and saves each participant separately. Older clients receive the full participant list. Current clients can skip unchanged responses. The Worker prioritizes closing publishers, then drains smaller batches using alarms. The room can migrate the earlier storage format on first load. End active pilots and allow clean-up before reverting to an older Worker that expects a single record.
 
-At 301 participants, six-second checks alone would cause around 9,030 remote authentication and membership requests per minute. Implement push updates with permission renewal and explicit revocation, then measure real traffic, costs and time to first sound in an isolated environment before considering a higher limit. Test long sessions and moderate at scale before using this for full classes.
+In 1.9.0 the Worker checks the user and reads membership with its related room in one query. These checks run for every request, including synchronization. Idle clients can wait up to 20 seconds for an update. A change during this wait only sends a refresh hint. The client obtains a freshly authorized snapshot, including when the host ends the room. A pending wait does not block questions, invitations or ending. The existing six-second client timer skips ticks while waiting. It still stops expired lectures. Older clients continue using ordinary sync.
+
+Quiet-room checks fell in local testing. Busy rooms, suspended clients, remote network performance and actual cloud usage still need measurement before increasing the live seat count.
 
 ## Billing and recovery
 

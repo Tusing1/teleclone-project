@@ -1,11 +1,12 @@
 import { useSessionHistory } from '@/hooks/useSessionHistory';
+import { callTimeline } from '@/lib/callHistory';
 import { sessionNotice } from '@/lib/sessionNotice';
 import {useAutoFiles} from '@/hooks/useAutoFiles';
 import { useDraft } from '@/hooks/useDraft';
 import { schedule } from '@/lib/outbox';
 import { ChatPlanner } from './Planner';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, useRef, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
+import { useState, useMemo, useRef, useEffect, useLayoutEffect, lazy, Suspense } from 'react';
 import { ThreadSearch } from './ThreadTools';
 import { dayLabel } from '@/lib/messageDate';
 import { Bell, Radio, ArrowLeft, ChevronDown, Search, MoreVertical, Settings, MessageCircle, Phone, User, Bookmark, X } from 'lucide-react';
@@ -214,7 +215,11 @@ export function ChatView({
     startRecording: startStreamRecording,
     stopRecording: stopStreamRecording
   } = useLiveStream(isChannel || isGroup ? conversation.id : null);
-  const pastSessions = useSessionHistory(user?.id, isChannel || isGroup ? conversation.id : undefined, messages, activeStream?.id);
+  const directHistory=conversation.type==='direct' && !isSavedMessages ? conversation.historyIds?.join(',') || conversation.id : undefined;
+  const pastSessions=useSessionHistory(user?.id,isSavedMessages?undefined:conversation.id,messages,
+    activeStream?.id || activeCall?.id,directHistory,conversation.cleared_at);
+  const timeline=useMemo(()=>callTimeline(messages,pastSessions,user?.id||'',!!directHistory,!!hasOlder,conversation.cleared_at),
+    [messages,pastSessions,user?.id,directHistory,hasOlder,conversation.cleared_at]);
 
   const acceptedCall = useRef<string | null>(null);
   useEffect(() => {
@@ -299,7 +304,7 @@ export function ChatView({
       container.scrollTop += container.scrollHeight - historyScroll.current;
       historyScroll.current = null;
     } else if (historyScroll.current === null) {
-      const newestId = messages[messages.length - 1]?.id || null;
+      const newestId = timeline.at(-1)?.id || null;
       const nearBottom = !container || container.scrollHeight - container.scrollTop - container.clientHeight < 160;
       if (container && reading.current && lastMessageId.current) {
         const target=document.getElementById(reading.current.id);
@@ -307,7 +312,7 @@ export function ChatView({
       } else if (newestId !== lastMessageId.current && (nearBottom || !lastMessageId.current)) messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
       lastMessageId.current = newestId;
     }
-  }, [messages, loadingOlder]);
+  }, [timeline, loadingOlder]);
 
   const reactionIds = messages.map(m => m.id).join(',');
   useEffect(() => {
@@ -682,7 +687,7 @@ export function ChatView({
         reading.current=first?{id:first.id,top:first.getBoundingClientRect().top-top}:null;
       }}>
         {online && hasOlder && <div className="text-center mb-3"><Button variant="secondary" size="sm" onClick={showOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Earlier messages'}</Button></div>}
-        {!online && !messages.length && !loading ? (
+        {!online && !timeline.length && !loading ? (
           <div className="grid h-full place-items-center px-5"><p className="rounded-xl bg-card p-4 text-center text-sm">Reconnect to get messages for this chat.</p></div>
         ) : messagesError && messages.length === 0 ? (<div role="alert" className="p-8 text-center text-muted-foreground"><p>Could not load messages.</p><Button variant="secondary" onClick={() => refetch()} className="mt-3">Try again</Button></div>) : loading ? (
           <div role="status" aria-label="Opening conversation" className="mx-auto flex h-full max-w-3xl flex-col justify-end gap-3 p-4">
@@ -690,7 +695,7 @@ export function ChatView({
             <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-primary/15"/>
             <div className="h-12 w-3/4 animate-pulse rounded-2xl bg-card/80"/>
           </div>
-        ) : messages.length === 0 ? (
+        ) : timeline.length === 0 ? (
           <div className="grid h-full place-items-center px-5">
             <div className="flex max-w-xs flex-col items-center rounded-2xl bg-card/90 p-5 text-center shadow-sm">
               {isSavedMessages?<Bookmark className="mb-3 size-7 text-primary"/>:<MessageCircle className="mb-3 size-7 text-primary"/>}
@@ -700,20 +705,33 @@ export function ChatView({
           </div>
         ) : (
           <div className="mx-auto w-full max-w-3xl px-2 md:px-5">
-            {messages.map((message, index) => {
-              const prev=messages[index-1];
+            {timeline.map((message, index) => {
+              const prev=timeline[index-1];
               const day=dayLabel(message.created_at,prev?.created_at);
-              const showAvatar = !!day || prev?.sender_id!==message.sender_id || prev?.message_type==='system';
+              if('event' in message){
+                const Icon=message.event==='end'?Radio:Phone;
+                return <div key={message.id} id={'message-'+message.id} className="sg-thread-row my-3 text-center">
+                  {day && <div className="mb-2 text-xs text-muted-foreground">{day}</div>}
+                  <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border bg-card px-3 py-2 text-xs shadow-sm">
+                    <Icon className={cn('size-4',message.missed?'text-destructive':'text-primary')}/>
+                    <span className={cn('font-medium',message.missed && 'text-destructive')}>{message.label}</span>
+                    {message.detail && <span className="tabular-nums">{message.detail}</span>}
+                    <time className="text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</time>
+                  </div>
+                </div>;
+              }
+              const showAvatar = !!day || !prev || 'event' in prev || prev?.sender_id!==message.sender_id || prev?.message_type==='system';
               const renderMessage = () => {
               const notice = (isChannel || isGroup) && message.message_type === 'text'
                 ? sessionNotice(message, activeStream, pastSessions) : null;
-              if (notice && (isChannel || notice.live || conversation.participants.some(member =>
+              if (notice && (isChannel || notice.live || notice.endedId || conversation.participants.some(member =>
                 member.user_id === message.sender_id && ['owner','admin'].includes(member.role)))) {
                 return <div className="my-4 flex justify-center">
-                  <div className="flex max-w-[94%] items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-sm shadow-sm">
+                  <div className="flex max-w-[94%] flex-wrap justify-center items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-sm shadow-sm">
                     <span className={cn('size-2 shrink-0 rounded-full', notice.live ? 'bg-emerald-500 motion-safe:animate-pulse' : 'bg-muted-foreground/50')}/>
                     <span className="shrink-0 font-medium">{notice.label}</span>
                     <span className="truncate text-muted-foreground">{notice.title}</span>
+                    <time className="shrink-0 text-xs text-muted-foreground" dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</time>
                     {notice.live && !isInStream && <Button size="sm" className="rounded-full" disabled={isJoiningCall} onClick={handleJoinCall}>Join</Button>}
                   </div>
                 </div>;

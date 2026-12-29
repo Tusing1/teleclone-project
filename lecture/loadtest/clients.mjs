@@ -78,7 +78,7 @@ async function trial(size,shared) {
     assert.ok(parsed.pathname.endsWith('/conversation_participants'));
     assert.equal(parsed.searchParams.get('user_id'),'eq.'+user.id);
     assert.equal(parsed.searchParams.get('conversation_id'),'eq.'+room);
-    return Response.json([{role:user.id===teacher?'admin':'member'}]);
+    return Response.json([{role:user.id===teacher?'admin':'member',conversations:{type:'channel'}}]);
   };
   function device(index) {
     const id=index?crypto.randomUUID():teacher;
@@ -98,7 +98,7 @@ async function trial(size,shared) {
       stats.bytes+=Buffer.byteLength(raw);
       const ms=performance.now()-start;
       deadlines.push(ms);
-      assert.ok(ms<18000,'Client timeout');
+      assert.ok(ms<(JSON.parse(req.body).wait?32000:18000),'Client timeout');
       return new Response(raw,{status:response.status});
     };
     const imports={
@@ -116,7 +116,7 @@ async function trial(size,shared) {
       close(){log.peers--}
     }
     const api={};
-    script.runInNewContext({exports:api,require:k=>imports[k],setTimeout,clearTimeout,AbortSignal,
+    script.runInNewContext({exports:api,require:k=>imports[k],setTimeout,clearTimeout,AbortController,AbortSignal,
       setInterval:()=>1,clearInterval(){},RTCPeerConnection:Peer,MediaStream:class{},
       navigator:{mediaDevices:{getUserMedia:async()=>{log.captures++;return{getAudioTracks:()=>[{enabled:true,stop:()=>log.stops++}]}}}},
       fetch:(url,req)=>{
@@ -168,12 +168,30 @@ async function trial(size,shared) {
   await sync();
   assert.equal(host.log.state.questions.length,25);
   for(const d of students)assert.equal(d.log.state.total,size+1);
+  if(process.env.WATCH && size===300 && shared){
+    // Run a real 20-second wait with 301 authenticated test clients. A quiet
+    // seat does not hold up the teacher or other local actions.
+    const checks=stats.authCalls;
+    const start=performance.now();
+    await Promise.all(audience.map(d=>d.app.observe()));
+    stats.watchMs=Math.round(performance.now()-start);
+    stats.watchChecks=stats.authCalls-checks;
+    assert.ok(stats.watchMs>=19500);
+    assert.equal(stats.watchChecks,2*audience.length);
+    // A change wakes all waiting clients. Only a fresh sync can read it.
+    const next=audience.map(d=>d.app.observe());
+    await sleep(500);
+    await host.app.action('remove',host.log.state.questions[0].id);
+    await Promise.all(next);
+    for(const d of audience)assert.equal(d.log.state.questions.length,24);
+  }
   const before=stats.bytes;
   const roundTimes=[];
-  for(let i=0;i<heartbeatRounds;i++){
+  const rounds=stats.watchMs ? Math.max(1,heartbeatRounds-3) : heartbeatRounds;
+  for(let i=0;i<rounds;i++){
     const start=performance.now();await sync();roundTimes.push(performance.now()-start);
   }
-  stats.steadyBytesPerRound=Math.round((stats.bytes-before)/heartbeatRounds);
+  stats.steadyBytesPerRound=Math.round((stats.bytes-before)/rounds);
   stats.steadyRoundP95Ms=pct(roundTimes);
   for(const d of students.slice(0,2))await host.app.action('demote',d.log.state.seat);
   await sync();
@@ -204,7 +222,7 @@ async function trial(size,shared) {
   assert.equal(stats.publications,3);
   assert.ok(stats.peakRTC<=24);
   stats.maxRequestMs=Math.round(Math.max(...deadlines));
-  return {...stats,heartbeatRounds,passed:true};
+  return {...stats,heartbeatRounds:rounds,passed:true};
 }
 const realFetch=globalThis.fetch;
 try {

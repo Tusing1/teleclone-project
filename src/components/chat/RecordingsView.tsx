@@ -1,17 +1,14 @@
 import { DownloadedFilesDialog } from './DownloadedFilesDialog';
 import { MediaViewer } from './MediaViewer';
-import type { ConversationWithDetails } from '@/types/chat';
+import { ForwardPicker } from './ForwardPicker';
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useConversations } from '@/hooks/useConversations';
 import { supabase } from '@/integrations/supabase/client';
 import { ChannelAudioPlayer } from './ChannelAudioPlayer';
-import { Search, ArrowLeft, Mic, Clock, Calendar, Download, Trash2, MoreVertical, Video, Radio, Send, Users, Forward } from 'lucide-react';
+import { Search, ArrowLeft, Mic, Clock, Calendar, Download, Trash2, MoreVertical, Video, Radio, Forward } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Avatar } from './Avatar';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -20,7 +17,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
-import { cn } from '@/lib/utils';
 import { mediaKind } from '@/lib/media';
 
 interface Recording {
@@ -48,8 +44,6 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [forwardRecording, setForwardRecording] = useState<Recording | null>(null);
-    const [forwardSearch, setForwardSearch] = useState('');
-    const [sending, setSending] = useState(false);
 
     const fetchAllRecordings = useCallback(async () => {
         if (!user) return;
@@ -152,9 +146,7 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
     };
 
     const handleForward = async (conversationId: string) => {
-        if (!forwardRecording || !user) return;
-
-        setSending(true);
+        if (!forwardRecording || !user) return false;
         try {
             const { error } = await supabase.from('messages').insert({
                 conversation_id: conversationId,
@@ -168,13 +160,11 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
             if (error) throw error;
 
             toast.success('Recording forwarded');
-            setForwardRecording(null);
-            setForwardSearch('');
+            return true;
         } catch (error) {
             console.error('Error forwarding recording:', error);
             toast.error('Failed to forward recording');
-        } finally {
-            setSending(false);
+            return false;
         }
     };
 
@@ -213,46 +203,6 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
         groups[date].push(recording);
         return groups;
     }, {} as Record<string, Recording[]>);
-
-    // Filter conversations for forward dialog
-    const filteredConversations = conversations.filter((c) => {
-        if (c.isSavedMessages) return false;
-        const name = c.name || c.participants.find(p => p.user_id !== user?.id)?.profile?.full_name || '';
-        return name.toLowerCase().includes(forwardSearch.toLowerCase());
-    });
-
-    const getConversationIcon = (conversation: ConversationWithDetails) => {
-        if (conversation.type === 'channel') {
-            return (
-                <div className="w-10 h-10 rounded-full bg-violet-700 flex items-center justify-center">
-                    <Radio className="w-5 h-5 text-white" />
-                </div>
-            );
-        }
-        if (conversation.type === 'group') {
-            return (
-                <div className="w-10 h-10 rounded-full bg-teal-700 flex items-center justify-center">
-                    <Users className="w-5 h-5 text-white" />
-                </div>
-            );
-        }
-        const otherProfile = conversation.participants?.find(p => p.user_id !== user?.id)?.profile;
-        return (
-            <Avatar
-                src={otherProfile?.avatar_url}
-                name={otherProfile?.full_name || otherProfile?.username || 'User'}
-                size="sm"
-            />
-        );
-    };
-
-    const getConversationName = (conversation: ConversationWithDetails) => {
-        if (conversation.type === 'group' || conversation.type === 'channel') {
-            return conversation.name || 'Unnamed';
-        }
-        const otherProfile = conversation.participants?.find(p => p.user_id !== user?.id)?.profile;
-        return otherProfile?.full_name || otherProfile?.username || 'Unknown';
-    };
 
     return (
         <>
@@ -381,76 +331,10 @@ export function RecordingsView({ onBack }: RecordingsViewProps) {
                 </div>
             </div>
 
-            {/* Forward Dialog */}
-            <Dialog open={!!forwardRecording} onOpenChange={() => setForwardRecording(null)}>
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Send className="h-5 w-5" />
-                            Forward Recording
-                        </DialogTitle>
-                    </DialogHeader>
-
-                    {/* Preview of recording */}
-                    {forwardRecording && (
-                        <div className="p-3 bg-secondary rounded-xl text-sm flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                {getTypeIcon(forwardRecording.type)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <p className="font-medium truncate">
-                                    {forwardRecording.title}
-                                </p>
-                                <p className="text-xs text-muted-foreground capitalize">
-                                    {forwardRecording.type.replace('_', ' ')}
-                                </p>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Search */}
-                    <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input
-                            aria-label="Search chats" placeholder="Search chats"
-                            value={forwardSearch}
-                            onChange={(e) => setForwardSearch(e.target.value)}
-                            className="pl-9"
-                        />
-                    </div>
-
-                    {/* Conversation list */}
-                    <ScrollArea className="h-64">
-                        <div className="space-y-1">
-                            {filteredConversations.length === 0 ? (
-                                <p className="text-center text-muted-foreground py-4">No chats found</p>
-                            ) : (
-                                filteredConversations.map((conversation) => (
-                                    <button
-                                        key={conversation.id}
-                                        onClick={() => handleForward(conversation.id)}
-                                        disabled={sending}
-                                        className={cn(
-                                            'w-full flex items-center gap-3 py-2.5 px-2 rounded-xl hover:bg-accent transition-colors text-left',
-                                            sending && 'opacity-50 cursor-not-allowed'
-                                        )}
-                                    >
-                                        {getConversationIcon(conversation)}
-                                        <div className="flex-1 min-w-0">
-                                            <p className="font-medium truncate">{getConversationName(conversation)}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {conversation.type === 'channel' ? 'Channel' :
-                                                    conversation.type === 'group' ? 'Group' : 'Direct'}
-                                            </p>
-                                        </div>
-                                        <Send className="h-4 w-4 text-muted-foreground" />
-                                    </button>
-                                ))
-                            )}
-                        </div>
-                    </ScrollArea>
-                </DialogContent>
-            </Dialog>
+            {forwardRecording && (
+                <ForwardPicker title="Forward recording" preview={forwardRecording.title}
+                    conversations={conversations} onClose={() => setForwardRecording(null)} onSend={handleForward} />
+            )}
         </>
     );
 }

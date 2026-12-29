@@ -16,10 +16,14 @@ export function usePdfNotes(url:string){
   const [slot,setSlot]=useState('');
   const [pages,setPages]=useState<Pages>({});
   const latest=useRef<Pages>({});
+  const [status,setStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle');
+  const revision=useRef(0);
   const [drawing,draw]=useState(false);
   const [panel,toggle]=useState(false);
   useEffect(()=>{
     let active=true;
+    const reset=()=>{active=false;revision.current++;};
+    revision.current++;setStatus('idle');latest.current={};
     setSlot('');setPages({});draw(false);toggle(false);
     if(!owner || !url || url.startsWith('blob:'))return;
     void (async()=>{
@@ -28,15 +32,37 @@ export function usePdfNotes(url:string){
       const notes=await readNote<Pages>(owner,id)||{};
       if(active){latest.current=notes;setPages(notes);setSlot(id);}
     })().catch(()=>{if(active)toast.error('PDF notes are unavailable on this device.');});
-    return ()=>{active=false;};
+    return reset;
   },[owner,url]);
+  async function persist(next:Pages,verify=false) {
+    if(!owner||!slot)return false;
+    const id=++revision.current;
+    setStatus('saving');
+    try{
+      await writeNote(owner,slot,next);
+      if(verify){
+        const saved=await readNote<Pages>(owner,slot);
+        if(JSON.stringify(saved)!==JSON.stringify(next))throw Error('Could not verify PDF notes.');
+      }
+      if(revision.current!==id)return false;
+      setStatus('saved');
+      if(verify)toast.success('Highlights and notes saved on this device');
+      return true;
+    }catch{
+      if(revision.current===id){
+        setStatus('error');
+        toast.error('Could not save. Tap Save to retry before closing.',{id:'pdf-save'});
+      }
+      return false;
+    }
+  }
   function change(page:number,patch:Annotation){
     if(!owner||!slot)return;
     const next={...latest.current,[page]:{...latest.current[page],...patch}};
     latest.current=next;
     setPages(next);
-    void writeNote(owner,slot,next).catch(()=>toast.error('Could not save PDF notes.',{id:'pdf-save'}));
+    void persist(next);
   }
-  return {change,pages,ready:!!slot,drawing,draw,panel,toggle};
+  return {change,pages,status,save:()=>persist(latest.current,true),ready:!!slot,drawing,draw,panel,toggle};
 }
 export type Notes=ReturnType<typeof usePdfNotes>;

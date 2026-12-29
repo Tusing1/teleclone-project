@@ -27,11 +27,10 @@ export function sessionNotice(post: Post, room?: Room | null, history: PastSessi
   }) : [];
   const ended = exact ?? (legacy.length === 1 ? legacy[0] : undefined);
   if (ended && match[1] === '🔴 Live Stream Started') {
-    const duration = elapsedLabel(ended.started_at, ended.ended_at);
-    return { live: false, label: duration ? 'Ended · ' + duration : 'Ended', title: match[2] };
+    return { live: false, label: 'Livestream started', title: match[2], endedId: ended.id };
   }
   const live = match[1] === '🔴 Live Stream Started' && !!room?.is_active &&
     room.id === post.id && room.started_by === post.sender_id && room.conversation_id === post.conversation_id;
-  const label = live ? 'Live now' : match[1] === '⚫ Live Stream Ended' ? 'Session ended' : 'Audio session';
+  const label = live ? 'Livestream started' : match[1] === '⚫ Live Stream Ended' ? 'Livestream ended' : 'Audio session';
   return { live, label, title: match[2] };
 }

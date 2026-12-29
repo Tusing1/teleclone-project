@@ -3,12 +3,14 @@ import { registerReader } from '@/lib/readerSlot';
 import { usePdfNotes } from '@/hooks/usePdfNotes';
 import { HighlightLayer, PdfToolbar } from './PdfNotes';
 import { Document, Page, pdfjs } from 'react-pdf';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { FileHeader } from './FileHeader';
 import { Button } from '@/components/ui/button';
-import { Download, Loader2, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Loader2, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useFileCache } from '@/hooks/useFileCache';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 import { usePinchZoom } from '@/hooks/usePinchZoom';
+import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
@@ -35,6 +37,7 @@ function ScrollPage({ number, width, rotation, root, onVisible,notes }: { notes:
 
 export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onClose: () => void; url: string; fileName: string }) {
   const notes=usePdfNotes(url);
+  const [exitPrompt,setExitPrompt]=useState(false);
   const [numPages, setNumPages] = useState(0);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
@@ -74,29 +77,39 @@ export function PDFViewer({ open, onClose, url, fileName }: { open: boolean; onC
   useEffect(() => {
     if (open && controls.current) return registerReader(controls.current);
   }, [open, container]);
-  return <Dialog open={open} onOpenChange={onClose}>
+  return <Dialog open={open} onOpenChange={v=>{
+    if(v)return;
+    if(notes.status==='error'){setExitPrompt(true);return;}
+    onClose();
+  }}>
     <DialogContent aria-describedby={undefined}
       onInteractOutside={event => {
         // Call controls are portaled from the persistent session. Radix otherwise
         // classifies these taps as outside the dialog even though they are inside it.
         if (event.target instanceof Node && controls.current?.contains(event.target)) event.preventDefault();
       }} className="w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none p-0 gap-0 flex flex-col bg-background sg-pdf-reader">
-      <header className="min-h-16 flex items-center gap-2 border-b border-border bg-card px-4 pr-20">
-        <DialogTitle className="flex-1 min-w-0 truncate text-base">{fileName}</DialogTitle>
-        {!savedOffline && !url.startsWith('blob:') && <Button variant="ghost" size="icon" aria-label="Save PDF offline" onClick={download} disabled={downloading}>{downloading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}</Button>}
-      </header>
+      <FileHeader name={fileName} kind={'PDF'} saved={savedOffline} download={download} busy={downloading}/>
       <div className="shrink-0" ref={controls} />
-      <div ref={setContainer} className="flex-1 min-h-0 overflow-auto scrollbar-thin p-4">
-        {file ? <Document key={retry} file={file} onLoadSuccess={({ numPages }) => setNumPages(numPages)} loading={<div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>} error={<div className="text-center p-6 space-y-3"><p>Unable to display this PDF.</p><Button variant="secondary" onClick={() => setRetry(r => r + 1)}>Retry</Button>{!savedOffline && !url.startsWith('blob:') && <Button onClick={download}>Save PDF offline</Button>}</div>}>
+      <div ref={setContainer} className="flex-1 min-h-0 overflow-auto overscroll-contain scrollbar-thin bg-muted/60 p-4" style={{touchAction:"pan-x pan-y",overflowAnchor:"none"}}>
+        {file ? <Document key={retry} file={file} onLoadSuccess={({ numPages }) => setNumPages(numPages)} loading={<div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>} error={<div className="text-center p-6 space-y-3"><p>Unable to display this PDF.</p><Button variant="secondary" onClick={() => setRetry(r => r + 1)}>Retry</Button>{savedOffline!==undefined && !savedOffline && !url.startsWith('blob:') && <Button onClick={download}>Save PDF offline</Button>}</div>}>
           {Array.from({ length: numPages }, (_, index) => <ScrollPage notes={notes} key={index + 1} number={index + 1} width={width * zoom} rotation={rotation} root={container} onVisible={setPage} />)}
         </Document> : <div role="status" className="flex justify-center p-10"><Loader2 className="animate-spin text-primary" /></div>}
       </div>
+      <AlertDialog open={exitPrompt} onOpenChange={setExitPrompt}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Unsaved PDF changes</AlertDialogTitle>
+            <AlertDialogDescription>StudyGram could not save your last change. Stay in the reader to retry.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Keep reading</AlertDialogCancel>
+            <AlertDialogAction onClick={onClose}>Close without saving</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <PdfToolbar page={page} notes={notes} root={container}/>
-      <footer className="flex flex-wrap items-center justify-center gap-2 border-t border-border bg-card p-3">
+      <footer className="flex shrink-0 items-center justify-center gap-1 border-t border-border/60 bg-card px-2 py-1 [&_button]:size-10 [&_button]:rounded-full">
         <span className="min-w-20 text-center text-sm">{numPages ? `${page} / ${numPages}` : 'Loading…'}</span>
-        <span className="text-xs text-muted-foreground sm:hidden">Pinch to zoom · {Math.round(zoom * 100)}%</span>
-        <Button className="hidden sm:inline-flex" variant="ghost" size="icon" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(1, z - .25))}><ZoomOut className="h-5 w-5" /></Button>
-        <Button className="hidden sm:inline-flex" variant="ghost" size="icon" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(4, z + .25))}><ZoomIn className="h-5 w-5" /></Button>
+        <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+        <Button className="inline-flex" variant="ghost" size="icon" aria-label="Zoom out" onClick={() => setZoom(z => Math.max(1, z - .25))}><ZoomOut className="h-5 w-5" /></Button>
+        <Button className="inline-flex" variant="ghost" size="icon" aria-label="Zoom in" onClick={() => setZoom(z => Math.min(4, z + .25))}><ZoomIn className="h-5 w-5" /></Button>
         <Button variant="ghost" size="icon" aria-label="Rotate PDF" onClick={() => setRotation(r => (r + 90) % 360)}><RotateCw className="h-5 w-5" /></Button>
       </footer>
     </DialogContent>

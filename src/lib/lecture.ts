@@ -15,13 +15,13 @@ type Peer = { pc: RTCPeerConnection; publication: string; stream?: MediaStream }
 class RequestError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
-async function request<T>(uid: string, room: string, action: string, args = {}): Promise<T> {
+async function request<T>(uid: string, room: string, action: string, args = {}, signal?:AbortSignal): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session || session.user.id !== uid) throw new RequestError(401, 'Please sign in again.');
   const res = await fetch(endpoint, {
     method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
-    body: JSON.stringify({ ...args, room, action }), signal: AbortSignal.timeout(18000),
+    body: JSON.stringify({ ...args, room, action }), signal: signal ?? AbortSignal.timeout(18000),
   });
   const data = await res.json();
   if (!res.ok) throw new RequestError(res.status, data.error || 'Lecture unavailable.');
@@ -53,6 +53,7 @@ export class LectureSession {
   private timer?: ReturnType<typeof setInterval>;
   private failures = 0;
   private syncing = false;
+  private watching?:AbortController;
   private serviceMode?: boolean;
   constructor(private uid: string, private room: string,
     private changed: (state: LectureState) => void, private ended: (message?: string) => void,
@@ -152,6 +153,29 @@ export class LectureSession {
     }
     this.update();
   }
+  private async observe(){
+    const state=this.state;
+    if(!state || this.stopped)return;
+    if(!state.revision || this.failures || state.people.some(p=>p.track && this.peers.get(p.seat)?.publication!==p.track)){await this.action('sync');return;}
+    const watching=this.watching=new AbortController();
+    const timeout=setTimeout(()=>watching.abort(),32000);
+    try{
+      const update=await request<{unchanged?:boolean;revision?:string}>(this.uid,this.room,'sync',
+        {seat:state.seat,version:2,known:state.revision,wait:true},watching.signal);
+      if(this.stopped || update.unchanged && update.revision===state.revision)return;
+      // This request does not hold the action queue. A later invite or answer
+      // may already have applied the change, so always fetch the latest state.
+      await this.action('sync');
+    }catch(error){
+      if(this.stopped)return;
+      if(error instanceof RequestError && [401,403,410].includes(error.status)){
+        this.close(error.message,false,error.status!==410);
+      }else await this.action('sync');
+    }finally{
+      clearTimeout(timeout);
+      this.watching=undefined;
+    }
+  }
   async enter(host: boolean) {
     if (hasActiveCall()) throw Error('Leave your current call first.');
     this.release = holdCallActivity();
@@ -166,7 +190,7 @@ export class LectureSession {
         if (this.state && Date.now() >= this.state.until) this.close('Lecture ended.');
         else if (!this.syncing) {
           this.syncing = true;
-          void this.action('sync').finally(() => { this.syncing = false; });
+          void this.observe().finally(() => { this.syncing = false; });
         }
       }, 6000);
     } catch (error) {
@@ -219,6 +243,7 @@ export class LectureSession {
     if (this.stopped) return;
     this.stopped=true;
     clearInterval(this.timer);
+    this.watching?.abort();
     this.microphone?.stop();
     this.peers.forEach(p=>p.pc.close());
     this.peers.clear();

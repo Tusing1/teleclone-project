@@ -24,6 +24,7 @@ function loadHook(name, response) {
   vm.runInNewContext(code, {
     exports, console: { error() {} },
     require: path => {
+      if(path==='@/lib/readReceipt')return {readKey:uid=>['opened-messages',uid],applySeen:rows=>rows};
       if (path === 'react') return {
         useState: initial => [name === 'useFriendRequests' && state++ === 0 ? [{ id: 'request', sender_id: 'friend' }] : initial, () => {}],
         useCallback: fn => fn, useEffect() {}, useMemo: fn => fn(),

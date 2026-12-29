@@ -268,11 +268,12 @@ test('historical posts never indicate a live session or invite members to an unr
   const post = {id:'abc', sender_id:'host', conversation_id:'math', content:'🔴 Live Stream Started: "Review"'};
   const room = {id:'abc', started_by:'host', conversation_id:'math', is_active:true};
   const ended = {...room,is_active:false,started_at:'2026-03-02T13:01:00Z',ended_at:'2026-03-02T13:06:01Z',livestream_title:'Review'};
-  assert.equal(api.sessionNotice(post,room,[ended]).label,'Ended · 5m 01s');
+  assert.equal(api.sessionNotice(post,room,[ended]).label,'Livestream started');
   assert.equal(api.sessionNotice(post,room,[ended]).live,false);
+  assert.equal(api.sessionNotice(post,room,[ended]).endedId,ended.id);
   assert.equal(api.sessionNotice(post,null,[{...ended,started_by:'other'}]).label,'Audio session');
   const legacy = {...post,id:'old',created_at:'2026-03-02T13:01:04Z'};
-  assert.equal(api.sessionNotice(legacy,null,[ended]).label,'Ended · 5m 01s');
+  assert.equal(api.sessionNotice(legacy,null,[ended]).label,'Livestream started');
   assert.equal(api.sessionNotice(legacy,null,[ended,{...ended,id:'another'}]).label,'Audio session');
   assert.equal(api.elapsedLabel(ended.ended_at,ended.started_at),'');
   assert.equal(api.elapsedLabel(ended.started_at,'2026-03-02T14:03:15Z'),'1h 02m');

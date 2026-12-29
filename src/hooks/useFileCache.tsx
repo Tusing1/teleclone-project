@@ -79,6 +79,7 @@ export function useFileCache() {
   ),[serialized,inventory]);
   const cacheFile=useCallback(async(url:string,blob:Blob,name:string,savedOffline=false)=>{
     if(!owner)throw new Error('Sign in to save files offline.');
+    if(!blob.size)throw new Error('The file was empty. Please retry.');
     await serialized(async()=>{
       const entries=await inventory();
       const old=entries.find(row=>row.url===url);
@@ -88,10 +89,16 @@ export function useFileCache() {
       const file={blob,name,size:blob.size,type:blob.type,cachedAt:Date.now(),url,savedOffline};
       if(store && savedOffline){
         await store.write(owner,file);
+        const stored=await store.info(owner,url);
+        if(!stored?.savedOffline || stored.size!==file.size)throw new Error('Could not verify the offline copy.');
         await del(fileKey(url));
       }else{
         await set(fileKey(url),file);
-        if(savedOffline)void navigator.storage?.persist?.().catch(()=>false);
+        if(savedOffline){
+          const stored=await get<CachedFile>(fileKey(url));
+          if(!stored?.savedOffline || stored.blob.size!==blob.size)throw new Error('Could not verify the offline copy.');
+          void navigator.storage?.persist?.().catch(()=>false);
+        }
       }
       announce();
     });

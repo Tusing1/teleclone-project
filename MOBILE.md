@@ -1,8 +1,20 @@
-# StudyGram Android 1.8.2 release notes
+# StudyGram Android 1.9.0 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
 
-## New in 1.8.2
+## New in 1.9.0
+
+- Direct chats, channels and forwarded messages use compact layouts, common actions, media previews and a recipient confirmation step. Hold a message or use the options button. Tapping the audio bar opens a player with 15-second skips, seeking, playback speed, offline saving and a link back to the chat.
+- Audio picks up the track length when metadata becomes available. New voice notes can also use the sender’s recorded duration. Unknown lengths stay unmarked until available. The player never substitutes the downloaded fraction for the total.
+- Saved offline now waits for storage verification. Open Downloaded to find your files. A freshly saved copy is checked for the expected byte count. Keep app data intact. Automatically cached copies can expire.
+- Double-tap to zoom into a PDF or image and repeat to zoom out. Drag horizontally with Highlight to mark a line. Changes save automatically. Save reads the stored notes back for confirmation. Reopen the same PDF on this device under the same account to see your work. Annotations are separate from the original PDF and do not transfer when you share it.
+- Opening the latest message clears the inbox badge for that preview. A newer arrival can show a new badge. Online read updates continue after leaving the chat. An offline device cannot send a receipt until connected.
+- Open Call history in the sidebar. Private chat history shows incoming, outgoing, missed and unanswered calls. Duration uses the overlap of both participants’ stored attendance times. A new end entry follows the original channel or group livestream announcement, with duration when available and no additional push. These entries depend on the available call records. Clearing a chat also hides older calls from that thread.
+- The regular WebRTC calling service stays first. The optional lecture pilot combines membership and room checks and waits for changes. [Local capacity tests](lecture/loadtest/README.md) covered 25, 100 and 300 students. The live limit stays at 12 total seats and 15 minutes.
+- Both Android previews were installed in place and verified against the APK. The signed bundle passed validation and its generated test packages opened to sign-in in airplane mode. All 14 Android emulator tests passed. A separate write, force-stop and read test recovered the saved file from app storage.
+- 168 automated checks passed. In an isolated mobile browser test, a synthetic PDF, saved highlight and 42-second audio file reopened after blocking file downloads. Double taps, the audio menu and local seeking passed. No messages, calls or announcements were sent to students during this update.
+
+## From 1.8.2
 
 - The regular phone button still uses the existing WebRTC service with Metered TURN. Only a deliberate choice of Lecture pilot uses Cloudflare. The live room stays limited to 12 people including the teacher and 15 minutes.
 - Students on a shared network get separate account limits. Lecture audio setup can run concurrently, and unchanged attendance checks now return much less data. The app can recover an interrupted guest subscription and respects a withdrawn invitation during audio setup. Ending a session avoids redundant leave requests and retries cleanup in batches.
@@ -23,7 +35,7 @@ After the fix, both phones opened the reader, moved to page two, opened lecture 
 
 ## From 1.8
 
-- Regular calls remain on WebRTC with the existing Metered TURN relay. Open a live channel or group to join muted. A confirmed end changes the original session notice to Ended with elapsed time. Older ambiguous posts stay neutral. Reconnect to check the final server state. No extra end post or audible alert is sent.
+- Regular calls remain on WebRTC with the existing Metered TURN relay. Open a live channel or group to join muted. Version 1.8 changed the original session notice to Ended. In 1.9.0 the timeline keeps both events. Older ambiguous posts stay neutral. Reconnect to check the final server state. The end entry in 1.9.0 requires no additional message or audible alert.
 - Hosts can choose End session for everyone or leave the room running. Recent calls show the channel or group name and the time you attended. Joining late no longer counts as missing a call. Upcoming calls is in the conversation menu and uses local time. Admins start the call manually.
 - Lecture pilot is an optional separate Cloudflare service. It never takes over an existing call. Open the group or channel menu and select Lecture pilot. The designated teacher must be an admin or owner. Start with the microphone on. Members join as listeners from the same menu, without an automatic alert. Up to two guests can opt in to speaking. Invite, revoke or remove questions from the session. The last 25 questions are visible until it ends.
 - This trial allows 12 people including the teacher, 15 minutes and four starts per UTC day. Cloudflare charges for usage above its shared allowance. See [pilot operations](lecture/README.md). The larger tests in 1.8.2 were local simulations. Continue using an established service with sufficient capacity for full classes.
@@ -89,7 +101,7 @@ The final preview also includes a session notice change and a media startup corr
 ## Installation and signing
 
 - StudyGram-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-1.8.2-play.aab uses com.studygram.app, version code 11, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-1.9.0-play.aab uses com.studygram.app, version code 12, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).

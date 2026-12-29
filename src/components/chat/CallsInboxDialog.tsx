@@ -5,6 +5,7 @@ import { Avatar } from './Avatar';
 import { PhoneIncoming, PhoneOutgoing, Radio } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import {directLog} from '@/lib/callHistory';
 import { elapsedLabel } from '@/lib/sessionNotice';
 import type { ConversationWithDetails } from '@/types/chat';
 
@@ -17,30 +18,43 @@ interface Props {
 
 export function CallsInboxDialog({ open, onClose, onOpenConversation, conversations }: Props) {
   const { user } = useAuth();
+  const directIds=conversations.filter(c=>c.type==='direct' && !c.isSavedMessages && !c.isSelfChat).flatMap(c=>c.historyIds||[c.id]);
   const { data: calls, isPending, isError, refetch } = useQuery({
-    queryKey: ['recent-calls', user?.id], enabled: open && !!user,
+    queryKey: ['recent-calls', user?.id, directIds.join(',')], refetchOnMount:'always', enabled: open && !!user,
     queryFn: async () => {
       const { data: attendance, error } = await supabase.from('call_participants').select('call_id,joined_at,left_at')
         .eq('user_id', user!.id).order('joined_at', { ascending: false }).limit(50);
       if (error) throw error;
-      if (!attendance.length) return [];
-      const { data, error: failure } = await supabase.from('calls')
+      // Attendance alone misses an incoming call when the recipient never picked up.
+      const batches:string[][]=[];
+      for(let i=0;i<directIds.length;i+=70)batches.push(directIds.slice(i,i+70));
+      const history=await Promise.all(batches.map(async ids=>{
+        const {data,error}=await supabase.from('calls')
+          .select('id,started_by,conversation_id,started_at,ended_at,is_active,livestream_title,call_participants(user_id,joined_at,left_at)')
+          .in('conversation_id',ids).order('started_at',{ascending:false}).limit(50);
+        if(error)throw error;
+        return data.map(call=>{
+          const entry=directLog(call,user!.id);
+          return {...call,duration:entry.detail,description:entry.label};
+        });
+      }));
+      const sessions=attendance.length ? await supabase.from('calls')
         .select('id,started_by,conversation_id,started_at,ended_at,is_active,livestream_title')
-        .in('id', attendance.map(a => a.call_id)).order('started_at', { ascending: false });
-      if (failure) throw failure;
-      return data.map(call => {
-        const visit = attendance.find(a => a.call_id === call.id)!;
-        const end = visit.left_at && (!call.ended_at || Date.parse(visit.left_at) < Date.parse(call.ended_at))
-          ? visit.left_at : call.ended_at;
-        return { ...call, duration: elapsedLabel(visit.joined_at, end) };
+        .in('id', attendance.map(a => a.call_id)).order('started_at', { ascending: false }) : {data:[],error:null};
+      if(sessions.error)throw sessions.error;
+      const rooms=sessions.data.filter(call=>!directIds.includes(call.conversation_id)).map(call=>{
+        const visit=attendance.find(a=>a.call_id===call.id)!;
+        const end=visit.left_at && (!call.ended_at || Date.parse(visit.left_at)<Date.parse(call.ended_at)) ? visit.left_at : call.ended_at;
+        return {...call,duration:elapsedLabel(visit.joined_at,end),description:call.livestream_title || 'Audio session'};
       });
+      return [...history.flat(),...rooms].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,50);
     },
   });
   return <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
     <DialogContent className="max-w-md gap-3">
       <DialogHeader>
         <DialogTitle>Recent calls</DialogTitle>
-        <DialogDescription>Calls you joined. Tap a conversation to open it.</DialogDescription>
+        <DialogDescription>Voice calls, missed calls and sessions you joined.</DialogDescription>
       </DialogHeader>
       <div className="max-h-[65dvh] overflow-y-auto">
         {isError ? <Button variant="ghost" onClick={() => void refetch()}>Couldn’t load calls. Retry</Button> :
@@ -53,7 +67,7 @@ export function CallsInboxDialog({ open, onClose, onOpenConversation, conversati
             const name = !chat ? 'Unavailable conversation' : direct ? peer?.full_name || peer?.username || 'Private call' : chat.name || 'Audio session';
             const outgoing = call.started_by === user?.id;
             const Icon = !direct ? Radio : outgoing ? PhoneOutgoing : PhoneIncoming;
-            const detail = direct ? (outgoing ? 'Outgoing' : 'Incoming') : call.livestream_title || 'Audio session';
+            const detail = call.description;
             return <button key={call.id} disabled={!chat} onClick={() => { if (chat) { onClose(); onOpenConversation(chat.id); } }}
               className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left hover:bg-muted disabled:opacity-60">
               <Avatar name={name} src={(direct ? peer?.avatar_url : chat?.avatar_url) || undefined} />

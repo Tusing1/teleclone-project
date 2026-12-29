@@ -36,7 +36,7 @@ function client(server,host){
     createOffer(){return desc('offer')}
     close(){log.closed++}
   }
-  const context={exports:api,require:name=>modules[name],setTimeout,clearTimeout,AbortSignal,
+  const context={exports:api,require:name=>modules[name],setTimeout,clearTimeout,AbortController,AbortSignal,
     setInterval() {return 1}, clearInterval(){}, RTCPeerConnection:Peer, MediaStream:class {},
     navigator:{mediaDevices:{getUserMedia:async()=>{log.captures++;return {getAudioTracks:()=>[{enabled:true,stop:()=>log.stopped++}]}}}},
     fetch:async (url,{body})=>{

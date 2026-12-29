@@ -102,7 +102,8 @@ test('auth verifies the caller via Supabase and rejects a missing membership bef
   });
   const response=await worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin:'https://localhost','Content-Type':'application/json',Authorization:'Bearer '+'a'.repeat(60)},body:JSON.stringify({room,action:'start'})}),env);
   assert.equal(response.status,403);
-  assert.equal(fetch.mock.calls.length,3);
+  assert.equal(fetch.mock.calls.length,2);
+  assert.match(fetch.mock.calls[1].arguments[0],/conversations!inner\(type\)/);
 });
 
 test('a paused subscription cannot block joins or survive the teacher ending the room',async()=>{
@@ -176,4 +177,23 @@ test('a shared address does not bypass account or token throttling',async t=>{
   deny='token:';
   assert.equal((await attempt()).status,429);
   assert.equal(remote.mock.calls.length,1);
+});
+
+test('a waiting listener gets only a refresh hint, never a stale permission to read a new question',async()=>{
+  const {start,service,act}=pilot();
+  const host=await start(),a=student(),state=await act(a,'join');
+  const watching=act(a,'sync',state.seat,{version:2,known:state.revision,wait:true});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(service.observers.size,1);
+  await act(teacher,'ask',host,{text:'Question'});
+  assert.deepEqual(await watching,{refresh:true});
+  assert.equal(service.observers.size,0);
+  const current=await act(a,'sync',state.seat,{version:2,known:state.revision});
+  assert.equal(current.questions.length,1);
+  const end=act(a,'sync',state.seat,{version:2,known:current.revision,wait:true});
+  await new Promise(resolve=>setImmediate(resolve));
+  await act(teacher,'leave',host);
+  assert.deepEqual(await end,{refresh:true});
+  await assert.rejects(act(a,'sync',state.seat),{status:410});
+  assert.equal(service.observers.size,0);
 });

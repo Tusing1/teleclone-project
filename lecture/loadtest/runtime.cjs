@@ -39,6 +39,15 @@ async function test(size){
    if(step)assert.equal(state.unchanged,true);else assert.equal(state.total,size+1);
    p.revision=state.revision;
  }));
+ if(process.env.WATCH){
+   slots++; // Keep one connection available for the teacher while every student waits.
+   const watching=clients.map(p=>post(p.c,'sync',p.seat,{known:p.revision,wait:true}));
+   await new Promise(done=>setTimeout(done,800));
+   await post(teacher,'ask',host,{text:'Test question'});
+   const updates=await Promise.all(watching);
+   for(const change of updates)assert.ok(change.refresh===true||change.questions?.length===1);
+   assert.ok(updates.some(change=>change.refresh===true));
+ }
  await post(teacher,'leave',host);
  assert.ok((await post(teacher,'status')).available);
  console.log(JSON.stringify({size,ms,passed:true}));

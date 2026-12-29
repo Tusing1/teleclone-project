@@ -45,7 +45,7 @@ test('multiple blue links preserve trailing punctuation and never accept credent
 });
 function audioHarness({ cache = async () => null, rejectPlay = false } = {}) {
   let cursor = 0, api, props; const slots = []; const effects = []; const errors = []; const revoked = [];
-  const element = { currentTime: 0, duration: 100, pause() {}, play: async () => { if (rejectPlay) throw new Error('autoplay'); }, removeAttribute() {}, src: '' };
+  const element = { removeAttribute(name){if(name==='src')this.src='';}, currentTime: 0, duration: 100, pause() {}, play: async () => { if (rejectPlay) throw new Error('autoplay'); }, removeAttribute() {}, src: '' };
   const react = { createContext: () => ({ Provider: 'provider' }), useContext() {}, useState: initial => { const index = cursor++; if (!(index in slots)) slots[index] = initial; return [slots[index], value => { slots[index] = typeof value === 'function' ? value(slots[index]) : value; }]; }, useRef: initial => { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; }, useCallback: fn => fn, useEffect: fn => { effects.push(fn); }, createElement: (type, properties, ...children) => { if (type === 'audio') { props = properties; properties.ref.current = element; } if (type === 'provider') api = properties.value; return { type, properties, children }; } };
   const { GlobalAudioProvider } = compile('../src/hooks/useGlobalAudio.tsx', { react, './useAuth': { useAuth: () => ({ user: { id: 'me' } }) }, './useFileCache': { useFileCache: () => ({ getCachedFile: cache }) }, sonner: { toast: { error: message => errors.push(message) } } }, { localStorage: { getItem: () => null, setItem() {} }, window: { addEventListener() {}, removeEventListener() {} }, URL: { createObjectURL: () => 'blob:cached', revokeObjectURL: url => revoked.push(url) }, setInterval: () => 1, clearInterval() {} });
   const render = () => { cursor = 0; GlobalAudioProvider({ children: null }); return api; }; render();
@@ -86,4 +86,20 @@ test('voice-note upload preserves the recorder MIME type and file extension', as
   await useVoiceMessage({ conversationId: 'room' }).sendVoiceMessage({ type: 'audio/mp4', size: 128 }, 10);
   assert.match(uploads[0].path, /\.m4a$/); assert.equal(uploads[0].options.contentType, 'audio/mp4');
   assert.match(writes[0].file_name, /\.m4a$/);
+});
+
+test('duration becomes available after metadata and survives temporary invalid media lengths',async()=>{
+  const h=audioHarness();
+  await h.render().play('https://example.org/test.webm','Clip');
+  h.element.duration=Infinity;
+  h.event('onLoadedMetadata');
+  assert.equal(h.render().audioState.duration,0);
+  h.element.duration=74.8;
+  h.event('onDurationChange');
+  assert.equal(h.render().audioState.duration,74.8);
+  h.element.duration=NaN;
+  h.element.currentTime=14;
+  h.event('onTimeUpdate');
+  assert.equal(h.render().audioState.duration,74.8);
+  assert.equal(h.render().audioState.currentTime,14);
 });

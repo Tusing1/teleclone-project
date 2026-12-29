@@ -57,7 +57,7 @@ export function Sidebar({
     {
       title: 'Study tools',
       items: [
-        { icon: Phone, label: 'Voice sessions', action: onOpenCallsInbox },
+        { icon: Phone, label: 'Call history', action: onOpenCallsInbox },
         { icon: Mic, label: 'Session recordings', action: onOpenRecordings },
         { icon: Download, label: 'Downloaded', action: onOpenDownloaded },
       ],

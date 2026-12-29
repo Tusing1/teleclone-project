@@ -1,3 +1,5 @@
+import { readKey, viewedPreview,applySeen,type Seen } from '@/lib/readReceipt';
+import type { ConversationWithDetails } from '@/types/chat';
 import type {Tables, TablesInsert, TablesUpdate} from '@/integrations/supabase/types';
 import { useEffect, useCallback, useMemo } from 'react';
 import { useInfiniteQuery, useQueryClient, InfiniteData } from '@tanstack/react-query';
@@ -164,21 +166,30 @@ export function useMessages(
     if(owner && slot && live && cacheEnabled && !waitingForKey) void saveRoom(owner,slot,live);
   },[owner,slot,live,cacheEnabled,waitingForKey]);
   const loading=!live && !cached.value && (cached.pending || (isPending && online));
-  const latest = live?.at(-1);
-  const incoming = latest && latest.sender_id !== user?.id ? latest.id : null;
+  const latest = messages.at(-1);
   useEffect(() => {
-    if (!online || !visible || !incoming || !owner || !history || threadId) return;
-    let stale = false;
+    if (!visible || !latest || !owner || !history || !conversationId || threadId || waitingForKey) return;
     const read = () => {
       if (document.visibilityState !== 'visible') return;
+      const key=['conversations',owner];
+      const chats=queryClient.getQueryData<ConversationWithDetails[]>(key);
+      const chat=chats?.find(c=>c.id===conversationId);
+      const id=viewedPreview(chat,latest);
+      if(!id)return;
+      const marker={[conversationId]:id};
+      queryClient.setQueryData<Seen>(readKey(owner),v=>({...v,...marker}));
+      queryClient.setQueryData<ConversationWithDetails[]>(key,rows=>rows && applySeen(rows,marker));
+      // Server time is the read boundary. Never advance it based on an old offline page.
+      if (!online || !live || latest.id!==live.at(-1)?.id) return;
       void supabase.rpc('study_inbox_change',{chats:history.split(','),operation:'read'}).then(({error}) => {
-        if (!stale && !error) void queryClient.invalidateQueries({ queryKey:['conversations',owner] });
+        if(queryClient.getQueryData<Seen>(readKey(owner))?.[conversationId]!==id)return;
+        if (!error) void queryClient.invalidateQueries({ queryKey:key });
       });
     };
     read();
     document.addEventListener('visibilitychange',read);
-    return () => { stale = true; document.removeEventListener('visibilitychange',read); };
-  },[incoming,history,threadId,owner,visible,queryClient,online]);
+    return () => document.removeEventListener('visibilitychange',read);
+  },[latest,history,conversationId,threadId,owner,visible,queryClient,online,live,waitingForKey]);
 
   useEffect(() => {
     if (!linkedDiscussionId) return;

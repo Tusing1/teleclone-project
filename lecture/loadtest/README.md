@@ -1,8 +1,16 @@
-# StudyGram 1.8.2 lecture capacity
+# StudyGram lecture capacity
+
+## 1.9.0 update checks
+
+The new wait-for-change test used the actual TypeScript client and Worker with synthetic sign-in and media services. Set WATCH=1 to run this test in clients.mjs and runtime.cjs. All six app scenarios passed. The shared-address run with 300 students plus the teacher made 602 simulated backend checks over a quiet 20.099-second wait. A question change then woke the clients and forced them to reauthorize. The earlier six-second schedule with three requests per participant projected 3,010 checks over 20 seconds on average. The reduction for this quiet period is about 80%. Activity, latency and background timers change actual usage.
+
+The local workerd and SQLite run also woke listeners at 25, 100 and 300 students. One additional connection was reserved for the teacher so the local load driver could issue a classroom action while all students were waiting. See [update measurements](update-checks.json). The audio measurements below remain the previous release’s separate transport test.
+
+## 1.8.2 baseline
 
 All runs used synthetic participants on one PC. The teacher is additional. The three-speaker case includes two of the students on stage. No real accounts, remote media service, notifications or microphones were used for the load tests. The app still defaults to regular WebRTC calls with Metered TURN available. The opt-in live lecture pilot stays at 12 total seats and 15 minutes.
 
-## Results
+### Results
 
 | Students | Joined on one IP | Joined on separate IPs | Shared p95 | Separate p95 | Shared p95 under delay | One speaker, packets | Three speakers, packets |
 |---:|---:|---:|---:|---:|---:|---:|---:|
@@ -20,7 +28,7 @@ See [measurements](results.json). Each timing is the 95th percentile among parti
 
 A separate matching Worker-only benchmark compares 9b23b5f and the update. Both use a test-only 301-seat limit, 12 ms simulated media delay, status → join → listen → answer, then one sync. The new client requests version 2 snapshots. On a single shared IP, the old limiter blocked completion for every student at both 100 and 300 in the simultaneous burst. The updated version admitted everyone. At 300 on separate IPs the p95 join time fell from 15,443 to 961 ms. Cumulative serialized storage writes fell from 140,374,380 to 661,261 characters and responses from 25,914,482 to 563,401. These are application-level measurements, excluding protocol costs.
 
-The local tests do not establish internet performance, production capacity, billing, reliability across mobile handoffs or long sessions. At 301 participants, permission checks alone would generate roughly 9,030 backend requests per minute during steady six-second polling. Address this before raising limits. Use an isolated remote pilot and measure first sound, dropouts, permission changes and cost with representative networks.
+The local tests do not establish internet performance, production capacity, billing, reliability across mobile handoffs or long sessions. Before the 1.9.0 optimization, 301 participants generated a projected 9,030 backend requests per minute under steady six-second polling. Use an isolated remote pilot and measure first sound, dropouts, permission changes and cost with representative networks.
 
 ## Reproduction
 

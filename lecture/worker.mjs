@@ -36,11 +36,10 @@ async function authorize(request, env, input) {
   const { id } = await get('/auth/v1/user');
   check(uuid.test(id));
   check((await env.ACCESS.limit({key: 'user:' + id})).success, 429, 'Try again in a minute');
-  const [membership, rooms] = await Promise.all([
-    get('/rest/v1/conversation_participants?select=role&conversation_id=eq.' + input.room + '&user_id=eq.' + id),
-    get('/rest/v1/conversations?select=type&id=eq.' + input.room),
-  ]);
-  check(membership.length === 1 && ['group','channel'].includes(rooms[0]?.type));
+  // Use the existing membership FK and the caller's RLS policies. Do not
+  // cache a role, membership or JWT across requests.
+  const membership=await get('/rest/v1/conversation_participants?select=role,conversations!inner(type)&conversation_id=eq.' + input.room + '&user_id=eq.' + id);
+  check(membership.length === 1 && ['group','channel'].includes(membership[0]?.conversations?.type));
   const host = id === env.HOST_ID && ['admin','owner'].includes(membership[0].role);
   let name;
   if (input.action === 'join' || input.action === 'start') {
@@ -96,6 +95,7 @@ export class Lecture {
     this.inFlight = new Set();
     this.mediaSlots = 0;
     this.waiters = [];
+    this.observers=new Map();
   }
   // The simulation overrides this getter in a local subclass only. No request,
   // user claim or environment variable can raise the production limit.
@@ -104,7 +104,13 @@ export class Lecture {
   // Serialize local changes, never a remote audio handshake. Reload persisted
   // data after a storage failure rather than serving a half-written snapshot.
   run(fn) {
-    const work = this.tail.then(fn);
+    const work = this.tail.then(async()=>{
+      const prior=this.room?.revision;
+      try { return await fn(); }
+      finally {
+        if(prior!==this.room?.revision)for(const wake of [...this.observers.values()])wake(true);
+      }
+    });
     this.tail = work.catch(error => {
       if (!(error instanceof Fault)) { this.room=undefined; this.nextAlarm=Infinity; }
     });
@@ -281,8 +287,25 @@ export class Lecture {
     return {seat:me.seat,teacher:r.teacher,until:r.until,media,questions:r.questions,
       people,total:r.people.length,revision:r.revision};
   }
+  // The long wait runs outside the room's mutation queue. It can only
+  // report that a revision changed. Fetching any new state requires fresh auth.
+  watch(snapshot) {
+    const {seat,revision}=snapshot;
+    if(this.room?.revision!==revision)return {refresh:true};
+    this.observers.get(seat)?.(true);
+    return new Promise(resolve=>{
+      const wake=refresh=>{
+        clearTimeout(timer);
+        this.observers.delete(seat);
+        resolve(refresh ? {refresh:true} : snapshot);
+      };
+      const timer=setTimeout(()=>wake(false),Math.max(1,Math.min(20000,this.room.until-Date.now())));
+      this.observers.set(seat,wake);
+    });
+  }
   async execute(actor,input) {
     const result=await this.run(()=>this.prepare(actor,input));
+    if(input.action==='sync' && input.wait===true && result.unchanged)return this.watch(result);
     if (result.perform) {
       try { return await this.media(result.perform); }
       finally { this.inFlight.delete(result.key); }
