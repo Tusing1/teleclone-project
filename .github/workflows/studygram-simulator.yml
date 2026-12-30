@@ -1,0 +1,87 @@
+name: StudyGram iOS Simulator
+on:
+  push:
+    branches: [ios/studygram-2.1]
+    paths:
+      - '.github/workflows/studygram-simulator.yml'
+      - 'ios/**'
+      - 'src/**'
+      - 'capacitor.config.ts'
+permissions:
+  contents: read
+concurrency:
+  group: studygram-ios-simulator
+  cancel-in-progress: true
+jobs:
+  previews:
+    if: github.repository == 'Tusing1/teleclone-project' && github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare bundled mobile assets without a live account
+        env:
+          VITE_SUPABASE_URL: https://studygram.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: isolated-simulator
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run mobile:build
+          npx --no-install cap sync ios
+          node scripts/prepare-mobile.mjs --after-sync
+      - name: Compile the App scheme for the iOS Simulator
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" \
+            CODE_SIGNING_ALLOWED=NO build
+          test -s "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app/public/index.html"
+      - name: Boot iPhone and iPad and capture their signed-out screens
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/previews"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - "$RUNNER_TEMP/devices.json" > "$RUNNER_TEMP/selected" <<'PY'
+          import json, sys
+          devices=json.load(open(sys.argv[1]))["devices"]
+          for kind in ["iPhone","iPad"]:
+              choices=[(tuple(map(int,runtime.split("iOS-")[-1].split("-"))),device)
+                  for runtime,group in devices.items() if ".iOS-" in runtime
+                  for device in group if device["name"].startswith(kind)]
+              if not choices:
+                  raise SystemExit("No available "+kind+" simulator")
+              def rank(item):
+                  version,device=item
+                  title=device["name"]
+                  return version,("Pro" in title and "Max" not in title and "13-inch" not in title),title
+              version,device=max(choices,key=rank)
+              print(kind,device["udid"],device["name"],"iOS",".".join(map(str,version)))
+          PY
+          while read -r kind device model <&3; do
+            echo "Launching $model"
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl install "$device" "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app"
+            xcrun simctl launch "$device" com.studygram.app
+            sleep 14
+            for theme in light dark; do
+              xcrun simctl ui "$device" appearance "$theme"
+              sleep 3
+              xcrun simctl io "$device" screenshot "$RUNNER_TEMP/previews/$kind-$theme.png"
+            done
+            xcrun simctl terminate "$device" com.studygram.app
+            xcrun simctl shutdown "$device"
+          done 3< "$RUNNER_TEMP/selected"
+          for kind in iPhone iPad; do test -s "$RUNNER_TEMP/previews/$kind-light.png"; done
+      - name: Save only the signed-out Simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyGram-Simulator
+          path: ${{ runner.temp }}/previews/*.png
+          if-no-files-found: warn
+          retention-days: 3
