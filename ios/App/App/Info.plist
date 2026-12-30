@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Use Face ID to unlock your StudyGram chats when you enable app lock.</string>
+    <key>UIBackgroundModes</key>
+    <array><string>audio</string></array>
     <key>NSMicrophoneUsageDescription</key>
     <string>StudyGram uses your microphone for voice messages, live audio calls and the microphone check.</string>
     <key>NSCameraUsageDescription</key>

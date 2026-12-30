@@ -4,7 +4,7 @@ import {toast} from 'sonner';
 import {Clock3,AlarmClock,Send,Trash2} from 'lucide-react';
 import {useAuth} from '@/hooks/useAuth';
 import {dispatch,jobs,JOBS,manage,schedule,type Job} from '@/lib/outbox';
-import {android,device} from '@/lib/android';
+import {nativeDevice,device} from '@/lib/android';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
 
@@ -46,7 +46,7 @@ export function OutboxRunner(){
       }catch{ /* Private storage may be unavailable. Never fall back to plaintext. */ }
       finally{running=false;if(rerun && active){rerun=false;void tick();}}
     };
-    if(android)void jobs(owner).then(list=>{
+    if(nativeDevice)void jobs(owner).then(list=>{
       for(const item of list){
         if(active && item.kind==='reminder' && item.time>Date.now()){
           void device.reminder({owner,id:item.id,time:item.time}).catch(()=>{});
@@ -79,7 +79,7 @@ export function Agenda({chat}:{chat?:string}){
     try{
       const alarm=await schedule({owner:user.id,chat:chat||'personal',kind:'reminder',text:text.trim(),label:'Study reminder',time});
       setText('');
-      toast.success(alarm?'Reminder saved':'Saved in StudyGram. Enable Android alerts for background reminders.');
+      toast.success(alarm?'Reminder saved':'Saved in StudyGram. Enable notifications for background reminders.');
     }catch{toast.error('Could not save this reminder.');}finally{setBusy(false);}
   }
   return <section className="space-y-3">
@@ -87,7 +87,7 @@ export function Agenda({chat}:{chat?:string}){
     <input className="sg-field" placeholder="What do you want to study?" aria-label="Reminder" maxLength={240} value={text} onChange={e=>setText(e.target.value)}/>
     <input type="datetime-local" aria-label="Reminder time" className="sg-field" value={at} onChange={e=>setAt(e.target.value)}/>
     <Button className="w-full" disabled={busy||!text.trim()} onClick={add}>Add reminder</Button>
-    <p className="text-xs text-muted-foreground">{android?'Allow notifications for Android reminders. Battery saving may delay alerts.':'Reminders appear while this tab is open.'} Messages send on this device when StudyGram is open and online. Signing out clears drafts and pending items.</p>
+    <p className="text-xs text-muted-foreground">{nativeDevice?'Allow notifications for study reminders. Battery saving may delay alerts.':'Reminders appear while this tab is open.'} Messages send on this device when StudyGram is open and online. Signing out clears drafts and pending items.</p>
     <h3 className="border-t pt-4 font-semibold">Pending · {list.length}</h3>
     {list.map(j=><div key={j.id} className="rounded-2xl bg-secondary p-3 text-sm">
       <div className="flex items-center gap-2 text-primary">{j.kind==='text'?<Send size={16}/>:<AlarmClock size={16}/>}<strong className="truncate">{j.label}</strong>

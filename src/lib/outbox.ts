@@ -1,7 +1,7 @@
 import {supabase} from '@/integrations/supabase/client';
 import {encryptForAccount} from './encryptionSession';
 import {readNote,writeNote,noteIds} from './localNotes';
-import {android,device} from './android';
+import {nativeDevice,device} from './android';
 
 export type Job={id:string;owner:string;chat:string;label:string;text:string;time:number;
   kind:'reminder'|'text';roomType?:string;peer?:string;reply?:string;failed?:string;attempts?:number;retryAt?:number};
@@ -65,7 +65,7 @@ export async function schedule(input:Omit<Job,'id'>){
   if(!input.owner || !input.text.trim() || !Number.isFinite(input.time))throw new Error('Check your text and time.');
   const job={...input,id:crypto.randomUUID()};
   await writeNote(job.owner,slot(job),job);
-  if(android && job.kind==='reminder'){
+  if(nativeDevice && job.kind==='reminder'){
     try {await device.reminder({owner:job.owner,id:job.id,time:job.time});}
     catch {changed();return false;}
   }
@@ -76,7 +76,7 @@ export async function manage(job:Job,action:'cancel'|'retry'){
   return locked(chatLock(job),async()=>{
     const saved=await readNote<Job>(job.owner,slot(job));
     if(!saved)return;
-    if(android && saved.kind==='reminder')await device.reminder({owner:job.owner,id:job.id,time:0});
+    if(nativeDevice && saved.kind==='reminder')await device.reminder({owner:job.owner,id:job.id,time:0});
     await writeNote(job.owner,slot(job),action==='cancel'?null:{...saved,failed:undefined,attempts:0,retryAt:0});
     changed();
   });

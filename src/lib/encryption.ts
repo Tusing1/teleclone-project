@@ -4,7 +4,7 @@
  */
 
 import { get, set, del } from 'idb-keyval';
-import {android,device} from './android';
+import {android,ios,device} from './android';
 
 const PRIVATE_KEY_STORAGE_KEY = 'e2ee_private_key';
 const KEY_ALGORITHM = { name: 'ECDH', namedCurve: 'P-256' };
@@ -138,16 +138,18 @@ export const decryptMessage = async (
 // Link a secondary device only to the exact primary it was enrolled against.
 export const deviceAnchor = (id:string) => get<string>('sg-device-anchor-' + id);
 export const setDeviceAnchor = (id:string,primary:string) => set('sg-device-anchor-' + id,publicKeyIdentity(primary));
-type Wrapped = { version: 'android-v1'; wrapped: string };
+const deviceVault = android ? 'android-v1' : ios ? 'ios-v1' : undefined;
+type Wrapped = { version: 'android-v1'|'ios-v1'; wrapped: string };
 const wrap = async (scope:string, input:string):Promise<Wrapped> => {
+  if(!deviceVault) throw new Error('No device vault.');
   const {output}=await device.protectChatKey({scope,input,opening:false});
-  const protectedKey:Wrapped={version:'android-v1',wrapped:output};
+  const protectedKey:Wrapped={version:deviceVault,wrapped:output};
   // Verify before the atomic IndexedDB replacement, never discard an unreadable key.
   if(!output || await unwrap(scope,protectedKey)!==input) throw new Error('Could not verify protected chat key.');
   return protectedKey;
 };
 const unwrap = async (scope:string, value:Wrapped) => {
-  if(!android || value?.version!=='android-v1' || !value.wrapped)throw new Error('Unable to open this device key.');
+  if(!deviceVault || value?.version!==deviceVault || !value.wrapped)throw new Error('Unable to open this device key.');
   return (await device.protectChatKey({scope,input:value.wrapped,opening:true})).output;
 };
 export async function historyKeys(id:string):Promise<CryptoKey[]> {
@@ -158,7 +160,7 @@ export async function historyKeys(id:string):Promise<CryptoKey[]> {
     const entries:string[]=JSON.parse(await unwrap(scope,data));
     return Promise.all(entries.map(importPrivateKey));
   }
-  if(android && data.length){
+  if(deviceVault && data.length){
     try { await set(slot,await wrap(scope,JSON.stringify(await Promise.all(data.map(exportPrivateKey))))); }
     catch { /* Leave all existing history readable and retry on next launch. */ }
   }
@@ -169,12 +171,12 @@ export async function addHistoryKey(id:string,key:CryptoKey) {
   const identity = publicKeyIdentity(await publicKeyFromPrivate(key));
   for (const k of keys) if (identity === publicKeyIdentity(await publicKeyFromPrivate(k))) return;
   const next=[...keys,key];
-  await set('sg-history-'+id,android?await wrap('history:'+id,JSON.stringify(await Promise.all(next.map(exportPrivateKey)))):next);
+  await set('sg-history-'+id,deviceVault?await wrap('history:'+id,JSON.stringify(await Promise.all(next.map(exportPrivateKey)))):next);
 }
 
 export const storePrivateKey = async (userId: string, privateKey: CryptoKey): Promise<void> => {
   const exportedKey = await exportPrivateKey(privateKey);
-  await set(PRIVATE_KEY_STORAGE_KEY+'_'+userId, android ? await wrap('current:'+userId,exportedKey) : exportedKey);
+  await set(PRIVATE_KEY_STORAGE_KEY+'_'+userId, deviceVault ? await wrap('current:'+userId,exportedKey) : exportedKey);
 };
 
 export const getStoredPrivateKey = async (userId: string): Promise<CryptoKey | null> => {
@@ -183,7 +185,7 @@ export const getStoredPrivateKey = async (userId: string): Promise<CryptoKey | n
   if(existing==null)return null;
   if(typeof existing!=='string')return importPrivateKey(await unwrap('current:'+userId,existing));
   const key=await importPrivateKey(existing);
-  if(android){
+  if(deviceVault){
     try {
       const protectedKey=await wrap('current:'+userId,existing);
       if(await get(slot)===existing)await set(slot,protectedKey);

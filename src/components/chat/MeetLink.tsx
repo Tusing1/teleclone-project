@@ -1,6 +1,6 @@
 import { Video, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
-import { android, device } from '@/lib/android';
+import { nativeDevice, device } from '@/lib/android';
 import { hasActiveCall } from '@/lib/callActivity';
 import { googleMeetUrl } from '@/lib/messageLinks';
 
@@ -18,7 +18,7 @@ export function MeetLink({ url }: { url: string }) {
         toast('Leave your StudyGram audio session before opening Google Meet.');
         return;
       }
-      if (android) {
+      if (nativeDevice) {
         event.preventDefault();
         void device.openMeet({ code }).catch(() => toast.error('Couldn’t open Google Meet. Check your browser or Meet app.'));
       }

@@ -1,6 +1,6 @@
 import { fetchAttachment } from '@/lib/attachments';
 import {useEffect} from 'react';
-import {android,device} from '@/lib/android';
+import {nativeDevice,device} from '@/lib/android';
 import {useFileCache} from './useFileCache';
 import {useChatTools} from './useChatTools';
 import type {MessageWithSender} from '@/types/chat';
@@ -18,7 +18,7 @@ export function useAutoFiles(messages:MessageWithSender[],active:boolean){
   const {prefs}=useChatTools();
   const {isFileCached,cacheFile}=useFileCache();
   useEffect(()=>{
-    if(!android || !active || !prefs.automatic || prefs.saver || !navigator.onLine)return;
+    if(!nativeDevice || !active || !prefs.automatic || prefs.saver || !navigator.onLine)return;
     const abort=new AbortController();
     const run=async()=>{
       const origin=new URL(import.meta.env.VITE_SUPABASE_URL).origin;

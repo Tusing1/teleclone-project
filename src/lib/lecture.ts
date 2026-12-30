@@ -1,5 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
-import { android, device } from './android';
+import { nativeDevice, device } from './android';
 import { hasActiveCall, holdCallActivity } from './callActivity';
 
 const endpoint = 'https://studygram-lectures.juliustusing1.workers.dev/lecture';
@@ -93,7 +93,7 @@ export class LectureSession {
   }
   private service() {
     const listen = !this.microphone;
-    if (!android || this.stopped || listen === this.serviceMode) return;
+    if (!nativeDevice || this.stopped || listen === this.serviceMode) return;
     this.serviceMode = listen;
     void device.audio({ active: true, listen }).catch(() => {
       this.serviceMode = undefined;
@@ -307,7 +307,7 @@ export class LectureSession {
     this.microphone?.stop();
     this.peers.forEach(p=>{clearTimeout(p.timer);p.pc.close();});
     this.peers.clear();
-    if (android && this.serviceMode !== undefined) void device.audio({active:false}).catch(()=>{});
+    if (nativeDevice && this.serviceMode !== undefined) void device.audio({active:false}).catch(()=>{});
     this.release?.();
     if (this.state && notifyServer) void this.depart(this.state.seat);
     if (!quiet) this.ended(message);

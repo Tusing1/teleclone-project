@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { android, device } from '@/lib/android';
+import { nativeDevice, device } from '@/lib/android';
 import { useReaderSlot } from '@/lib/readerSlot';
 import { holdCallActivity } from '@/lib/callActivity';
 import { AudioWaveform, ChevronDown, Circle, Hand, Loader2, Mic, MicOff, PhoneOff, Settings2, Square, Volume2, VolumeX } from 'lucide-react';
@@ -110,7 +110,7 @@ export function AudioSessionView(props: AudioSessionProps) {
     finally { actionLock.current = false; setPending(null); }
   }
   useEffect(() => {
-    if (!android || props.silent || !localStream) return;
+    if (!nativeDevice || props.silent || !localStream) return;
     const track = localStream.getAudioTracks().find(t=>t.readyState==='live');
     if (!track) return;
     const stop = () => void device.audio({active:false}).catch(()=>{});
@@ -123,7 +123,7 @@ export function AudioSessionView(props: AudioSessionProps) {
   const chooseOutput = (route:string) => device.output({route}).then(setOutput)
     .catch(()=>toast.error('Could not switch audio. Check your headset or choose another output.'));
   useEffect(()=>{
-    if (!android || props.silent) return;
+    if (!nativeDevice || props.silent) return;
     void chooseOutput(direct ? 'auto' : 'room');
     return ()=>{ void device.output({route:'reset'}).catch(()=>{}); };
   },[direct,props.silent]);
@@ -133,7 +133,7 @@ export function AudioSessionView(props: AudioSessionProps) {
     if (action === 'leave') void leave();
   };
   useEffect(()=>{
-    if (!android || props.silent) return;
+    if (!nativeDevice || props.silent) return;
     const sub=device.addListener('callControl',event=>handleControl.current(event.action));
     return ()=>{void sub.then(h=>h.remove());};
   },[props.silent]);
@@ -164,7 +164,7 @@ export function AudioSessionView(props: AudioSessionProps) {
           <p className="truncate text-[11px] text-white/80">{isRecording && 'REC · '}{connectionStatus === 'connected' ? duration : status} · {isMuted ? 'Mic off' : 'Mic on'}</p>
         </div>
         {deafened && <button className="sg-call-icon" aria-label="Hear audio" onClick={()=>setDeafened(false)}><VolumeX size={18}/></button>}
-        {android && output.options.length > 1 && <button type="button" className="min-h-11 rounded-full px-2 text-xs font-medium"
+        {nativeDevice && output.options.length > 1 && <button type="button" className="min-h-11 rounded-full px-2 text-xs font-medium"
           aria-label={'Audio output ' + output.route + ', switch output'}
           onClick={() => void chooseOutput(output.options[(output.options.indexOf(output.route)+1)%output.options.length])}>{output.route || 'Audio'}</button>}
         {props.onRaiseHand && <button type="button" disabled={!!pending} aria-label={props.handRaised ? 'Lower hand' : 'Raise hand'}
@@ -201,7 +201,7 @@ export function AudioSessionView(props: AudioSessionProps) {
         </main>
         <footer className="sg-call-footer">
           <p className="mb-4 text-center text-xs text-white/50" aria-live="polite">{isMuted ? 'Your microphone is off. Tap Unmute to speak.' : 'Your microphone is on. Others can hear you.'}</p>
-          {android && <div role="group" aria-label="Audio output" className="mb-3 flex max-w-full gap-1 overflow-x-auto rounded-full bg-white/10 p-1">
+          {nativeDevice && <div role="group" aria-label="Audio output" className="mb-3 flex max-w-full gap-1 overflow-x-auto rounded-full bg-white/10 p-1">
             {output.options.map(route => <button key={route} aria-pressed={route===output.route}
               className="min-h-10 shrink-0 rounded-full px-3 text-sm aria-pressed:bg-white aria-pressed:text-black"
               onClick={()=>void chooseOutput(route)}>{route}</button>)}

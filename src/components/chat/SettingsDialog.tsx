@@ -164,7 +164,7 @@ export function SettingsDialog({ startPlanner, open, onClose, onEditProfile, onO
               <option value={1}>1 GB</option><option value={5}>5 GB</option>
             </select>
             <p className="text-xs text-muted-foreground">{usedMB.toFixed(1)} MB used. Saved downloads have no app expiry. Automatic cache lasts up to six months. Only automatic copies are replaced when space is needed.</p>
-            <p className="text-xs text-muted-foreground">Lowering the limit won’t remove saved downloads. {isNative ? 'Android keeps offline files in private app storage. Clearing app data or uninstalling removes them.' : 'Clearing browser data or running out of site storage can remove downloads.'}</p>
+            <p className="text-xs text-muted-foreground">Lowering the limit won’t remove saved downloads. {isNative ? 'This device keeps offline files in private app storage. Clearing app data or uninstalling removes them.' : 'Clearing browser data or running out of site storage can remove downloads.'}</p>
             {!isNative && quotaMB !== null && quotaMB < budget * 1024 && <p className="text-xs text-amber-600">Your browser currently allows less than this limit ({Math.round(quotaMB)} MB total site quota).</p>}
             <Button variant="outline" className="w-full" onClick={onOpenDownloads}>View downloaded files</Button>
               <MoveDownloads/>

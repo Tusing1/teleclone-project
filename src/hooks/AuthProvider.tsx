@@ -1,7 +1,7 @@
 import { startNotes,forgetPending } from '@/lib/localNotes';
 import { clearRecent, startRecent } from '@/lib/recentChats';
 import { toast } from 'sonner';
-import { android, alerts, device } from '@/lib/android';
+import { nativeDevice, alerts, device } from '@/lib/android';
 import { disconnectDevice } from '@/lib/encryptionSession';
 import { publicOrigin } from '@/lib/mobile';
 import { useState, useEffect, useRef, ReactNode } from 'react';
@@ -20,11 +20,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [connected,setConnected]=useState(navigator.onLine);
   const marker='studygram:last-signed-in';
   const [lastOwner,setLastOwner]=useState<string|undefined>(()=>{
-    if(!android)return;
+    if(!nativeDevice)return;
     try{return localStorage.getItem(marker)||undefined;}catch{return;}
   });
   const remember=(id?:string)=>{
-    if(!android)return;
+    if(!nativeDevice)return;
     setLastOwner(id);
     try{if(id)localStorage.setItem(marker,id);else localStorage.removeItem(marker);}catch{ /* Local storage may be disabled. */ }
   };
@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (activeUser.current && activeUser.current!==next) {
           void clearRecent(activeUser.current);
           void forgetPending(activeUser.current).catch(()=>{});
-          if(android) void device.cancelReminders({owner:activeUser.current}).catch(()=>{});
+          if(nativeDevice) void device.cancelReminders({owner:activeUser.current}).catch(()=>{});
           queryClient.clear();
         }
         if(next){startRecent(next);startNotes(next);}

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {Copy,Link2,Share2} from 'lucide-react';
-import {android,device} from '@/lib/android';
+import {android,ios,device} from '@/lib/android';
 import {toast} from 'sonner';
 import {supabase} from '@/integrations/supabase/client';
 import {shortLink,profileCode} from '@/lib/profileLinks';
@@ -33,6 +33,7 @@ export function ProfileLinksDialog({open,onClose}:{open:boolean;onClose:()=>void
   async function share(copy:boolean){
     try{
       if(android){await device.shareProfile({code:code!,copy});if(copy)toast.success('Profile link copied')}
+      else if(ios){await device.shareLink({url,copy});if(copy)toast.success('Profile link copied')}
       else if(!copy && navigator.share)await navigator.share({title:'Connect on StudyGram',url});
       else {await navigator.clipboard.writeText(url);toast.success('Profile link copied');}
     }catch(e){if((e as Error).name!=='AbortError')toast.error('Select the link to copy it manually.');}
@@ -45,7 +46,7 @@ export function ProfileLinksDialog({open,onClose}:{open:boolean;onClose:()=>void
         <Input readOnly className="select-text font-mono text-sm" aria-label="Your profile link" onFocus={e=>e.target.select()} onClick={e=>e.currentTarget.select()} value={url}/>
         <p className="text-xs text-muted-foreground">Tap the link to select it for manual copying.</p>
         <div className="flex gap-2"><Button className="flex-1" onClick={()=>share(true)}><Copy/>Copy link</Button>
-        {(android||typeof navigator.share==='function')&&<Button variant="secondary" onClick={()=>share(false)}><Share2/>Share</Button>}</div>
+        {(android||ios||typeof navigator.share==='function')&&<Button variant="secondary" onClick={()=>share(false)}><Share2/>Share</Button>}</div>
         <div className="flex justify-between"><Button variant="ghost" onClick={()=>manage('rotate')}>Replace link</Button>
         <Button variant="ghost" className="text-destructive" onClick={()=>manage('revoke')}>Turn off link</Button></div>
       </div>:<Button onClick={()=>manage('create')}>Create my link</Button>}

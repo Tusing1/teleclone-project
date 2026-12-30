@@ -23,7 +23,7 @@ const HelpSupport = lazy(() => import("./pages/HelpSupport"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 import NotFound from "./pages/NotFound";
 import { AndroidPlayer } from './components/chat/AndroidPlayer';
-import { android } from './lib/android';
+import { nativeDevice } from './lib/android';
 import { AndroidEvents } from './components/chat/AndroidEvents';
 import { IncomingCallListener } from "@/components/chat/IncomingCallListener";
 
@@ -56,11 +56,11 @@ const App = () => (
             <Toaster />
             <Sonner />
             <BrowserRouter>
-              {android && <AndroidPlayer/>}
+              {nativeDevice && <AndroidPlayer/>}
               <LocalAccess>
               <OutboxRunner />
               <AndroidEvents />
-              {android&&<InvitationEvents/>}
+              {nativeDevice&&<InvitationEvents/>}
               <IncomingCallListener />
               <Suspense fallback={<LaunchScreen/>}>
               <Routes>

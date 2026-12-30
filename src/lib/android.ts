@@ -2,8 +2,12 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { supabase } from '@/integrations/supabase/client';
 
 export const android = Capacitor.getPlatform() === 'android';
+// Share only features that have matching iOS implementations. FCM stays Android-only.
+export const ios = Capacitor.getPlatform() === 'ios';
+export const nativeDevice = android || ios;
 export const device = registerPlugin<{
   protectChatKey(options:{scope:string; input:string; opening:boolean}):Promise<{output:string}>;
+  shareLink(options:{url:string;copy:boolean}):Promise<void>;
   openMeet(options:{code:string}):Promise<void>;
   onWifi():Promise<{allowed:boolean}>;
   appLock(options:{enabled?:boolean}):Promise<{enabled:boolean;available:boolean}>;

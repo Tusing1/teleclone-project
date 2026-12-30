@@ -18,13 +18,13 @@ function roomService(){
   };
   return server;
 }
-function client(server,host){
+function client(server,host,platform='android'){
   const id=crypto.randomUUID();
   const log={leaves:0,captures:0,active:false,service:[],errors:[],ended:[],closed:0,stopped:0,peers:0,uploads:0};
   const api={};
   const modules={
     '@/integrations/supabase/client':{supabase:{auth:{getSession:()=>({data:{session:{user:{id},access_token:'test'}}})}}},
-    './android':{android:true,device:{audio:async value=>{log.service.push(value)}}},
+    './android':{android:platform==='android',ios:platform==='ios',nativeDevice:true,device:{audio:async value=>{log.service.push(value)}}},
     './callActivity':{hasActiveCall:()=>log.active,holdCallActivity:()=>{log.active=true;return ()=>{log.active=false}}}
   };
   class Peer {
@@ -59,8 +59,8 @@ function client(server,host){
   const app=new api.LectureSession(id,room,state=>log.state=state,msg=>log.ended.push(msg),msg=>log.errors.push(msg));
   return {app,log};
 }
-test('two simulated Android clients listen without mic, opt into speech, return to listening and end',async()=>{
-  const server=roomService(), teacher=client(server,true), student=client(server,false);
+for(const platform of ['android','ios']) test(`two simulated ${platform} clients listen without mic, opt into speech, return to listening and end`,async()=>{
+  const server=roomService(), teacher=client(server,true,platform), student=client(server,false,platform);
   await teacher.app.enter(true);
   assert.equal(teacher.log.uploads,1);
   await student.app.enter(false);

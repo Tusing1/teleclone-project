@@ -31,6 +31,8 @@ test('off by default, excludes untrusted origins and members without a valid acc
   const send=(origin,env)=>worker.fetch(new Request('https://pilot.invalid/lecture',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({room,action:'start'})}),env);
   assert.equal((await send('https://elsewhere.invalid',{})).status,403);
   assert.equal((await send('https://localhost',{})).status,503);
+  assert.equal((await send('capacitor://localhost',{})).status,503);
+  assert.equal((await send('capacitor://elsewhere.invalid',{})).status,403);
   assert.equal((await send('https://localhost',{HOST_ID:teacher.id,PUBLIC_KEY:'d',SFU_ID:'a',SFU_SECRET:'b',CAMPUS:{limit:()=>({success:true})},ACCESS:{limit:()=>({success:true})}})).status,401);
 });
 test('permission, seat isolation, invite consent, questions, revocation and silent teardown', async()=>{

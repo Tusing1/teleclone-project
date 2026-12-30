@@ -12,7 +12,7 @@ const encode=(part:Blob)=>new Promise<string>((resolve,reject)=>{
   reader.readAsDataURL(part);
 });
 
-export const nativeStore=Capacitor.getPlatform()==='android'?{
+export const nativeStore=['android','ios'].includes(Capacitor.getPlatform())?{
   async list(owner:string){return (await bridge.file({op:'list',owner})).files??[];},
   async info(owner:string,url:string){return (await bridge.file({op:'info',owner,url})).meta;},
   async remove(owner:string,url:string){await bridge.file({op:'remove',owner,url});},

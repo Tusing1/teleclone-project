@@ -1,5 +1,5 @@
 // Only this Worker can address SFU sessions. The client sees short-lived seat IDs.
-const origins = new Set(['https://studdybuddyapp.com', 'https://www.studdybuddyapp.com', 'https://localhost']);
+const origins = new Set(['https://studdybuddyapp.com', 'https://www.studdybuddyapp.com', 'https://localhost', 'capacitor://localhost']);
 const backend = 'https://plhzfgfrlxywxaccewyh.supabase.co';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const maxSeats = 12, lifetime = 15 * 60000, grace = 90000;

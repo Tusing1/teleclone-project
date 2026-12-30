@@ -150,7 +150,7 @@ test('wrapped key moves between installations of one account without replacing e
   assert.equal(h.insertCount(),2);
 });
 
-test('Android key migration keeps both originals until a successful vault read-back', async () => {
+for (const platform of ['android','ios']) test(platform+' key migration keeps both originals until a successful vault read-back', async () => {
   const local = new Map();
   let fail = true;
   const vault = new Map();
@@ -158,7 +158,7 @@ test('Android key migration keeps both originals until a successful vault read-b
     if (!opening) { vault.set(scope,input); return {output:'wrapped'}; }
     return {output: fail ? 'wrong' : vault.get(scope)};
   } };
-  const lib = compile('../src/lib/encryption.ts', {'./android':{android:true,device}, 'idb-keyval':{
+  const lib = compile('../src/lib/encryption.ts', {'./android':{android:platform==='android',ios:platform==='ios',device}, 'idb-keyval':{
     get:async id=>local.get(id),set:async (id,val)=>local.set(id,val)
   }});
   const { privateKey } = await lib.generateKeyPair();
@@ -173,7 +173,7 @@ test('Android key migration keeps both originals until a successful vault read-b
   fail=false;
   await lib.getStoredPrivateKey('me');
   await lib.historyKeys('me');
-  for(const key of [slot,history])assert.equal(local.get(key).version,'android-v1');
+  for(const key of [slot,history])assert.equal(local.get(key).version,platform+'-v1');
   assert.equal(await lib.exportPrivateKey(await lib.getStoredPrivateKey('me')),raw);
   assert.equal(await lib.exportPrivateKey((await lib.historyKeys('me'))[0]),raw);
 });

@@ -1,5 +1,5 @@
 import { shortLink } from '@/lib/profileLinks';
-import {android,device} from '@/lib/android';
+import {android,ios,device} from '@/lib/android';
 import { useState, useEffect, useCallback } from 'react';
 import { Link2, Plus, Copy, Trash2, Users, Clock, UserX } from 'lucide-react';
 import {
@@ -146,6 +146,7 @@ export function ChannelInviteLinksDialog({
     setManual('');
     try {
       if(android)await device.shareProfile({code,invite:true,copy:true});
+      else if(ios)await device.shareLink({url:link,copy:true});
       else await navigator.clipboard.writeText(link);
       toast.success('Link copied to clipboard');
     } catch { setManual(link); }

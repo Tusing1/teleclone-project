@@ -5,7 +5,7 @@ import {ArrowLeft,ArrowRight,BookOpen,Check,ChevronDown,ChevronRight,Clipboard,C
 import {useNavigate} from 'react-router-dom';
 import {useAuth} from '@/hooks/useAuth';
 import {useFriendRequests} from '@/hooks/useFriendRequests';
-import {android,device} from '@/lib/android';
+import {android,ios,device} from '@/lib/android';
 import {handlePageDuringCall} from '@/lib/callNavigation';
 import {bank,defaults,connect,connectError,quizKey,type Quiz,type Config} from '@/lib/connect';
 import {shortLink,studyLink} from '@/lib/profileLinks';
@@ -73,6 +73,7 @@ export function ConnectHub({close,profile,requests,interests}:Props){
     const url=shortLink('quiz',quiz.code);
     try{
       if(android){await device.shareProfile({code:quiz.code,quiz:true,copy});if(copy)toast.success('Quiz link copied')}
+      else if(ios){await device.shareLink({url,copy});if(copy)toast.success('Quiz link copied')}
       else if(!copy&&navigator.share)await navigator.share({title:'Would we study well together?',url});
       else{await navigator.clipboard.writeText(url);toast.success('Quiz link copied')}
     }catch(e){if((e as Error).name!=='AbortError')toast.error('Select and copy the link manually.')}
@@ -157,7 +158,7 @@ export function ConnectHub({close,profile,requests,interests}:Props){
         <p>Signed-in guests with this link can see your username. Only new contacts can take the quiz. It expires {new Date(quiz.expires).toLocaleString()}.</p>
         <Input readOnly className="select-text font-mono text-sm" value={shortLink('quiz',quiz.code)} aria-label="Quiz link" onClick={e=>e.currentTarget.select()} onFocus={e=>e.target.select()}/>
         <p className="text-xs text-muted-foreground">Tap the link to select it for manual copying.</p>
-        <div className="flex gap-2"><Button className="flex-1" onClick={()=>share(true)}><Copy/>Copy link</Button>{(android||typeof navigator.share==='function')&&<Button onClick={()=>share(false)}><Share2/>Share</Button>}</div>
+        <div className="flex gap-2"><Button className="flex-1" onClick={()=>share(true)}><Copy/>Copy link</Button>{(android||ios||typeof navigator.share==='function')&&<Button onClick={()=>share(false)}><Share2/>Share</Button>}</div>
         <Button className="w-full" variant="outline" onClick={edit}><PenLine/>Edit quiz</Button>
         <Button className="w-full text-destructive" variant="ghost" disabled={busy} onClick={()=>update(true)}>Turn off link</Button>
       </>}
