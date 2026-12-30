@@ -14,7 +14,6 @@ export function envelope(email:string,code:string){
   if(!validEmail(email))throw Error('Invalid mail parameters');
   return {
     from:{name:'StudyGram',address:mailbox},to:[{address:email,name:''}],
-    subject:'Your StudyGram password reset code',
     ...resetMessage(code),
   };
 }

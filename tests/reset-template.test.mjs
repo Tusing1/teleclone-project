@@ -6,14 +6,15 @@ import ts from 'typescript';
 
 // Load only local functions. No credentials, external modules or network.
 const local = {};
-for (const name of ['art', 'template', 'sender']) {
+for (const name of ['../_shared/mailArt', '../_shared/studyGramMail', 'template', 'sender']) {
   const source = readFileSync(new URL('../supabase/functions/request-password-code/'+name+'.ts',import.meta.url),'utf8');
   const {outputText} = ts.transpileModule(source,{compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
   }});
   const exports = {};
   vm.runInNewContext(outputText,{exports,require:id=>local[id] ?? {}});
-  local['./'+name+'.ts'] = exports;
+  local['./'+name.split('/').pop()+'.ts'] = exports;
+  local[name+'.ts'] = exports;
 }
 const {envelope} = local['./sender.ts'];
 const address = 'reader+test@example.invalid';
@@ -65,4 +66,25 @@ test('recipient and numeric code validation precede rendering',()=>{
   for (const bad of ['12345','12345678901','12 3456','<i>4356','000000\n','12345a']) {
     assert.throws(()=>envelope(address,bad));
   }
+});
+
+test('new app emails share the artwork, fallback, safe text fields and authorised actions',()=>{
+  const {studyGramMail}=local['./studyGramMail.ts'];
+  const sample={
+    subject:'Welcome to StudyGram',
+    headline:['Welcome to','StudyGram'],
+    preview:'Your space for study groups',
+    intro:'Hello <img src=x> & welcome.',
+    detail:'Open your inbox to get started.',
+    footer:['Need help?', 'Reach us from Settings.'],
+  };
+  const note=studyGramMail({...sample,action:'open'});
+  assert.equal(note.attachments.length,2);
+  assert.ok(note.html.includes('Hello &lt;img src=x&gt; &amp; welcome.'));
+  assert.ok(note.html.includes('href="https://studdybuddyapp.com/"'));
+  assert.ok(note.text.includes('https://studdybuddyapp.com/'));
+  assert.doesNotMatch(note.html,/One-time code|Reset your|<img src=x>/);
+  assert.doesNotMatch(studyGramMail({...sample,action:'https://example.invalid'}).html,/href=/);
+  assert.throws(()=>studyGramMail({...sample,subject:'hi\r\nBcc: target'}));
+  assert.throws(()=>studyGramMail({...sample,code:'001122',action:'open'}));
 });

@@ -233,7 +233,8 @@ test('email gateway stays disabled until configured and isolates and throttles c
  const calls=[],pending=[];
  const worker=compile('../worker/index.ts',{}, {fetch:async(url,init)=>{calls.push({url,init});return new Response(null,{status:202})}}).default;
  const allow={limit:async()=>({success:true})},deny={limit:async()=>({success:false})};
- const env={TITAN_GATE:'server-test',RESET_NETWORK:allow,RESET_EMAIL:allow,RESET_ALL:allow};
+ const quota={prepare(){return {bind(){return this}}},async batch(){return [{},{meta:{changes:1}}]}};
+ const env={TITAN_GATE:'server-test',MAIL_QUOTA:quota,RESET_NETWORK:allow,RESET_EMAIL:allow,RESET_ALL:allow};
  const home='https://studdybuddyapp.com',mail='Student+test@invalid.example';
  const send=async(custom={},origin=home,email=mail)=>{
    const body=JSON.stringify({email});
@@ -243,6 +244,8 @@ test('email gateway stays disabled until configured and isolates and throttles c
    return worker.fetch(req,{...env,...custom},{waitUntil:p=>pending.push(p)});
  };
  assert.equal((await send({TITAN_GATE:undefined})).status,404);
+ assert.equal((await send({MAIL_QUOTA:undefined})).status,404);
+ assert.equal((await send({MAIL_QUOTA:{...quota,batch:async()=>{throw Error('offline')}}})).status,503);
  assert.equal((await send({},'https://other.invalid')).status,403);
  assert.equal((await send({},home,'x@test.com,extra@test.com')).status,400);
  for(const k of ['RESET_NETWORK','RESET_EMAIL','RESET_ALL'])assert.equal((await send({[k]:deny})).status,429);
