@@ -1,3 +1,4 @@
+import {resetMessage} from './template.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.87.1';
 import nodemailer from 'npm:nodemailer@11.4.1';
 
@@ -10,13 +11,11 @@ export function validEmail(value:unknown):value is string{
   return typeof value==='string' && value.length<=254 && /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value);
 }
 export function envelope(email:string,code:string){
-  if(!validEmail(email)||!/^\d{6,10}$/.test(code))throw Error('Invalid mail parameters');
+  if(!validEmail(email))throw Error('Invalid mail parameters');
   return {
     from:{name:'StudyGram',address:mailbox},to:[{address:email,name:''}],
     subject:'Your StudyGram password reset code',
-    text:['Enter this code on the StudyGram password reset page:',code,'',
-      'Use only the newest code. Keep it private, even from StudyGram support.',
-      'If you did not request this, ignore this email. Your password has not changed.'].join('\n'),
+    ...resetMessage(code),
   };
 }
 export async function sendCode(email:string,password:string){
