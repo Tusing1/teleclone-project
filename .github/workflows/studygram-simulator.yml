@@ -15,7 +15,8 @@ concurrency:
 jobs:
   previews:
     if: github.repository == 'Tusing1/teleclone-project' && github.event.repository.private == false
-    runs-on: macos-15
+    # Use GitHub's standard Intel pool to avoid ARM64 capacity delays.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +50,7 @@ jobs:
           xcodebuild -version
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" \
-            CODE_SIGNING_ALLOWED=NO build
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
           test -s "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app/public/index.html"
       - name: Boot iPhone and iPad and capture their signed-out screens
         timeout-minutes: 10
