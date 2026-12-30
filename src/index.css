@@ -328,3 +328,61 @@
   font-size:16px;
 }
 .sg-field:focus-visible { outline:2px solid hsl(var(--primary)); outline-offset:1px; }
+
+/* StudyGram 2.1. One conversation tree holds the session at every width. */
+:root { --sg-list:clamp(300px,32vw,378px); --sg-shelf:0px; }
+.sg-conversation { display:flex; min-width:0; height:100%; }
+.sg-materials { display:none; }
+.sg-follow { display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 14px; background:hsl(var(--primary) / .12); color:hsl(var(--primary)); font-size:13px; }
+.sg-follow b { flex-shrink:0; }
+@media(min-width:768px){
+  .study-workspace .sg-inbox {width:var(--sg-list);}
+  .sg-conversation > div {background-image:radial-gradient(hsl(var(--primary) / .065) .9px,transparent 1px);background-size:19px 19px}
+  .sg-connect[role=dialog] {left:calc((100vw + var(--sg-list))/2);width:min(448px,calc(100vw - var(--sg-list) - 24px))}
+  .sg-pdf-reader[role=dialog][data-docked=true] {
+    width:calc(100vw - var(--sg-list) - var(--sg-shelf));
+    left:calc((100vw + var(--sg-list) - var(--sg-shelf)) / 2);
+    box-shadow:none;border-radius:0;
+  }
+}
+@media(min-width:1150px){
+  :root {--sg-shelf:clamp(270px,22vw,336px)}
+  .sg-conversation > div {padding-right:var(--sg-shelf)}
+  .sg-materials {display:block;position:absolute;right:0;top:0;bottom:0;width:var(--sg-shelf);padding:20px 16px;overflow:auto;background:hsl(var(--background));border-left:1px solid hsl(var(--border));scrollbar-width:thin}
+  .sg-materials h2 {font-weight:750;letter-spacing:-.04em;font-size:19px;margin:0 0 20px}
+  .sg-materials h3 {font-weight:650;font-size:14px;margin:24px 0 10px}
+  .sg-shelf-art {padding:12px 14px 19px;border-radius:21px;background:linear-gradient(125deg,#e2daff,#b39dff);color:#231942;text-align:center;font-size:16px}
+  .sg-shelf-art span{font-size:12px}
+  .sg-file-list{background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:19px;overflow:hidden}
+  .sg-file-list p{font-size:13px;padding:15px;color:hsl(var(--muted-foreground))}
+  .sg-file-list button{display:flex;gap:10px;width:100%;align-items:center;color:hsl(var(--primary));min-height:54px;text-align:left;font-size:14px;padding:11px}
+  .sg-file-list button:hover{background:hsl(var(--accent))}
+  .sg-file-list button+button{border-top:1px solid hsl(var(--border))}
+  .sg-file-list button>svg:first-child{height:34px;width:34px;padding:8px;border-radius:12px;background:hsl(var(--primary) / .12);flex-shrink:0}
+  .sg-file-list button>svg:last-child{width:15px;color:hsl(var(--muted-foreground));flex-shrink:0}
+  .sg-file-list span{flex:1;min-width:0}
+  .sg-file-list b,.sg-file-list small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sg-file-list b{color:hsl(var(--foreground));font-weight:620}
+  .sg-file-list small{color:hsl(var(--muted-foreground));font-size:12px;margin-top:3px}
+  .sg-pdf-reader[role=dialog][data-study=true][data-docked=true] {width:calc(100vw - var(--sg-list));left:calc((100vw + var(--sg-list))/2)}
+}
+@media(min-width:1000px){
+ .sg-pdf-reader[data-study=true]:has(.sg-page-notes) {padding-right:clamp(268px,22vw,344px)}
+ .sg-pdf-reader[data-study=true] .sg-page-notes {position:absolute;right:0;top:0;bottom:0;width:clamp(268px,22vw,344px);max-height:none;background:hsl(var(--card));border-left:1px solid hsl(var(--border));padding-top:62px}
+ .sg-pdf-reader[data-study=true] textarea {width:100%;min-height:200px;margin-top:12px;resize:vertical;font-size:15px}
+}
+@media(max-height:550px){
+ .sg-pdf-reader[role=dialog]>header {min-height:44px}
+ .sg-pdf-reader[role=dialog] footer {padding-block:0}
+}
+
+
+.sg-pdf-reader[role=dialog][data-clean=true]>header{position:absolute;top:-200px;height:1px;min-height:0;overflow:hidden;pointer-events:none}
+.sg-pdf-reader[role=dialog][data-clean=true]>header button{visibility:hidden}
+.sg-pdf-reader[role=dialog][data-clean=true]>button:not(.sg-reader-tools){background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:999px;right:10px;padding:8px;z-index:3}
+.sg-pdf-reader[role=dialog][data-clean=true] .sg-reader-tools{position:absolute;z-index:4;top:auto;right:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;white-space:nowrap;min-height:40px;padding:8px 16px;font-size:13px;font-weight:600;color:white;background:rgba(24,22,43,.84);border-radius:32px;box-shadow:0 5px 18px #16133220}
+.sg-pdf-reader[role=dialog][data-clean=true] .sg-reader-tools span{color:#d0c6ff}
+.sg-pdf-reader[role=dialog][data-clean=true] .react-pdf__Document{padding-bottom:52px}
+.sg-pdf-reader[role=dialog][data-clean=true]>div:has(>.react-pdf__Document){padding-block:0}
+
+.sg-pdf-reader[role=dialog][data-clean=true]>.sg-reader-call:not(:empty){padding-right:58px;min-height:58px;background:hsl(var(--background))}

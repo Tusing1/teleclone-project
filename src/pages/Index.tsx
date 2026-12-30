@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useConversations } from '@/hooks/useConversations';
+import {useRequestUpdates} from '@/hooks/useRequestUpdates';
 import { useFriendRequests } from '@/hooks/useFriendRequests';
 import { useNotificationSound } from '@/hooks/useNotificationSound';
 import { ConversationList } from '@/components/chat/ConversationList';
@@ -86,6 +87,11 @@ export default function Index() {
   const [pilot, setPilot] = useState<{room:string;name:string}>();
   const [showCallsInbox, setShowCallsInbox] = useState(false);
   const [showFriendRequests, setShowFriendRequests] = useState(false);
+  useRequestUpdates(user?.id,connectOpen||showFriendRequests);
+  useEffect(()=>{
+    const id=user?.id;
+    if(id)void import('@/lib/resumeDownload').then(m=>m.pruneParts(id)).catch(()=>{});
+  },[user?.id]);
   const [showSettings, setShowSettings] = useState(false);
   const [showDownloaded, setShowDownloaded] = useState(false);
   const [showRecordings, setShowRecordings] = useState(false);
@@ -353,7 +359,7 @@ export default function Index() {
         {/* Conversation list */}
         <div
           className={cn(
-            'relative flex min-h-0 flex-col w-full md:w-[340px] lg:w-[380px] xl:w-[400px] md:border-r border-border flex-shrink-0 bg-card',
+            'sg-inbox relative flex min-h-0 flex-col w-full md:border-r border-border flex-shrink-0 bg-card',
             !showChatList && 'hidden md:flex'
           )}
         >
@@ -399,7 +405,7 @@ export default function Index() {
           {allConversations.filter(chat => chat.id === sessionId || (displayChat && !isDiscussionGroup && chat.id === selectedConversation?.id)).map(chat => (
             <div key={chat.id} className={chat.id === selectedConversation?.id ? 'h-full' : 'hidden'}>
               <Suspense fallback={null}>
-                <ChatView onLecture={() => setPilot({room:chat.id,name:chat.name || 'Lecture'})} conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
+                <ChatView onDownloads={()=>setShowDownloaded(true)} onSaved={handleOpenSavedMessages} onLecture={() => setPilot({room:chat.id,name:chat.name || 'Lecture'})} conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
                   onBack={() => setSelectedConversationId(null)}
                   onForwardMessage={handleForwardMessage}
                   onNavigateToDiscussion={(id,msg) => handleNavigateToDiscussion(id,chat,msg)}

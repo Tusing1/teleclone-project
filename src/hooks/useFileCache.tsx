@@ -111,13 +111,20 @@ export function useFileCache() {
         if (savedOffline && !cached.savedOffline) await cacheFile(url, cached.blob, name, true);
         return cached.blob;
       }
+      if(savedOffline&&owner){
+        const {resumeDownload,clearParts}=await import('@/lib/resumeDownload');
+        const blob=await resumeDownload(owner,url);
+        await cacheFile(url,blob,name,true);
+        await clearParts(owner,url);
+        return blob;
+      }
       const response = await fetchAttachment(url);
-      if (!response.ok) throw new Error('Download failed');
+      if (!response.ok||response.status===206) throw new Error('Download failed');
       const blob = await response.blob();
       await cacheFile(url, blob, name, savedOffline);
       return blob;
     } catch (error) { if (savedOffline) throw error; return null; }
-  }, [getCachedFile, cacheFile]);
+  }, [getCachedFile, cacheFile, owner]);
   const saveOffline = useCallback(async (url: string, name: string) => {
     const blob = await downloadAndCache(url, name, true);
     if (!blob) throw new Error('Could not save offline. Check your connection and available storage.');
@@ -128,24 +135,18 @@ export function useFileCache() {
     try {
       const cached = await getCachedFile(url);
       if (cached) { if(!cached.savedOffline)await cacheFile(url, cached.blob, name, true); onProgress(100); return cached.blob; }
-      const response = await fetchAttachment(url);
-      if (!response.ok) throw new Error('Download failed');
-      const length = Number(response.headers.get('content-length'));
-      if (!response.body || !length) {
-        const blob = await response.blob(); await cacheFile(url, blob, name, true); onProgress(100); return blob;
-      }
-      const reader = response.body.getReader(); const chunks: BlobPart[] = []; let received = 0;
-      while (true) {
-        const { done, value } = await reader.read(); if (done) break;
-        chunks.push(value as unknown as BlobPart); received += value.length; onProgress(Math.min(100, Math.round(received / length * 100)));
-      }
-      const blob = new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
-      await cacheFile(url, blob, name, true); return blob;
+      if(!owner)throw Error('Sign in to save files offline.');
+      const {resumeDownload,clearParts}=await import('@/lib/resumeDownload');
+      const blob=await resumeDownload(owner,url,onProgress);
+      await cacheFile(url,blob,name,true);
+      await clearParts(owner,url);
+      onProgress(100);return blob;
     } catch (error) { throw error instanceof Error ? error : new Error('Could not save offline.'); }
-  }, [getCachedFile, cacheFile]);
+  }, [getCachedFile, cacheFile, owner]);
   const isFileCached=useCallback(async(url:string)=>!!(await getFileInfo(url)),[getFileInfo]);
   const clearFileCache=useCallback((url:string)=>serialized(async()=>{
     await del(fileKey(url));
+    if(owner)await import('@/lib/resumeDownload').then(m=>m.clearParts(owner,url)).catch(()=>{});
     if(store && owner)await store.remove(owner,url);
     announce();
   }),[serialized,fileKey,store,owner]);
@@ -155,6 +156,7 @@ export function useFileCache() {
     announce();
   }),[serialized,fileKey,automaticFiles]);
   const clearAllCache=useCallback(()=>serialized(async()=>{
+    if(owner)await import('@/lib/resumeDownload').then(m=>m.clearParts(owner)).catch(()=>{});
     for(const file of await inventory()){
       await del(fileKey(file.url));
       if(store && owner)await store.remove(owner,file.url);

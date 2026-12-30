@@ -1,6 +1,15 @@
-# StudyGram Android 2.0.1 release notes
+# StudyGram Android 2.1.0 release notes
 
 This release is based on [teleclone-project](https://github.com/Tusing1/teleclone-project) and includes the Lovable Cloud update for automatic chat setup. Google Play submission is a separate step.
+
+## New in 2.1.0
+
+- PDFs open in a clean reading view. Tap Tools for search and zoom. Open Study Mode to bookmark a page, highlight an area or keep a private note. Notes and highlights stay on this device. Search works offline on text PDFs. Scanned images need a text layer.
+- During regular group and channel audio sessions, the host can select Share page in a class PDF. Students open the same file and choose Follow. A file identifier and page number travel over the class connection. Stop following to read independently. The separate Cloudflare lecture pilot is unchanged.
+- Tablets can keep the chat list beside a conversation or PDF. Larger desktop windows add class materials, live audio and access to saved items. Expand the reader for extra space.
+- Reopen Connect or the same quiz invitation on this device to resume unfinished work within 24 hours. Friend request updates use private real-time events with a periodic refresh if an event is missed.
+- Regular calls retry after an interruption using the existing session. A stalled incoming audio check also runs on direct calls. The app does not reopen a microphone for these retries.
+- Tap Save offline again after an interrupted download. Files up to 50 MiB can resume within 24 hours when the server confirms an unchanged file and supports partial downloads. Other files restart from the beginning.
 
 ## New in 2.0.1
 
@@ -188,8 +197,8 @@ The final preview also includes a session notice change and a media startup corr
 
 ## Installation and signing
 
-- StudyGram-2.0.1-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
-- StudyGram-2.0.1-play.aab uses com.studygram.app, version code 23, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
+- StudyGram-2.1.0-preview.apk is a debug-signed Android test installation with package com.studygram.app.preview. Install it over the prior preview to preserve local chat keys. Avoid using the original preview, which could request link metadata from the custom domain with a session token.
+- StudyGram-2.1.0-play.aab uses com.studygram.app, version code 24, minimum SDK 24 and target SDK 36. Its signature was checked with the new upload key, and bundletool validated the bundle. It is for Play testing after the security review. It cannot be installed directly by tapping it.
 - This is an installed Capacitor 8 app with the React interface bundled locally, Android Java services and an embedded WebView. It works without a browser installation. Live chat and sign-in require a network connection.
 - Preview and Play installations have separate local data. Under Settings → Chat history backup, create an encrypted backup on a device that already reads the chats. Save the encrypted backup and recovery code separately. On the new device, sign in to the same account and restore both. No support agent needs either one. Keep the original browser data and device.
 - The upload key is outside this archive in the Windows user folder under StudyGram-signing. Keep it private. Its generated password is encrypted for the current Windows user. The Backup-StudyGram.ps1 helper takes a new .p12 destination and interactively prompts for a separate password. Make and verify an independent encrypted backup before relying on the key. Copying only the Windows password file to another computer will not restore it. See [Play App Signing](https://developer.android.com/studio/publish/app-signing).

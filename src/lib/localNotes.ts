@@ -47,7 +47,7 @@ export function startNotes(owner:string) {signedOut.delete(owner);}
 export function forgetPending(owner:string,chat?:string) {
   if(!chat)signedOut.add(owner);
   return serial(async()=>{
-    const ids=(await keys(store)).filter(k=>['job','draft'].some(kind=>String(k).startsWith(owner+':'+kind+':'+(chat?chat+':':''))));
+    const ids=(await keys(store)).filter(k=>(!chat&&k===owner+':quiz-editor')||(chat?['job','draft']:['job','draft','quiz','quiz-editor']).some(kind=>String(k).startsWith(owner+':'+kind+':'+(chat?chat+':':''))));
     if(ids.length)await delMany(ids,store);
   });
 }

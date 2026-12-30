@@ -68,7 +68,10 @@ import {
 
 import { hasActiveCall } from '@/lib/callActivity';
 import { useCallActivity } from '@/hooks/useCallActivity';
+import {StudySpace} from './StudySpace';
+import {Workspace} from '@/hooks/useStudyPage';
 interface ChatViewProps {
+  onDownloads?:()=>void;onSaved?:()=>void;
   visible?: boolean;
   onLecture?: () => void;
   onSession?: (id:string, active:boolean) => void;
@@ -81,7 +84,7 @@ interface ChatViewProps {
 }
 
 export function ChatView({
-  visible = true, onSession, onLecture,
+  visible = true, onSession, onLecture, onDownloads, onSaved,
   conversation,
   onBack,
   onForwardMessage,
@@ -197,7 +200,7 @@ export function ChatView({
   // Live stream for channels
   const {
     activeStream,
-    participants: streamParticipants,
+    studyRoom, participants: streamParticipants,
     isInStream,
     localStream: useLiveStreamLocalStream,
     remoteStreams,
@@ -454,8 +457,10 @@ export function ChatView({
   }
 
   return (
+    <Workspace.Provider value={{room:isInStream?studyRoom:undefined,rail:true}}>
+    <div className="sg-conversation">
     <div className={cn(
-      "flex flex-col h-full min-h-0 relative overflow-clip bg-chat-bg text-foreground"
+      "flex flex-col min-w-0 flex-1 h-full min-h-0 relative overflow-clip bg-chat-bg text-foreground"
     )}>
       {isInCall && activeCall && !isChannel && (
       <Suspense fallback={<div role="status" className="flex h-full items-center justify-center bg-background text-muted-foreground">Opening session…</div>}><CallView
@@ -612,6 +617,9 @@ export function ChatView({
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      {visible&&<StudySpace title={displayName} messages={messages} live={!!activeStream} inClass={isInStream}
+        joining={isJoiningCall} action={()=>isInStream?setIsStreamMinimized(false):void handleJoinCall()}
+        saved={onSaved} downloads={onDownloads} hasOlder={hasOlder} older={showOlder} loading={loadingOlder}/>}
       {(isChannel || isGroup) && activeStream && !isInStream && (
         <div className="flex shrink-0 items-center gap-3 border-b bg-primary/5 px-4 py-2">
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-emerald-500 motion-safe:animate-pulse" />
@@ -909,6 +917,7 @@ export function ChatView({
           conversationId={conversation.id}
         />
       )}
-    </div>
+    </div></div>
+    </Workspace.Provider>
   );
 }

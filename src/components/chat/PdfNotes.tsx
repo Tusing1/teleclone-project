@@ -54,9 +54,9 @@ export function PdfToolbar({notes,page,root}:{notes:Notes;page:number;root:HTMLE
       </Button>
     </div>
     {notes.drawing && <p className="pb-1 text-center text-xs">Drag across text to highlight. Changes save automatically.</p>}
-    {notes.panel && <div className="mx-auto max-h-[32dvh] max-w-xl space-y-2 overflow-y-auto px-4 pb-3">
+    {notes.panel && <div className="sg-page-notes mx-auto max-h-[32dvh] max-w-xl space-y-2 overflow-y-auto px-4 pb-3">
       <label className="text-xs">Page {page} · Notes stay on this device
-        <textarea className="sg-field" value={here.note||''} placeholder="Write a revision note…" maxLength={6000} onChange={e=>notes.change(page,{note:e.target.value})}/>
+        <textarea onFocus={()=>notes.draw(false)} className="sg-field" value={here.note||''} placeholder="Write a revision note…" maxLength={6000} onChange={e=>notes.change(page,{note:e.target.value})}/>
       </label>
       {marked.map(([num,p])=><button key={num} className="block w-full truncate rounded-lg bg-secondary px-3 py-2 text-left text-sm" onClick={()=>{
         notes.toggle(false);

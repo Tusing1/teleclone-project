@@ -35,7 +35,8 @@ type FileRequest = { signal?: AbortSignal; metadata?: boolean; thumbnail?: boole
 export async function fetchAttachment(url: string, init?: RequestInit) {
   if (url.startsWith(legacyPrefix)) {
     await checkLegacy(url,init?.signal);
-    return fetch(url,{signal:init?.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+    const range=new Headers(init?.headers).get('Range');
+    return fetch(url,{headers:range?{Range:range}:undefined,signal:init?.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
   }
   if (!url.startsWith(prefix)) return fetch(url,init);
   const path = url.slice(prefix.length);

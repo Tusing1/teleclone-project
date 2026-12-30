@@ -1,3 +1,4 @@
+import {resumeQuiz,rememberQuiz} from '@/lib/quizDraft';
 import {useState,useRef} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {ArrowLeft,ArrowRight,BookOpen,Check,ChevronDown,ChevronRight,Clipboard,Copy,Eye,Link2,LockKeyhole,PenLine,Plus,Share2,Sparkles,UserRoundPlus} from 'lucide-react';
@@ -12,6 +13,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Dialog,DialogTitle,DialogContent,DialogDescription} from '@/components/ui/dialog';
 import {toast} from 'sonner';
+import {useWideView} from '@/hooks/useStudyPage';
 import {Pair} from './StudyPair';
 import {Avatar} from './Avatar';
 import {QuizQuestions} from './QuizQuestions';
@@ -19,6 +21,7 @@ import {QuizQuestions} from './QuizQuestions';
 type Page='home'|'edit'|'open'|'share'|'sample';
 type Props={close:()=>void;profile:()=>void;requests:()=>void;interests:()=>void};
 export function ConnectHub({close,profile,requests,interests}:Props){
+  const wide=useWideView();
   const {user}=useAuth();
   const key=quizKey(user?.id);
   const client=useQueryClient();
@@ -35,9 +38,21 @@ export function ConnectHub({close,profile,requests,interests}:Props){
   const mine=useQuery({queryKey:key,queryFn:({signal})=>connect<Quiz>('mine',{},signal),enabled:!!user,retry:1,staleTime:30000});
   const quiz=mine.data?.code?mine.data:null;
   const active=!!quiz&&Date.parse(quiz.expires)>Date.now();
-  function edit(){
+  const [loadingDraft,loadingEdit]=useState(false);
+  function revise(next:Config){
+    setDraft(next);
+    if(user)void rememberQuiz(user.id,'quiz-editor',{version,draft:next}).catch(()=>toast.error('Could not save your quiz draft.',{id:'editor-draft'}));
+  }
+  async function edit(){
+    if(!user||loadingDraft)return;
+    loadingEdit(true);
+    const saved=await resumeQuiz<{version?:string;draft:Config}>(user.id,'quiz-editor').catch(()=>undefined);
+    loadingEdit(false);
     setVersion(quiz?.code);
     setDraft(quiz?{items:quiz.items,cut:quiz.cut}:defaults);
+    if(saved&&saved.version===quiz?.code){
+      setDraft(saved.draft);toast.info('Resumed your draft on this device.');
+    }
     setExpand(undefined);setScreen('edit');
   }
   async function update(off=false){
@@ -47,6 +62,7 @@ export function ConnectHub({close,profile,requests,interests}:Props){
     try{
       await client.cancelQueries({queryKey:key});
       const next=await connect<Quiz>(off?'off':'save',off?{previous:quiz?.code}:{...draft,previous:version});
+      if(user)void rememberQuiz(user.id,'quiz-editor',null).catch(()=>{});
       client.setQueryData(key,next);setScreen(off?'home':'share');
       toast.success(off?'Quiz link turned off':'Your link is ready');
     }catch{toast.error(connectError());void mine.refetch()}
@@ -66,22 +82,22 @@ export function ConnectHub({close,profile,requests,interests}:Props){
     if(exists&&draft.items.length===3){toast.info('Keep at least three questions.');return}
     if(!exists&&draft.items.length===6){toast.info('Remove a question to add another.');return}
     const items=exists?draft.items.filter(x=>x.id!==id):[...draft.items,{id,choices:[0]}].sort((a,b)=>a.id-b.id);
-    setDraft({items,cut:Math.min(draft.cut,items.length)});setExpand(exists?undefined:id);
+    revise({items,cut:Math.min(draft.cut,items.length)});setExpand(exists?undefined:id);
   }
   function choice(id:number,i:number){
     const list=draft.items.find(x=>x.id===id)!.choices;
     const next=list.includes(i)?list.filter(n=>n!==i):[...list,i];
     if(!next.length||next.length>3){toast.info('Choose one to three acceptable answers.');return}
-    setDraft({...draft,items:draft.items.map(x=>x.id===id?{id,choices:next}:x)});
+    revise({...draft,items:draft.items.map(x=>x.id===id?{id,choices:next}:x)});
   }
   function back(){
     if(busy)return;
     if(screen==='home')close();
-    else if(screen!=='edit'||confirm('Leave the editor without saving changes?'))setScreen('home');
+    else setScreen('home');
   }
   const name={home:'Connect',edit:'Create a study quiz',share:'Your quiz link',open:'Open a link',sample:'Try the quiz'}[screen];
   const template=quiz||defaults;
-  return <Dialog open onOpenChange={v=>{if(!v)back()}}>
+  return <Dialog modal={!wide} open onOpenChange={v=>{if(!v)back()}}>
     <DialogContent className="sg-connect w-[calc(100%-1rem)] max-w-md max-h-[94dvh] overflow-hidden p-0 rounded-3xl gap-0 flex flex-col">
       <header className="flex items-center gap-2 px-5 min-h-16 pr-12">
         {screen!=='home'&&<button aria-label="Back" className="p-2 -ml-3" onClick={back}><ArrowLeft/></button>}
@@ -116,6 +132,9 @@ export function ConnectHub({close,profile,requests,interests}:Props){
         </div>
       </>}
       {screen==='edit'&&<>
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">Draft on this device · 24 hours
+          <Button size="sm" variant="ghost" onClick={()=>{if(user)void rememberQuiz(user.id,'quiz-editor',null).catch(()=>toast.error('Could not clear draft'));setDraft(quiz?{items:quiz.items,cut:quiz.cut}:defaults);setExpand(undefined)}}>Reset draft</Button>
+        </div>
         <p className="text-sm text-muted-foreground">Choose 3 to 6 questions. Tap a question to pick the answers you’d accept.</p>
         <div className="divide-y rounded-2xl bg-card border">{bank.map(([text,...opts],id)=>{
           const item=draft.items.find(i=>i.id===id);
@@ -130,7 +149,7 @@ export function ConnectHub({close,profile,requests,interests}:Props){
           </div>
         })}</div>
         <h3 className="font-semibold">Minimum matches · {draft.cut} of {draft.items.length}</h3>
-        <div className="flex gap-1">{draft.items.map((_,i)=><button key={i} className="rounded-xl flex-1 min-h-11 border aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={draft.cut===i+1} onClick={()=>setDraft({...draft,cut:i+1})}>{i+1}</button>)}</div>
+        <div className="flex gap-1">{draft.items.map((_,i)=><button key={i} className="rounded-xl flex-1 min-h-11 border aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={draft.cut===i+1} onClick={()=>revise({...draft,cut:i+1})}>{i+1}</button>)}</div>
         <p className="text-muted-foreground text-sm"><LockKeyhole className="inline" size={15}/> Only you see your answer key. A pass allows a request. You still choose who can chat.</p>
         <p className="text-sm text-muted-foreground">Only new contacts can take your quiz. Friends keep their existing connection.</p>
       </>}

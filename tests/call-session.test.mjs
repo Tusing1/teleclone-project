@@ -75,7 +75,15 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
   let stateIndex = 0;
   const effects = [];
   const react = { useState: value => { const index = stateIndex++; return [inSession && index === 0 ? call : inSession && index === 2 ? true : inSession && index === 3 ? stream : typeof value === 'function' ? value() : value, () => {}]; }, useRef: value => ({ current: value }), useEffect: (fn, deps) => effects.push({ fn, deps }), useCallback: fn => fn };
+  const peerEvents=new Set();log.peerEvents=peerEvents;
+  const library=name=>{
+    const exports={};
+    vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/'+name+'.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,
+      {exports,window:{addEventListener:(_,fn)=>peerEvents.add(fn),removeEventListener:(_,fn)=>peerEvents.delete(fn),setTimeout,clearTimeout},navigator:{onLine:true}});
+    return exports;
+  };
   const imports = {
+    '@/lib/callRecovery':library('callRecovery'),'@/lib/studyRoom':library('studyRoom'),
     react, '@/lib/attachments': {}, '@/integrations/supabase/client': { supabase: db },
     './useAuth': { useAuth: () => ({ user: { id: 'me' } }) },
     './useCallPreferences': { getCallPreferences: () => ({ noiseSuppression: true }), updateCallPreference() {} },
@@ -227,7 +235,9 @@ test('minimizing and returning to a channel preserves muted audio and the origin
   assert.equal(track.enabled,false);
   stop();
   assert.equal(events.size,0);
+  assert.equal(log.peerEvents.size,2);
   await room.leaveStream();
+  assert.equal(log.peerEvents.size,0);
   assert.equal(log.closed,1);
   assert.equal(log.stopped,1);
 });

@@ -1,3 +1,5 @@
+import {recoverPeer} from '@/lib/callRecovery';
+import {StudyRoom} from '@/lib/studyRoom';
 import { uploadAttachment } from '@/lib/attachments';
 import type { Tables } from '@/integrations/supabase/types';
 import { createRecordingMixer } from '@/lib/recordingMixer';
@@ -57,12 +59,16 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   const stopRecordingRef = useRef<() => Promise<void>>();
   const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
 
+  const [studyRoom]=useState(()=>new StudyRoom());
+  const recovery=useRef(new Map<string,()=>void>());
   const cleanup = useCallback(() => {
     sessionGeneration.current++;
     rosterFetch.current++;
     joinedCallId.current = null;
     busy.current = false;
     setIsInStream(false); setConnectionStatus('disconnected');
+    recovery.current.forEach(stop=>stop());recovery.current.clear();
+    studyRoom.end();
     peerConnections.current.forEach(pc => pc.close());
     peerConnections.current.clear();
     setRemoteStreams(new Map());
@@ -73,7 +79,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       supabase.removeChannel(signalingChannel.current);
       signalingChannel.current = null;
     }
-  }, []);
+  }, [studyRoom]);
 
   // Fetch participants
   const fetchParticipants = useCallback(async (callId: string) => {
@@ -167,6 +173,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     }
 
     if (peerConnections.current.has(remoteUserId)) return peerConnections.current.get(remoteUserId)!;
+    if(joinedCallId.current!==callId)throw Error('Call already ended.');
     console.log(`📡 Creating PeerConnection for user: ${remoteUserId} with dynamic TURN`);
     const pc = new RTCPeerConnection(turnConfigRef.current);
     peerConnections.current.set(remoteUserId, pc);
@@ -189,7 +196,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
 
     // Handle ICE candidates
     pc.onicecandidate = async (event) => {
-      if (event.candidate && user) {
+      if (event.candidate && user && current()) {
         console.log(`📡 Sending ICE Candidate to ${remoteUserId}`);
         await supabase.from('call_signals').insert({
           call_id: callId,
@@ -201,35 +208,31 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       }
     };
 
-    pc.oniceconnectionstatechange = async () => {
-      if (pc.iceConnectionState === 'disconnected') setConnectionStatus('connecting');
-      if (pc.iceConnectionState === 'failed' && pc.signalingState === 'stable' && user && user.id < remoteUserId) {
-        try {
-          pc.setConfiguration(await getTurnCredentials(true));
-          const offer = await pc.createOffer({ iceRestart: true }); await pc.setLocalDescription(offer);
-          const { error } = await supabase.from('call_signals').insert({ call_id: callId, from_user: user.id, to_user: remoteUserId, signal_type: 'offer', signal_data: { type: offer.type, sdp: offer.sdp } });
-          if (error) throw error;
-        } catch { setConnectionStatus('disconnected'); toast.error('Connection lost. Leave and rejoin the session.'); }
+    const generation=sessionGeneration.current;
+    const current=()=>joinedCallId.current===callId&&generation===sessionGeneration.current&&peerConnections.current.get(remoteUserId)===pc;
+    studyRoom.attach(pc,remoteUserId);
+    const stop=recoverPeer(pc,{
+      monitorAudio:direct,current,first:!!user&&user.id<remoteUserId,
+      configuration:()=>getTurnCredentials(true),
+      offer:async offer=>{
+        if(!user||!current())return;
+        const {error}=await supabase.from('call_signals').insert({
+          call_id:callId,from_user:user.id,to_user:remoteUserId,signal_type:'offer',
+          signal_data:{type:offer.type,sdp:offer.sdp}
+        });
+        if(error)throw error;
+      },
+      status:state=>{
+        if(!current())return;
+        if(state==='connected'&&Array.from(peerConnections.current.values()).some(other=>other!==pc&&['failed','disconnected'].includes(other.connectionState)))return;
+        setConnectionStatus(state);
+        if(state==='disconnected')toast.error('Could not reconnect. Leave and rejoin the session.',{id:'call-retry'});
       }
-    };
-
-    pc.onsignalingstatechange = () => {
-      console.log(`🚥 Signaling state with ${remoteUserId}: ${pc.signalingState}`);
-    };
-
-    pc.onconnectionstatechange = () => {
-      console.log(`🔌 Connection state with ${remoteUserId}: ${pc.connectionState}`);
-      if (pc.connectionState === 'connected') {
-        setConnectionStatus('connected');
-      }
-      if (pc.connectionState === 'failed') {
-        console.warn(`Connection failed with ${remoteUserId}, attempting ICE restart...`);
-        setConnectionStatus('connecting');
-      }
-    };
+    });
+    recovery.current.set(remoteUserId,stop);
 
     return pc;
-  }, [user]);
+  }, [user,studyRoom,direct]);
 
   // Toggle mute
   const toggleMute = useCallback(async () => {
@@ -438,6 +441,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       if (result.error) throw result.error;
       activeFetchId.current++;
       rosterFetch.current++;
+      if(!direct)studyRoom.begin(user.id,call.started_by);
       joinedCallId.current = callId; setActiveStream(call as LiveStream);
       const seen = new Set<string>();
       const queues = new Map<string, Promise<void>>();
@@ -454,7 +458,10 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           if (generation !== sessionGeneration.current) return;
           const pc = await getOrCreatePC(remote, stream, callId);
           if (signal.signal_type === 'ice-candidate') {
-            if (!pc.remoteDescription) { pendingIce.set(remote, [...(pendingIce.get(remote) || []), signal.signal_data as RTCIceCandidateInit]); return; }
+            const candidate=signal.signal_data as RTCIceCandidateInit;
+            if (!pc.remoteDescription || candidate.usernameFragment && !pc.remoteDescription.sdp.includes('a=ice-ufrag:'+candidate.usernameFragment)) {
+              pendingIce.set(remote,[...(pendingIce.get(remote)||[]).slice(-63),candidate]);return;
+            }
             await pc.addIceCandidate(signal.signal_data as RTCIceCandidateInit); return;
           }
           if (signal.signal_type === 'offer') {
@@ -468,17 +475,28 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           } else if (signal.signal_type === 'answer' && pc.signalingState === 'have-local-offer') {
             await pc.setRemoteDescription(signal.signal_data as unknown as RTCSessionDescriptionInit);
           } else return;
-          for (const candidate of pendingIce.get(remote) || []) await pc.addIceCandidate(candidate);
+          for (const candidate of pendingIce.get(remote) || []) {
+            if(!candidate.usernameFragment||pc.remoteDescription?.sdp.includes('a=ice-ufrag:'+candidate.usernameFragment))await pc.addIceCandidate(candidate).catch(()=>{});
+          }
           pendingIce.delete(remote);
         }).catch(error => { console.warn('Call signaling failed:', error); setConnectionStatus('connecting'); });
         queues.set(remote, task);
       };
       const channel = supabase.channel(`livestream-signal-${callId}-${user.id}-${crypto.randomUUID()}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `call_id=eq.${callId}` }, payload => handleSignal(payload.new as Tables<'call_signals'>));
+      let subscribed=false;
+      const catchUp=async()=>{
+        if(generation!==sessionGeneration.current)return;
+        const {data}=await supabase.from('call_signals').select('*').eq('call_id',callId).eq('to_user',user.id).gte('created_at',joinedAt).order('created_at');
+        if(generation===sessionGeneration.current)data?.forEach(handleSignal);
+      };
       signalingChannel.current = channel;
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error('Could not connect signaling. Try joining again.')), 12000);
         channel.subscribe((status: string) => {
-          if (status === 'SUBSCRIBED') { clearTimeout(timeout); resolve(); }
+          if (status === 'SUBSCRIBED') {
+            if(subscribed){void catchUp().catch(()=>{});return}
+            subscribed=true;clearTimeout(timeout);resolve();
+          }
           else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(timeout); reject(new Error('Call signaling unavailable.')); }
         });
       });
@@ -855,6 +873,8 @@ export function useLiveStream(conversationId: string | null, direct = false) {
           if (!roomId || row?.call_id !== roomId || !row.user_id) return;
           const memberId = row.user_id;
           if (row.left_at) {
+            recovery.current.get(memberId)?.();recovery.current.delete(memberId);
+            studyRoom.detach(memberId);
             peerConnections.current.get(memberId)?.close();
             peerConnections.current.delete(memberId);
             setRemoteStreams(prev => { const next = new Map(prev); next.delete(memberId); return next; });
@@ -920,6 +940,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   }, [cleanup, direct, uid]);
 
   return {
+    studyRoom,
     activeStream,
     participants,
     isInStream,

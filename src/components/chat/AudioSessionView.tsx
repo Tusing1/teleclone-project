@@ -70,7 +70,14 @@ export function AudioSessionView(props: AudioSessionProps) {
   const surface = useRef<HTMLElement>(null);
   const others = participants.filter(p => p.user_id !== currentUserId);
   const local = participants.find(p => p.user_id === currentUserId) || { id: 'local', call_id: '', user_id: currentUserId, joined_at: '', left_at: null, is_muted: isMuted, is_video_off: true };
-  const status = connectionStatus === 'disconnected' ? 'Connection lost · leave and rejoin' : connectionStatus === 'connecting' ? 'Connecting audio…' : others.length === 0 ? (direct ? 'Waiting for an answer…' : 'Room ready · waiting for others') : 'Connected';
+  const [flow,setFlow]=useState<{incoming:number;outgoing:number;stalled:boolean}>();
+  useEffect(()=>{
+    if(!direct)return;
+    const onFlow=(e:Event)=>setFlow((e as CustomEvent).detail);
+    window.addEventListener('studygram-call-flow',onFlow);
+    return ()=>window.removeEventListener('studygram-call-flow',onFlow);
+  },[direct]);
+  const status = connectionStatus === 'disconnected' ? 'Connection lost · leave and rejoin' : connectionStatus === 'connecting' ? (flow?.stalled?'Restoring audio…':'Connecting audio…') : others.length === 0 ? (direct ? 'Waiting for an answer…' : 'Room ready · waiting for others') : 'Connected';
   useEffect(() => { setEditedTitle(title); }, [title]);
   useEffect(() => { if (!props.silent) return holdCallActivity(); }, [props.silent]);
   useEffect(() => {
@@ -210,7 +217,7 @@ export function AudioSessionView(props: AudioSessionProps) {
           {!direct && canManage && <button className="sg-call-end-link" disabled={!!pending} onClick={() => setPanel('end')}>End session for everyone</button>}
         </footer>
       </>}
-      <div className="sg-call-playback">{Array.from(remoteStreams.entries()).map(([id, stream]) => <RemoteAudioPlayer key={id} stream={stream} muted={deafened} />)}</div>
+      <div className="sg-call-playback" data-received={flow?.incoming} data-sent={flow?.outgoing}>{Array.from(remoteStreams.entries()).map(([id, stream]) => <RemoteAudioPlayer key={id} stream={stream} muted={deafened} />)}</div>
     </section>
     <Dialog open={!!panel} onOpenChange={open => { if (!open && !pending) setPanel(null); }}>
       <DialogContent className="sg-call-dialog">
@@ -219,6 +226,7 @@ export function AudioSessionView(props: AudioSessionProps) {
         {panel === 'end' && <div className="grid gap-2"><Button variant="destructive" disabled={!!pending} onClick={() => void run('end', async () => { await onEnd(); if (!props.silent) playEndTone(); }, true)}>{pending ? 'Ending…' : direct ? 'End call' : 'End session for everyone'}</Button>{!direct && canManage && <Button variant="outline" disabled={!!pending} onClick={leave}>Leave and keep the session live</Button>}<Button variant="ghost" disabled={!!pending} onClick={() => setPanel(null)}>Keep talking</Button></div>}
         {panel === 'settings' && <div className="space-y-5">
           <p className="text-sm text-muted-foreground">Listening: {deafened ? 'off' : 'on'}. Use the audio button to mute playback; this does not change your microphone or phone speaker routing.</p>
+          {direct&&flow&&<p className="text-xs text-muted-foreground">Audio packets · {flow.incoming} received · {flow.outgoing} sent</p>}
           {props.onToggleNoiseSuppression && <label className="flex items-center justify-between gap-4 text-sm"><span>Reduce background noise</span><Switch aria-label="Reduce background noise" checked={props.noiseSuppression} disabled={!!pending} onCheckedChange={() => void run('noise', props.onToggleNoiseSuppression!)} /></label>}
           {props.onUpdateTitle && canManage && <><label className="text-sm">Session title<Input value={editedTitle} onChange={e => setEditedTitle(e.target.value)} maxLength={120} className="mt-2" /></label><Button className="w-full" disabled={!!pending || !editedTitle.trim()} onClick={() => void run('title', () => props.onUpdateTitle!(editedTitle.trim()), true)}>{pending ? 'Saving…' : 'Save title'}</Button></>}
         </div>}
