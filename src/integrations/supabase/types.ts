@@ -1168,8 +1168,6 @@ export type Database = {
         Args: { invite_code: string }
         Returns: Json
       }
-      study_connect: { Args: { op: string; args?: Json }; Returns: Json }
-      study_move_files: { Args: { op: string; originals?: string[] }; Returns: Json }
       manage_profile_link: { Args: { action: string }; Returns: string }
       open_profile_link: {
         Args: { link_code: string; request_connection?: boolean }
@@ -1183,7 +1181,6 @@ export type Database = {
         Args: { target_conversation: string; target_user: string }
         Returns: boolean
       }
-      study_legacy_file_visible: { Args: { original: string }; Returns: boolean }
       study_active_alert_recipients: {
         Args: { candidates: string[]; room: string }
         Returns: {
@@ -1202,6 +1199,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      study_connect: { Args: { args?: Json; op: string }; Returns: Json }
       study_create_room: {
         Args: {
           details: string
@@ -1226,6 +1224,14 @@ export type Database = {
       study_inbox_change: {
         Args: { chats: string[]; operation: string }
         Returns: undefined
+      }
+      study_legacy_file_visible: {
+        Args: { original: string }
+        Returns: boolean
+      }
+      study_move_files: {
+        Args: { op: string; originals?: string[] }
+        Returns: Json
       }
       study_reaction_totals: {
         Args: { ids: string[] }
