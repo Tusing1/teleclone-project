@@ -256,11 +256,18 @@ async function requestCode(request:Request,env:Env,ctx:{waitUntil:(task:Promise<
   const key=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
   if(!(await env.RESET_EMAIL.limit({key})).success || !(await env.RESET_ALL.limit({key:'codes'})).success)return reply(429);
   if(!await reserveCode(env.MAIL_QUOTA,key))return reply(429);
+  // Do not follow a redirect with the private gate. Our deployed Workers
+  // compatibility date accepts manual redirects, and rejects 'error' before I/O.
   ctx.waitUntil(fetch(AUTH_ORIGIN+'/functions/v1/request-password-code',{
-    method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(26000),
+    method:'POST',redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(26000),
     headers:{'Content-Type':'application/json','X-StudyGram-Gate':env.TITAN_GATE},
     body:JSON.stringify({email}),
-  }).then(response=>response.body?.cancel()).catch(()=>{}));
+  }).then(async response=>{
+    // Do not log addresses, server details or recipient outcomes.
+    if(![204,202].includes(response.status))console.warn('Reset sender unavailable');
+    await response.body?.cancel();
+  }).catch(()=>{console.warn('Reset sender connection unavailable')}));
+
   return reply(202);
 }
 

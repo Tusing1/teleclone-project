@@ -255,7 +255,9 @@ test('email gateway stays disabled until configured and isolates and throttles c
  assert.equal(await res.text(),'');
  await Promise.all(pending);
  assert.equal(calls.length,1);
- assert.equal(calls[0].init.redirect,'error');
+ assert.equal(calls[0].init.redirect,'manual');
+ assert.equal(calls[0].init.credentials,'omit');
+ assert.equal(calls[0].url,'https://plhzfgfrlxywxaccewyh.supabase.co/functions/v1/request-password-code');
  assert.deepEqual(JSON.parse(calls[0].init.body),{email:mail.toLowerCase()});
  assert.deepEqual(Object.keys(calls[0].init.headers).sort(),['Content-Type','X-StudyGram-Gate']);
 });
