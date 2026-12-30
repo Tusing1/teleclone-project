@@ -11,7 +11,7 @@ import Security
 public final class StudyDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "StudyDevicePlugin"
     public let jsName = "StudyDevice"
-    public let pluginMethods = [
+    public let pluginMethods: [CAPPluginMethod] = [
         "appLock","audio","output","playback","shareLink","openMeet","reminder","cancelReminders",
         "protectChatKey","onWifi"
     ].map { CAPPluginMethod(name:$0,returnType:CAPPluginReturnPromise) }

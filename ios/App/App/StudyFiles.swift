@@ -8,7 +8,7 @@ import CryptoKit
 public final class StudyFilesPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "StudyFilesPlugin"
     public let jsName = "StudyFiles"
-    public let pluginMethods = [CAPPluginMethod(name: "file", returnType: CAPPluginReturnPromise)]
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "file", returnType: CAPPluginReturnPromise)]
     private let queue = DispatchQueue(label: "app.studygram.files", qos: .utility)
     private let fm = FileManager.default
     private let chunk = 262144
