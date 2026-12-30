@@ -15,7 +15,7 @@ concurrency:
 jobs:
   previews:
     if: github.repository == 'Tusing1/teleclone-project' && github.event.repository.private == false
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +33,17 @@ jobs:
           npm run mobile:build
           npx --no-install cap sync ios
           node scripts/prepare-mobile.mjs --after-sync
+      - name: Select an available Xcode 26 installation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          apps = [p for p in Path("/Applications").glob("Xcode_26*.app")
+                  if re.fullmatch(r"Xcode_26(\.\d+)*\.app", p.name)]
+          latest = max(apps, key=lambda p:tuple(map(int, p.stem[6:].split("."))))
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("DEVELOPER_DIR=" + str(latest / "Contents/Developer"), file=env)
+          PY
       - name: Compile the App scheme for the iOS Simulator
         run: |
           xcodebuild -version
