@@ -33,9 +33,11 @@ active WebRTC session. Calls/new messages require a working network and backend.
 
 ## Native packages are a separate release
 
-Existing capacitor.config.ts identifies com.studygram.app. This pass does not
-generate or sign an APK/AAB/IPA. Android needs the Android SDK/JDK, native project,
-device testing and a release signing key. iOS needs macOS/Xcode, Apple signing,
+Android release builds use com.studdybuddyapp.studygram. Debug builds retain
+com.studygram.app.preview so existing installations keep their local data.
+The Java namespace and iOS bundle ID remain com.studygram.app. See MOBILE.md
+for the Firebase file, Android build, signing and Play App Links instructions.
+iOS needs macOS/Xcode, Apple signing,
 provisioning and device testing. Native microphone/audio-session/background-call
 integrations must be implemented and tested, not assumed from wrapping a website.
 Do not distribute a manifest or guide as though it were a native installer.

@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+def playPackage = 'com.studdybuddyapp.studygram'
+def playAssets = layout.buildDirectory.dir('generated/studygram/playAssets')
+
 android {
     namespace = "com.studygram.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -27,6 +30,31 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    sourceSets.release.assets.srcDir(playAssets)
+}
+
+// Preserve the installed preview ID, Java namespace and shared iOS config.
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        variant.applicationId.set(playPackage)
+    }
+}
+
+// Override just the bundled release config after Capacitor sync.
+def preparePlayConfig = tasks.register('preparePlayConfig') {
+    def source = file('src/main/assets/capacitor.config.json')
+    def destination = playAssets.map { it.file('capacitor.config.json') }
+    inputs.file(source)
+    inputs.property('playPackage', playPackage)
+    outputs.file(destination)
+    doLast {
+        def config = new groovy.json.JsonSlurper().parse(source)
+        config.appId = playPackage
+        destination.get().asFile.setText(groovy.json.JsonOutput.toJson(config), 'UTF-8')
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn preparePlayConfig
 }
 
 repositories {
