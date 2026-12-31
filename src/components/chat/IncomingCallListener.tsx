@@ -1,5 +1,5 @@
 import { android, ios, device } from '@/lib/android';
-import {handleAppleAction,syncVoip,systemCommand} from '@/lib/appleCalls';
+import {handleAppleAction,recoverAppleInvitation,syncVoip,systemCommand} from '@/lib/appleCalls';
 import {apple,appleAlerts,appleDestination} from '@/lib/applePush';
 import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 import React, { useEffect, useState, useRef } from 'react';
@@ -19,6 +19,7 @@ interface IncomingCall {
     started_by: string;
     call_type: 'voice';
     started_at?: string;
+    quiet?: boolean;
     caller_profile?: {
         username: string;
         full_name: string | null;
@@ -29,6 +30,12 @@ interface IncomingCall {
 export const IncomingCallListener = () => {
     const { user, loading, offlineOwner } = useAuth();
     const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+    const currentInvitation=useRef<IncomingCall|null>(null);
+    currentInvitation.current=incomingCall;
+    useEffect(()=>{
+        setIncomingCall(null);
+        return ()=>{currentInvitation.current=null;};
+    },[user?.id]);
     const [declining, setDeclining] = useState(false);
     const navigate = useNavigate();
     const { playRingtone, stopRingtone } = useCallSounds();
@@ -121,12 +128,22 @@ export const IncomingCallListener = () => {
         let live=true;
         const voip=()=>{if(owner && live)void syncVoip(owner).catch(()=>{});};
         const refresh=()=>void appleAlerts(owner,'refresh').then(voip).catch(()=>{});
+        let recoveryVersion=0;
         const system=async()=>{
             if(!owner || !live)return;
             while(live){
                 const cmd=await apple.system({owner,op:'next'}).catch(()=>null);
                 if(!live || !cmd?.action || cmd.owner!==owner || !cmd.event || !cmd.chat)return;
-                void handleAppleAction({owner,event:cmd.event,chat:cmd.chat,action:cmd.action},()=>live,
+                const command={owner,event:cmd.event,chat:cmd.chat,action:cmd.action};
+                const version=++recoveryVersion;
+                if(cmd.action==='recover'){
+                    void recoverAppleInvitation(command,()=>live && version===recoveryVersion).then(invite=>{
+                        if(!invite || !live || version!==recoveryVersion || hasActiveCall())return;
+                        setIncomingCall(prev=>prev && prev.id!==invite.id ? prev : invite);
+                    }).catch(()=>{});
+                    continue;
+                }
+                void handleAppleAction(command,()=>live,
                     (conversationId,callId)=>navigate('/',{state:{conversationId,callId,autoJoin:true,appleAnswer:true}}),
                     id=>setIncomingCall(prev=>prev?.id===id?null:prev)).catch(()=>{});
             }
@@ -143,7 +160,7 @@ export const IncomingCallListener = () => {
                 if(target.call) setIncomingCall(target.call);
             } catch(e) { if(live) toast.error(e instanceof Error?e.message:'Unable to open this alert.'); }
         }
-        const resume=()=>{ if(document.visibilityState==='visible') {void open();refresh();} };
+        const resume=()=>{ if(document.visibilityState==='visible') {void system();void open();refresh();} };
         const handles=[apple.addListener('open',open),apple.addListener('renew',refresh),apple.addListener('voip',voip),apple.addListener('systemCall',system)];
         const stop=subscribeCallActivity(()=>{if(!hasActiveCall())void open();});
         document.addEventListener('visibilitychange',resume);
@@ -163,7 +180,7 @@ export const IncomingCallListener = () => {
         const remaining = ios && incomingCall?.started_at ? Math.max(0, Math.min(45000, Date.parse(incomingCall.started_at)+45000-Date.now())) : 45000;
         const expires = incomingCall ? setTimeout(() => setIncomingCall(null), remaining) : null;
         
-        if (incomingCall) {
+        if (incomingCall && !incomingCall.quiet) {
             const ring=()=>{
                 if (document.visibilityState!=='visible' || hasActiveCall()) return;
                 if (android && user) void device.callCue({owner:user.id,chat:incomingCall.conversation_id,event:incomingCall.id}).catch(()=>{});
@@ -206,8 +223,17 @@ export const IncomingCallListener = () => {
         };
     }, [incomingCall, playRingtone, stopRingtone, user]);
 
-    const handleAccept = () => {
+    const handleAccept = async () => {
         if (incomingCall) {
+            if(incomingCall.quiet){
+                const invitation=incomingCall;
+                if(!user || hasActiveCall() || document.visibilityState!=='visible' ||
+                    !await systemCommand(user.id,invitation.id,'recover') || hasActiveCall() ||
+                    document.visibilityState!=='visible' || currentInvitation.current!==invitation){
+                    setIncomingCall(prev=>prev===invitation?null:prev);
+                    return;
+                }
+            }
             stopRingtone();
             // Navigate with autoJoin flag to bypass secondary join click
             navigate('/', {

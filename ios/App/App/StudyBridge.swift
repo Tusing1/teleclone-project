@@ -28,9 +28,17 @@ private final class SimulatorReady:NSObject, WKScriptMessageHandler {
     private let scene:String
     init(_ value:String) { scene = value; super.init() }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.body as? String == scene else { return }
+        guard message.frameInfo.isMainFrame else { return }
+        if let mode = ProcessInfo.processInfo.environment["STUDYGRAM_TEST_INCOMING"],
+           ["studygram","dropped"].contains(mode), message.body as? String == "fallback" {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(mode)-visible")
+            try? Data("1".utf8).write(to:file,options:.atomic)
+            return
+        }
+        guard message.body as? String == scene else { return }
         let marker = FileManager.default.temporaryDirectory.appendingPathComponent("ready-"+scene)
         try? Data(scene.utf8).write(to:marker,options:.atomic)
+        if scene == "inbox" { StudyCalls.shared.checkLocalInvitation() }
     }
 }
 #endif

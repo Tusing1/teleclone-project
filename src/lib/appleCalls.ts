@@ -16,6 +16,21 @@ export async function syncVoip(owner:string) {
   if(error)throw Error('System calling could not register. Standard call alerts remain available.');
 }
 
+// The system may still be presenting its own UI. A timeout can restore
+// the ordinary in-app prompt, but must never start audio or a second ringtone.
+export async function recoverAppleInvitation(command:AppleCommand,current:()=>boolean) {
+  const {owner,event,chat,action}=command;
+  const available=()=>current() && !hasActiveCall() && document.visibilityState==='visible';
+  if(action!=='recover' || !available())return null;
+  const target=await appleDestination(owner,{chat,call:event});
+  const call=target?.call;
+  if(!call || call.id!==event || call.conversation_id!==chat || call.call_type!=='voice' ||
+     !available() || !await systemCommand(owner,event,'recover') || !available())return null;
+  const age=Date.now()-Date.parse(call.started_at);
+  if(!(age>=-5000 && age<45000))return null;
+  return {...call,quiet:true as const};
+}
+
 export async function handleAppleAction(command:AppleCommand,current:()=>boolean,
   answer:(chat:string,event:string)=>void,hide:(event:string)=>void){
   const {owner,event,chat,action}=command;

@@ -9,6 +9,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     private var registry: PKPushRegistry?
     private var token: String?
     private var call: StudyCallState?
+    private var recovery: StudyCallState?
     private var answering: CXAnswerCallAction?
     private var muting: CXSetMutedCallAction?
     private var commands = [[String:String]]()
@@ -21,41 +22,60 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     private var enabled: Bool { Bundle.main.object(forInfoDictionaryKey:"StudyGramCallKit") as? String == "enabled" }
     private lazy var provider: CXProvider = {
         let options = CXProviderConfiguration()
+        #if targetEnvironment(simulator) && DEBUG
+        if self.scenario != "default" { self.configure(options) }
+        #else
+        self.configure(options)
+        #endif
+        let service = CXProvider(configuration:options)
+        service.setDelegate(self,queue:.main)
+        return service
+    }()
+    private func configure(_ options:CXProviderConfiguration) {
         options.supportsVideo = false
         options.supportedHandleTypes = [.generic]
         options.maximumCallGroups = 1
         options.maximumCallsPerCallGroup = 1
         options.includesCallsInRecents = false
         options.ringtoneSound = "sg_call.wav"
-        let service = CXProvider(configuration:options)
-        service.setDelegate(self,queue:.main)
-        return service
-    }()
+    }
 
     #if targetEnvironment(simulator) && DEBUG
-    // An explicitly launched, isolated Simulator can exercise the real CXProvider
-    // callback without credentials, a push, a network call or a microphone.
-    func checkLocalInvitation() {
-        let directory = FileManager.default.temporaryDirectory
-        func mark(_ name:String) {
-            try? Data(name.utf8).write(to:directory.appendingPathComponent("local-call-"+name),options:.atomic)
-        }
+    private var scenario:String {
+        guard !enabled, StudyApplePlugin.registration.isEmpty,
+              Bundle.main.url(forResource:"simulator-fixture",withExtension:"js") != nil else { return "" }
+        return ProcessInfo.processInfo.environment["STUDYGRAM_TEST_INCOMING"] ?? ""
+    }
+    private let testOwner = "20000000-0000-4000-8000-000000000001"
+    private var startedTest = false
+    private var epoch = ProcessInfo.processInfo.systemUptime
+    private func mark(_ label:String) {
+        guard !scenario.isEmpty else { return }
+        let ms = Int((ProcessInfo.processInfo.systemUptime-epoch)*1000)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(scenario)-\(label)")
+        try? Data("\(ms)".utf8).write(to:file,options:.atomic)
+    }
+    func prepareTest() {
+        guard ["default","studygram"].contains(scenario) else { return }
         mark("launched")
-        guard !enabled, call == nil, StudyApplePlugin.registration.isEmpty else { mark("blocked");return }
+        _ = provider
+    }
+    func providerDidBegin(_ provider:CXProvider) { mark("provider-ready") }
+    func checkLocalInvitation() {
+        guard ["default","studygram","dropped"].contains(scenario), !startedTest, call == nil else { return }
+        startedTest = true
         let binding = UUID().uuidString.lowercased()
-        let event = UUID().uuidString.lowercased()
+        let event = "20000000-0000-4000-8000-000000000888"
         let data:[AnyHashable:Any] = ["binding":binding,"event":event,"direct":true,"kind":"call",
-            "conversation":UUID().uuidString.lowercased(),"expires":now+40]
-        guard let state = StudyCallState(data,owner:UUID().uuidString.lowercased(),binding:binding,now:now) else { return }
+            "conversation":"20000000-0000-4000-8000-000000000101","expires":now+42]
+        guard let state = StudyCallState(data,owner:testOwner,binding:binding,now:now) else { return }
         mark("validated")
         report(state) {
-            guard self.call?.id == state.id, self.call?.phase == .ringing else { mark("unavailable");return }
-            mark("reported")
-            DispatchQueue.main.asyncAfter(deadline:.now()+15) {
+            guard self.call?.id == state.id, self.call?.phase == .ringing else { self.mark("unavailable");return }
+            self.mark("reported")
+            DispatchQueue.main.asyncAfter(deadline:.now()+16) {
                 self.remoteEnd(event)
-                if self.call == nil && !self.ownsSession && self.ended[state.id] != nil {
-                    mark("ended")
-                }
+                if self.call == nil && !self.ownsSession && self.ended[state.id] != nil { self.mark("ended") }
             }
         }
     }
@@ -71,6 +91,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     }
     func stop() {
         finish(.failed)
+        recovery = nil
         commands.removeAll()
         token = nil
         registry?.desiredPushTypes = []
@@ -100,7 +121,10 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         let id = next?.id ?? UUID()
         ended = ended.filter { $0.value.timeIntervalSinceNow > -60 }
         let accept = next != nil && !occupied && call == nil && ended[id] == nil
-        if accept { call = next }
+        if accept {
+            if let old = recovery { remoteEnd(old.notice.event) }
+            call = next
+        }
         let update = CXCallUpdate()
         update.remoteHandle = CXHandle(type:.generic,value:"StudyGram")
         update.localizedCallerName = "StudyGram voice call"
@@ -113,37 +137,63 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         let result = StudyCallReport(completion)
         let guardTimer = DispatchWorkItem { [weak self] in
             guard !result.finished else { return }
-            if accept, self?.call?.id == id, self?.call?.phase == .ringing {
-                self?.finish(.failed)
+            if accept, let service = self, let state = service.call, state.id == id, state.phase == .ringing {
+                service.clear()
+                #if targetEnvironment(simulator) && DEBUG
+                service.mark("timeout")
+                if service.scenario != "dropped" { service.provider.reportCall(with:id,endedAt:Date(),reason:.failed) }
+                #else
+                service.provider.reportCall(with:id,endedAt:Date(),reason:.failed)
+                #endif
+                // Suppress duplicated Realtime invites. Offer a silent foreground
+                // prompt only after a fresh server check, never on system refusal.
+                service.recovery = state
+                service.signal("recover",state)
             }
-            #if targetEnvironment(simulator) && DEBUG
-            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("local-call-timeout")
-            try? Data("timeout".utf8).write(to:marker,options:.atomic)
-            #endif
             result.complete()
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+8,execute:guardTimer)
-        provider.reportNewIncomingCall(with:id,update:update) { error in
-            DispatchQueue.main.async {
-                guardTimer.cancel()
-                defer { result.complete() }
-                guard accept, self.call?.id == id else {
-                    if error == nil && self.call?.id != id {
-                        self.provider.reportCall(with:id,endedAt:Date(),reason:.failed)
-                    }
-                    return
-                }
-                guard error == nil,let state = self.call else {
-                    self.clear();return
-                }
-                self.signal("ring",state)
-                let deadline = DispatchWorkItem { [weak self] in
-                    if self?.call?.id == id && self?.call?.phase != .connected { self?.finish(.unanswered) }
-                }
-                self.timeout = deadline
-                DispatchQueue.main.asyncAfter(deadline:.now()+max(0,state.notice.expires-self.now),execute:deadline)
-            }
+        #if targetEnvironment(simulator) && DEBUG
+        if scenario == "dropped" {
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.3,execute:guardTimer)
+            return
         }
+        mark("request")
+        #endif
+        let service = provider
+        DispatchQueue.main.asyncAfter(deadline:.now()+8,execute:guardTimer)
+        // CXProvider delivers this block on the configured delegate queue (main).
+        // Enqueuing it a second time lets a due timeout overtake a valid reply.
+        service.reportNewIncomingCall(with:id,update:update) { error in
+            #if targetEnvironment(simulator) && DEBUG
+            if let error = error { self.mark("rejected-\((error as NSError).code)") }
+            else { self.mark("accepted") }
+            #endif
+            guardTimer.cancel()
+            if result.finished {
+                if error == nil && self.call?.id != id { service.reportCall(with:id,endedAt:Date(),reason:.failed) }
+                if error != nil && self.recovery?.id == id { self.remoteEnd(id.uuidString.lowercased()) }
+                return
+            }
+            defer { result.complete() }
+            guard accept, self.call?.id == id else {
+                if error == nil && self.call?.id != id {
+                    self.provider.reportCall(with:id,endedAt:Date(),reason:.failed)
+                }
+                return
+            }
+            guard error == nil,let state = self.call else {
+                self.clear();return
+            }
+            self.signal("ring",state)
+            let deadline = DispatchWorkItem { [weak self] in
+                if self?.call?.id == id && self?.call?.phase != .connected { self?.finish(.unanswered) }
+            }
+            self.timeout = deadline
+            DispatchQueue.main.asyncAfter(deadline:.now()+max(0,state.notice.expires-self.now),execute:deadline)
+        }
+        #if targetEnvironment(simulator) && DEBUG
+        mark("returned")
+        #endif
     }
     private func signal(_ action:String,_ state:StudyCallState) {
         commands.append(["owner":state.owner,"event":state.notice.event,"chat":state.notice.chat,"action":action])
@@ -152,6 +202,11 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     }
     func remoteEnd(_ event:String) {
         guard let id = UUID(uuidString:event) else { return }
+        if let old = recovery, old.id == id {
+            recovery = nil
+            commands.removeAll { $0["event"] == old.notice.event }
+            signal("cancel",old)
+        }
         ended[id] = Date()
         if ended.count > 100 { ended = ended.filter { $0.value.timeIntervalSinceNow > -60 } }
         if call?.id == id { finish(.remoteEnded) }
@@ -217,16 +272,31 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         let owner = request.getString("owner") ?? ""
         let event = request.getString("event") ?? ""
         func result(_ ok:Bool) { request.resolve(["ok":ok]) }
-        guard !owner.isEmpty, owner == StudyApplePlugin.registration["owner"] else { result(false);return }
+        var registered = StudyApplePlugin.registration["owner"]
+        #if targetEnvironment(simulator) && DEBUG
+        if ["studygram","dropped"].contains(scenario), ["next","recover"].contains(op) { registered = testOwner }
+        #endif
+        guard !owner.isEmpty, owner == registered else { result(false);return }
         switch op {
         case "token":
             request.resolve(["ok":enabled,"token":token ?? "","known":token != nil]);return
         case "next":
             guard let first = commands.first, first["owner"] == owner else { result(false);return }
-            if StudyLock.shared.isLocked && ["validate","join","unmute"].contains(first["action"] ?? "") {
+            if first["action"] == "recover" && UIApplication.shared.applicationState != .active {
+                result(false);return
+            }
+            if StudyLock.shared.isLocked && ["validate","join","unmute","recover"].contains(first["action"] ?? "") {
                 result(false);return
             }
             request.resolve(commands.removeFirst());return
+        case "recover":
+            guard let state = recovery, UIApplication.shared.applicationState == .active,
+                  state.canRecover(owner:owner,event:event,locked:StudyLock.shared.isLocked,
+                                   busy:occupied || call != nil,now:now) else { result(false);return }
+            #if targetEnvironment(simulator) && DEBUG
+            mark("fallback")
+            #endif
+            result(true)
         case "handled":
             result(call?.notice.event == event || (UUID(uuidString:event).flatMap { ended[$0] }?.timeIntervalSinceNow ?? -61) > -60)
             return

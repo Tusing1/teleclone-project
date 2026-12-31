@@ -49,7 +49,15 @@
     const single=headers.get('accept')?.includes('object');
     const body={user,token:session,profiles:[people[0]],study_directory:people,study_inbox:inbox,
       messages:posts,conversation_participants:inbox[0].participants,conversations:[inbox[0]]}[table]??[];
-    const records=Array.isArray(body)&&single?body[0]??null:body;
+    const one=u.searchParams;
+    const probe=one.get('id')==='eq.'+id(888);
+    const peer=one.get('id')==='eq.'+id(101)||one.get('conversation_id')==='eq.'+id(101);
+    const rows=table==='calls' && probe ? [{id:id(888),conversation_id:id(101),call_type:'voice',
+      started_at:time(0),started_by:id(2),is_active:true}] :
+      table==='conversations' && peer ? [inbox[1]] :
+      table==='conversation_participants' && peer ? [inbox[1].participants[0]] :
+      table==='study_directory' && one.get('user_id')==='eq.'+id(2) ? [people[1]] : body;
+    const records=Array.isArray(rows)&&single?rows[0]??null:rows;
     return new Response(JSON.stringify(records),{status:200,headers:{'content-type':'application/json'}});
   };
   window.WebSocket=class IsolatedSocket extends EventTarget {
@@ -57,6 +65,13 @@
     constructor(){super();setTimeout(()=>{this.readyState=1;this.onopen?.({});},20);}
     addEventListener(...a){super.addEventListener(...a);}
   };
+  const checkPrompt=setInterval(()=>{
+    const dialog=document.querySelector('[role=dialog]');
+    if(!dialog?.querySelector('[aria-label="Decline call"]') || !dialog.querySelector('[aria-label="Accept call"]') ||
+       !dialog.innerText.includes('Maya Okello'))return;
+    clearInterval(checkPrompt);
+    window.webkit?.messageHandlers?.studyGramReady?.postMessage('fallback');
+  },300);
   const button=label=>document.querySelector('[aria-label^="'+label+'"]');
   let sent=false;
   const timer=setInterval(()=>{

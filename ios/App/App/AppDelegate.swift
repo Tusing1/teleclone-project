@@ -10,10 +10,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         StudyLock.shared.protect(window, background:true)
         StudyCalls.shared.start()
         #if targetEnvironment(simulator) && DEBUG
-        if ProcessInfo.processInfo.environment["STUDYGRAM_TEST_INCOMING"] == "1",
-           Bundle.main.url(forResource:"simulator-fixture",withExtension:"js") != nil {
-            DispatchQueue.main.asyncAfter(deadline:.now()+6) { StudyCalls.shared.checkLocalInvitation() }
-        }
+        StudyCalls.shared.prepareTest()
         #endif
         return true
     }

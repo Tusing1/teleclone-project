@@ -14,6 +14,10 @@ struct StudyCallState {
         notice = info
         self.owner = owner
     }
+    func canRecover(owner:String,event:String,locked:Bool,busy:Bool,now:TimeInterval) -> Bool {
+        phase == .ringing && !locked && !busy && self.owner == owner && notice.event == event &&
+            notice.route(at:now)?["call"] == event
+    }
     mutating func transition(_ next:Phase, at now:TimeInterval) -> Bool {
         guard now < notice.expires else { return false }
         switch (phase,next) {
