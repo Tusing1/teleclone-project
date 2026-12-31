@@ -1,9 +1,10 @@
+import type {StudyCard} from '@/lib/pdfCards';
 import {useEffect,useRef,useState} from 'react';
 import {useAuth} from '@/hooks/useAuth';
 import {readNote,writeNote} from '@/lib/localNotes';
 import {toast} from 'sonner';
 export type Box={x:number;y:number;w:number;h:number};
-type Annotation={saved?:boolean;note?:string;boxes?:Box[]};
+type Annotation={saved?:boolean;note?:string;boxes?:Box[];cards?:StudyCard[]};
 type Pages=Record<number,Annotation>;
 export function rotateBox(b:Box,angle:number){
   let next=b;
@@ -34,7 +35,7 @@ export function usePdfNotes(url:string){
     })().catch(()=>{if(active)toast.error('PDF notes are unavailable on this device.');});
     return reset;
   },[owner,url]);
-  async function persist(next:Pages,verify=false) {
+  async function persist(next:Pages,verify=false,cardWrite=false) {
     if(!owner||!slot)return false;
     const id=++revision.current;
     setStatus('saving');
@@ -50,8 +51,8 @@ export function usePdfNotes(url:string){
       return true;
     }catch{
       if(revision.current===id){
-        setStatus('error');
-        toast.error('Could not save. Tap Save to retry before closing.',{id:'pdf-save'});
+        setStatus(cardWrite && status!=='error'?'idle':'error');
+        if(!cardWrite)toast.error('Could not save. Tap Save to retry before closing.',{id:'pdf-save'});
       }
       return false;
     }
@@ -63,6 +64,14 @@ export function usePdfNotes(url:string){
     setPages(next);
     void persist(next);
   }
-  return {change,pages,status,save:()=>persist(latest.current,true),ready:!!slot,drawing,draw,panel,toggle};
+  // Commit before updating the deck. A failed write should never show a completed review.
+  async function saveCards(page:number,cards:StudyCard[]){
+    if(!owner||!slot)return false;
+    const next={...latest.current,[page]:{...latest.current[page],cards}};
+    const saved=await persist(next,false,true);
+    if(saved){latest.current=next;setPages(next);}
+    return saved;
+  }
+  return {change,saveCards,pages,status,save:()=>persist(latest.current,true),ready:!!slot,drawing,draw,panel,toggle};
 }
 export type Notes=ReturnType<typeof usePdfNotes>;

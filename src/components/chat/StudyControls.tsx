@@ -1,6 +1,7 @@
+import {PdfCards} from './PdfCards';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
-import {BookOpen,ChevronDown,ChevronUp,Radio,Search,X} from 'lucide-react';
+import {BookOpen,Layers,ChevronDown,ChevronUp,Radio,Search,X} from 'lucide-react';
 import {useStudyPage} from '@/hooks/useStudyPage';
 import {documentId} from '@/lib/studyRoom';
 import {findPages,type PageHit} from '@/lib/pdfFind';
@@ -10,10 +11,11 @@ import {Button} from '@/components/ui/button';
 type Props={doc?:PDFDocumentProxy;url:string;page:number;notes:Notes;root:HTMLElement|null;study:boolean;change:(on:boolean)=>void};
 export function StudyControls({doc,url,page,notes,root,study,change}:Props){
   const {room,state}=useStudyPage();
+  const [cardPage,setCardPage]=useState<number>();
   const [file,identify]=useState('');
   const [follow,setFollow]=useState(false);
   const [sharing,share]=useState(false);
-  useEffect(()=>{if(!study){share(false);setFollow(false)}},[study]);
+  useEffect(()=>{if(!study){share(false);setFollow(false);setCardPage(undefined)}},[study]);
   useEffect(()=>{if(notes.drawing)setFollow(false)},[notes.drawing]);
   useEffect(()=>{const pause=(e:Event)=>{if(e.target instanceof HTMLTextAreaElement)setFollow(false)};document.addEventListener('focusin',pause);return ()=>document.removeEventListener('focusin',pause)},[]);
   const [search,show]=useState(false);
@@ -90,7 +92,14 @@ export function StudyControls({doc,url,page,notes,root,study,change}:Props){
         }}><Radio size={15}/>{host?(sharing?'Stop sharing':'Share page'):follow?'Following':target?'Follow p. '+target:'Waiting for host'}</Button>}
       <Button variant="ghost" className="px-2" size="sm" aria-label="Search PDF" aria-expanded={search} onClick={()=>show(!search)}><Search size={17}/></Button>
     </div>
-    {study&&<p className="px-3 pb-1 text-[11px] text-muted-foreground" role="status">{sharing?'Sharing page '+page+' only · Notes stay private':follow?'Following the teacher · Tap Following to pause':notes.ready?'Highlight text or add a private note to this page.':'Page notes unavailable for this copy'}</p>}
+    {study&&<div className="flex items-center gap-2 px-3 pb-1">
+      <p className="flex-1 text-[11px] text-muted-foreground" role="status">{sharing?'Sharing page '+page+' only · Notes stay private':follow?'Following the teacher · Tap Following to pause':notes.ready?'Highlight a passage or make a card.':'Page notes unavailable for this copy'}</p>
+      {notes.ready && doc && <Button size="sm" variant="secondary" className="rounded-full text-xs text-primary" onClick={()=>{
+        setFollow(false);notes.draw(false);setCardPage(page);
+      }}><Layers size={15}/>Flashcards</Button>}
+    </div>}
+    {study && notes.ready && doc && cardPage!==undefined && <PdfCards notes={notes} doc={doc} page={cardPage}
+      close={()=>setCardPage(undefined)} jump={jump}/>}
     {search&&<div className="px-2 pb-2">
       <div className="flex items-center gap-1">
         <input ref={field} autoFocus className="flex-1 min-w-0 rounded-xl bg-muted px-3 py-2 text-base" aria-label="Find text in PDF" placeholder="Find text in PDF" value={query} maxLength={120} onChange={e=>ask(e.target.value)}
