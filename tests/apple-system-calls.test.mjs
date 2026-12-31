@@ -56,18 +56,20 @@ test('A definite token rejection can fall back once, an uncertain failure never 
 const code=ts.transpileModule(readFileSync('src/lib/appleCalls.ts','utf8'),{compilerOptions:{
   module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022
 }}).outputText;
-function simulate({active=false,allowed=true,room='direct',valid=true,permit=true}={}){
+function simulate({active=false,allowed=true,room='direct',valid=true,permit=true,
+                   visible=true,callFields={},onPermit=()=>{}}={}){
   const api={},log=[];
   const db={from:t=>({select(){return this;},eq(){return this;},maybeSingle(){return {data:{type:room}};},
     update(){log.push('end:'+t);return this;},neq(){return this;}})};
   const plugins={
-    './applePush':{apple:{system:async input=>{log.push(input.op);return {ok:permit};}},
-      appleDestination:async()=>allowed && room==='direct'?{chat,call:{id:event,call_type:'voice'}}:null},
+    './applePush':{apple:{system:async input=>{log.push(input.op);onPermit();return {ok:permit};}},
+      appleDestination:async()=>allowed && room==='direct'?{chat,call:{id:event,call_type:'voice',conversation_id:chat,started_at:new Date().toISOString(),...callFields}}:null},
     '@/integrations/supabase/client':{supabase:db},'./callActivity':{hasActiveCall:()=>active}
   };
-  vm.runInNewContext(code,{exports:api,require:name=>plugins[name],window:{dispatchEvent:e=>log.push(e.detail.action)},
+  vm.runInNewContext(code,{exports:api,require:name=>plugins[name],document:{visibilityState:visible?'visible':'hidden'},window:{dispatchEvent:e=>log.push(e.detail.action)},
     CustomEvent:class {constructor(_,options){this.detail=options.detail;}}});
-  return {log,act:action=>api.handleAppleAction({action,event,owner,chat},()=>valid,(c,id)=>{
+  return {log,recover:(action='recover',current=()=>valid)=>api.recoverAppleInvitation({action,event,owner,chat},current),
+    act:action=>api.handleAppleAction({action,event,owner,chat},()=>valid,(c,id)=>{
     assert.equal(id,event);assert.equal(c,chat);log.push('join call');},()=>{})};
 }
 test('Answer validates before activating audio and requires a second native permit to join',async()=>{
@@ -86,4 +88,34 @@ test('Cancellation stops locally, only explicit hang-up can end the exact privat
   assert.deepEqual(ok.log,['mute','unmute','interrupt','cancel','end','end:calls']);
   const room=simulate({room:'channel'});await room.act('end');assert.deepEqual(room.log,['end']);
   const changed=simulate({valid:false});await changed.act('end');assert.deepEqual(changed.log,[]);
+});
+
+test('System timeout recovers a quiet foreground prompt without accepting or ending a call',async()=>{
+  const ok=simulate();
+  const restored=await ok.recover();
+  assert.equal(restored?.id,event);
+  assert.equal(restored?.quiet,true);
+  assert.deepEqual(ok.log,['recover']);
+  for(const action of ['ring','cancel','end','join','mute','validate']){
+    const no=simulate();
+    assert.equal(await no.recover(action),null);
+    assert.deepEqual(no.log,[]);
+  }
+});
+test('System timeout cannot restore expired, unrelated or inaccessible calls',async()=>{
+  for(const options of [{allowed:false},{valid:false},{visible:false},{active:true},{permit:false},
+    {room:'channel'},{room:'group'},{callFields:{id:randomUUID()}},{callFields:{conversation_id:randomUUID()}},
+    {callFields:{call_type:'video'}},{callFields:{started_at:'bad'}},
+    {callFields:{started_at:new Date(Date.now()-46000).toISOString()}},
+    {callFields:{started_at:new Date(Date.now()+20000).toISOString()}}]){
+    const attempt=simulate(options);
+    assert.equal(await attempt.recover(),null);
+    assert(attempt.log.every(op=>op==='recover'));
+  }
+});
+test('A cancellation arriving while the native permission check is pending wins',async()=>{
+  let current=true;
+  const attempt=simulate({onPermit(){current=false;}});
+  assert.equal(await attempt.recover('recover',()=>current),null);
+  assert.deepEqual(attempt.log,['recover']);
 });
