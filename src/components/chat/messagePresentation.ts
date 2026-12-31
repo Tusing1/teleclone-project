@@ -13,7 +13,7 @@ export function displayMessage(message: Message) {
   const voice = kind === 'audio' && /^voice_\d+\.(webm|m4a|ogg)$/i.test(message.file_name || '') &&
     /^🎤 Voice message \(\d+:\d{2}\)$/u.test(body);
   const duplicateTitle = kind === 'audio' && !!title &&
-    (body === '🎙️ ' + title || (forwarded && body === 'Recording: ' + title));
+    (body === title || body === '🎙️ ' + title || (forwarded && body === 'Recording: ' + title));
 
   return { forwarded, voice, text: placeholder || voice || duplicateTitle ? '' : kind==='audio' && (body===message.file_name || /^(?:🎙️ |Recording: )/.test(body)) ? fileLabel(body) : body, kind };
 }

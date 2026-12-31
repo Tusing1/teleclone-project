@@ -1,3 +1,4 @@
+import {recordingTitle} from '@/lib/recordingName';
 import {ReplyQuote,presentedReply,type QuoteProps} from './ReplyQuote';
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
@@ -23,6 +24,7 @@ interface MessageBubbleProps extends QuoteProps {
   groupLinks?: boolean;
   onOpenComments?: (messageId: string) => void;
   onReply?: (message: MessageWithSender) => void;
+  onRename?: (message: MessageWithSender) => void;
   onEdit?: (message: MessageWithSender) => void;
   onDelete?: (message: MessageWithSender) => void;
   onPin?: (message: MessageWithSender) => void;
@@ -43,6 +45,7 @@ export function MessageBubble({
   isChannelMessage, groupLinks = false,
   onOpenComments,
   onReply,
+  onRename,
   onEdit,
   onDelete,
   onPin,
@@ -95,6 +98,7 @@ export function MessageBubble({
         onReply={onReply && (() => onReply(message))}
         onForward={onForward && (() => onForward(message))}
         onPin={isAdmin && onPin ? () => onPin(message) : undefined}
+        onRename={saved && own && onRename && recordingTitle(message) ? () => onRename(message) : undefined}
         onEdit={own && onEdit ? () => onEdit(message) : undefined}
         onDelete={(own || isAdmin) && onDelete ? () => onDelete(message) : undefined}
         safety={!own && user && <SafetyActions owner={user.id} sender={message.sender_id} message={message.id} />}

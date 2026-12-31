@@ -16,7 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DiscussionView } from '@/components/chat/DiscussionView';
 import { EmptyState } from '@/components/chat/EmptyState';
 import { ChatView } from '@/components/chat/ChatView';
-const MedicalMatch=lazy(()=>import('@/components/chat/MedicalMatch'));
+const StudyBreak=lazy(()=>import('@/components/chat/StudyBreak'));
 const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then(module => ({ default: module.NewChatDialog })));
 import { Sidebar } from '@/components/chat/Sidebar';
 const ConnectHub = lazy(() => import('@/components/chat/ConnectHub').then(m=>({default:m.ConnectHub})));
@@ -350,7 +350,7 @@ export default function Index() {
       {/* Main app shell */}
       <div className="study-workspace flex w-full h-full relative z-10">
         {showDownloaded && <Suspense fallback={null}><DownloadedFilesDialog onClose={() => setShowDownloaded(false)} /></Suspense>}
-        {studyBreak && <Suspense fallback={null}><MedicalMatch close={()=>setStudyBreak(false)}/></Suspense>}
+        {studyBreak && <Suspense fallback={null}><StudyBreak close={()=>setStudyBreak(false)}/></Suspense>}
         {/* Sidebar menu */}
         <Sidebar onStudyBreak={()=>setStudyBreak(true)}
           open={showSidebar}

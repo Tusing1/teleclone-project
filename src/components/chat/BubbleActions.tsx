@@ -18,6 +18,7 @@ interface BubbleActionsProps {
   post?: boolean;
   onReply?: () => void;
   onForward?: () => void;
+  onRename?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   onPin?: () => void;
@@ -25,7 +26,7 @@ interface BubbleActionsProps {
 }
 
 export function BubbleActions({
-  open, onOpenChange, text, attachment, own, post, onReply, onForward, onEdit, onDelete, onPin, safety,
+  open, onOpenChange, text, attachment, own, post, onReply, onForward, onRename, onEdit, onDelete, onPin, safety,
 }: BubbleActionsProps) {
   const label = post ? 'Post options' : 'Message options';
   const protectedRoom=useContext(ProtectedContent);
@@ -39,7 +40,7 @@ export function BubbleActions({
     }
   }
 
-  if (!(text || attachment || onReply || onForward || onEdit || onPin || onDelete || safety)) return null;
+  if (!(text || attachment || onReply || onForward || onRename || onEdit || onPin || onDelete || safety)) return null;
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -60,6 +61,7 @@ export function BubbleActions({
           <Copy aria-hidden />{text ? 'Copy text' : 'Copy attachment link'}
         </DropdownMenuItem>}
         {onPin && <DropdownMenuItem onSelect={onPin}><Pin aria-hidden />Pin</DropdownMenuItem>}
+        {onRename && <DropdownMenuItem onSelect={onRename}><Pencil aria-hidden />Rename recording</DropdownMenuItem>}
         {onEdit && <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden />Edit</DropdownMenuItem>}
         {(safety || onDelete) && <DropdownMenuSeparator />}
         {safety}

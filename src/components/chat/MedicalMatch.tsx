@@ -5,7 +5,7 @@ import {Button} from '@/components/ui/button';
 import {cn} from '@/lib/utils';
 import {cardText,deal,isPair,roots} from '@/lib/medicalMatch';
 
-export default function MedicalMatch({close}:{close:()=>void}){
+export default function MedicalMatch({close,back}:{close:()=>void;back?:()=>void}){
   const [cards,setCards]=useState(deal);
   const [open,setOpen]=useState<number[]>([]);
   const [matched,setMatched]=useState<number[]>([]);
@@ -26,7 +26,7 @@ export default function MedicalMatch({close}:{close:()=>void}){
   function restart(){setCards(deal());setOpen([]);setTurns(0);setMatched([])}
   return <Dialog open onOpenChange={v=>{if(!v)close()}}>
     <DialogContent className="max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl p-5">
-      <div className="flex items-center gap-2 text-primary text-sm font-semibold"><BookOpenCheck size={18}/>Study break · Anatomy</div>
+      <div className="flex items-center gap-2 text-primary text-sm font-semibold"><BookOpenCheck size={18}/>{back ? <button onClick={back}>All games</button> : "Study break"} · Anatomy</div>
       <DialogTitle className="text-2xl tracking-tight">Medical Match</DialogTitle>
       <DialogDescription>Flip two cards. Match each word part with its meaning, like osteo– and bone.</DialogDescription>
       <div className="flex justify-between text-sm font-medium"><span>{matched.length/2} of 6 pairs</span><span>{turns} {turns === 1 ? 'turn' : 'turns'}</span></div>

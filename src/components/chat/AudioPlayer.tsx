@@ -6,5 +6,5 @@ export function AudioPlayer({ url, fileName, className, source, durationText }: 
   url: string; fileName?: string; fileSize?: number; durationText?:string|null; className?: string;
   variant?: 'default' | 'compact'; source?: AudioSource;
 }) {
-  return <ChannelAudioPlayer durationText={durationText} url={url} title={fileName || 'Voice message'} fileName={fileName} className={className} source={source} channelName={source?.label} />;
+  return <ChannelAudioPlayer durationText={durationText} url={url} title={fileName?.replace(/\.(webm|ogg|m4a|mp3|wav|opus|aac|flac)$/i,'') || 'Voice message'} fileName={fileName} className={className} source={source} channelName={source?.label} />;
 }

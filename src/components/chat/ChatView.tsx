@@ -1,3 +1,4 @@
+import { RenameRecording } from './RenameRecording';
 import {useProtectedFiles} from './ContentProtection';
 import {composeReply,replyTarget,findReply,excerpt} from '@/lib/replyContext';
 import {useMessageFocus,type MessageFocus} from '@/hooks/useMessageFocus';
@@ -100,7 +101,7 @@ export function ChatView({
   const { user } = useAuth();
   const onlineUsers = usePresence();
   const queryClient = useQueryClient();
-  const { messages, receiptsReady, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
+  const { messages, receiptsReady, loading, online, error: messagesError, sendMessage, uploadFile, updateMessage, renameRecording, refetch, loadOlder, hasOlder, loadingOlder } = useMessages(
     conversation.id,
     conversation.linked_discussion_id,
     conversation.type === 'direct' ? conversation.participants.find(p => p.user_id !== user?.id)?.user_id : undefined,
@@ -119,6 +120,7 @@ export function ChatView({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [messageToDelete, setMessageToDelete] = useState<MessageWithSender | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [clip, setClip] = useState<MessageWithSender | null>(null);
   const [messageToEdit, setMessageToEdit] = useState<MessageWithSender | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageWithSender | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
@@ -817,6 +819,7 @@ export function ChatView({
                   sourceName={displayName}
                   direct={directPair}
                   saved={isSavedMessages}
+                  onRename={isSavedMessages ? setClip : undefined}
                   key={message.id}
                   message={message}
                   groupLinks={isGroup}
@@ -913,6 +916,11 @@ export function ChatView({
         </AlertDialogContent>
       </AlertDialog>
 
+      {clip && isSavedMessages && clip.conversation_id === conversation.id && <RenameRecording
+        clip={clip} close={()=>setClip(null)} save={async name=>{
+          await renameRecording(clip,name);
+          toast.success('Recording renamed');
+        }}/>}
       {editDialogOpen && messageToEdit && <EditMessageDialog key={messageToEdit.id} message={messageToEdit} onClose={() => { setEditDialogOpen(false); setMessageToEdit(null); }} onSave={updateMessage} />}
 
       {/* Schedule Call Dialog */}

@@ -26,6 +26,7 @@ interface GlobalAudioContextType {
   resume: () => void;
   stop: () => void;
   seek: (time: number) => void;
+  renameSource: (id: string, title: string) => void;
   setSpeed: (speed: number) => void;
   getSavedPosition: (url: string) => number;
   isCurrentAudio: (url: string) => boolean;
@@ -329,6 +330,7 @@ export function GlobalAudioProvider({ children }: { children: React.ReactNode })
       resume,
       stop,
       seek,
+      renameSource: (id, title) => setAudioState(prev => prev?.source?.messageId === id ? {...prev, title} : prev),
       setSpeed,
       getSavedPosition,
       isCurrentAudio,

@@ -1,3 +1,4 @@
+import {renamePatch} from '@/lib/recordingName';
 import { android, device } from '@/lib/android';
 import { uploadAttachment } from '@/lib/attachments';
 import { readKey, viewedPreview,applySeen,type Seen } from '@/lib/readReceipt';
@@ -434,6 +435,25 @@ export function useMessages(
     };
   };
 
+  const renameRecording = async (message: MessageWithSender, name: string) => {
+    if (!user || !conversationId || message.conversation_id !== conversationId ||
+        recipientUserId || !canPublish || message.sender_id !== user.id || !message.file_url || !message.file_name)
+      throw Error('Choose your own recording in Saved Messages.');
+    if (!online) throw Error('Connect to the internet to rename this recording.');
+    const patch = renamePatch(message, name);
+    let query = supabase.from('messages').update(patch)
+      .eq('id', message.id).eq('conversation_id', conversationId).eq('sender_id', user.id)
+      .eq('file_url', message.file_url).eq('file_name', message.file_name);
+    if (patch.content !== undefined && message.content !== null) query = query.eq('content',message.content);
+    const {data, error} = await query.select('id').single();
+    if (error || !data) {
+      void refetch();
+      throw Error('Couldn’t rename this recording. Check your connection and the latest name.');
+    }
+    setMessages(previous => previous.map(row => row.id === message.id ? {...row,...patch} : row));
+    void refetch();
+  };
+
   const updateMessage = async (message: MessageWithSender, content: string, replacement?: File) => {
     if (!canPublish) throw new Error('Only admins can share or edit channel posts.');
     if (!user || !history.split(',').includes(message.conversation_id)) throw new Error('Conversation unavailable.');
@@ -459,5 +479,5 @@ export function useMessages(
   };
 
   const receiptsReady = visible && online && !!recipientUserId && !!live && !error && !waitingForKey;
-  return { messages, receiptsReady, loading, online, error, encryptionError, sendMessage, uploadFile, updateMessage, refetch, loadOlder, hasOlder, loadingOlder };
+  return { messages, receiptsReady, loading, online, error, encryptionError, sendMessage, uploadFile, updateMessage, renameRecording, refetch, loadOlder, hasOlder, loadingOlder };
 }

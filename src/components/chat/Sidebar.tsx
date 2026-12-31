@@ -62,7 +62,7 @@ export function Sidebar({
     {
       title: 'Study tools',
       items: [
-        { icon: Brain, label: 'Medical Match', action: onStudyBreak },
+        { icon: Brain, label: 'Study games', action: onStudyBreak },
         { icon: Phone, label: 'Call history', action: onOpenCallsInbox },
         { icon: Mic, label: 'Session recordings', action: onOpenRecordings },
         { icon: Download, label: 'Downloaded', action: onOpenDownloaded },
