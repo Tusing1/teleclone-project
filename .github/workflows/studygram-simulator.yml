@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: studygram-ios-device-previews
+  group: studygram-ios-callkit-previews
   cancel-in-progress: true
 jobs:
   bundle:
@@ -87,7 +87,9 @@ jobs:
           def rank(item):
               version, device = item
               title = device["name"]
-              return version, ("Pro" in title and "Max" not in title and "13-inch" not in title), title
+              if kind == "iPad":
+                  return version, title.startswith("iPad Pro"), "11-inch" in title, title
+              return version, "Pro" in title and "Max" not in title, title
           version, device = max(choices, key=rank)
           print(device["name"], "iOS", ".".join(map(str, version)))
           with open(os.environ["GITHUB_ENV"], "a") as env:
@@ -130,5 +132,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO STUDYGRAM_APNS=sandbox STUDYGRAM_CALLKIT=enabled build
           app="$RUNNER_TEMP/Device/Build/Products/Release-iphoneos/App.app"
           test ! -e "$app/simulator-fixture.js"
+          test "$(plutil -extract StudyGramCallKit raw "$app/Info.plist")" = enabled
           for resource in sg_message.wav sg_call.wav public/index.html; do test -s "$app/$resource"; done
           test "$(plutil -extract StudyGramAPNs raw "$app/Info.plist")" = sandbox

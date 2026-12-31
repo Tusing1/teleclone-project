@@ -29,4 +29,31 @@ for scene in inbox channel connect settings; do
   done
   xcrun simctl terminate "$DEVICE" com.studygram.app
 done
+# Keep this test separate from the ordinary screenshots. Simulator runtimes
+# can decline CallKit. Only save the extra frame if CXProvider accepted it.
+if [[ "$KIND" == iPhone ]]; then
+  xcrun simctl ui "$DEVICE" appearance light
+  xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene inbox -StudyGramLocalRing YES
+  for step in {1..75}; do
+    if test -s "$data/tmp/local-call-reported" || test -s "$data/tmp/local-call-unavailable"; then break; fi
+    sleep 1
+  done
+  if test -s "$data/tmp/local-call-reported"; then
+    echo 'CXProvider accepted a local incoming invitation'
+    sleep 3
+    xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/previews/iPhone-local-call.png"
+    for step in {1..25}; do
+      if test -s "$data/tmp/local-call-ended"; then break; fi
+      sleep 1
+    done
+    test -s "$data/tmp/local-call-ended"
+    echo 'The remote-end test cleared the local invitation'
+  elif test -s "$data/tmp/local-call-unavailable"; then
+    echo '::notice::CXProvider declined the local invitation on this Simulator'
+  else
+    echo '::error::No local CallKit completion received'
+    exit 1
+  fi
+  xcrun simctl terminate "$DEVICE" com.studygram.app
+fi
 xcrun simctl shutdown "$DEVICE"

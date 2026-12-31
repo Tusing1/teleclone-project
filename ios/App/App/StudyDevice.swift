@@ -135,7 +135,7 @@ public final class StudyDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     // WebRTC owns the stream. Routing must never restart a connection or reacquire the mic.
     private func applyRoute() throws {
         if calling && !listening {
-            let options: AVAudioSession.CategoryOptions = [.allowBluetooth]
+            let options: AVAudioSession.CategoryOptions = [.allowBluetoothHFP]
             if session.category != .playAndRecord || session.mode != .voiceChat {
                 try session.setCategory(.playAndRecord,mode:.voiceChat,options:options)
             }

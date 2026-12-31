@@ -32,6 +32,33 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         return service
     }()
 
+    #if targetEnvironment(simulator) && DEBUG
+    // An explicitly launched, isolated Simulator can exercise the real CXProvider
+    // callback without credentials, a push, a network call or a microphone.
+    func checkLocalInvitation() {
+        guard !enabled, call == nil, StudyApplePlugin.registration.isEmpty else { return }
+        let binding = UUID().uuidString.lowercased()
+        let event = UUID().uuidString.lowercased()
+        let data:[AnyHashable:Any] = ["binding":binding,"event":event,"direct":true,"kind":"call",
+            "conversation":UUID().uuidString.lowercased(),"expires":now+40]
+        guard let state = StudyCallState(data,owner:UUID().uuidString.lowercased(),binding:binding,now:now) else { return }
+        let directory = FileManager.default.temporaryDirectory
+        func mark(_ name:String) {
+            try? Data(name.utf8).write(to:directory.appendingPathComponent("local-call-"+name),options:.atomic)
+        }
+        report(state) {
+            guard self.call?.id == state.id, self.call?.phase == .ringing else { mark("unavailable");return }
+            mark("reported")
+            DispatchQueue.main.asyncAfter(deadline:.now()+15) {
+                self.remoteEnd(event)
+                if self.call == nil && !self.ownsSession && self.ended[state.id] != nil {
+                    mark("ended")
+                }
+            }
+        }
+    }
+    #endif
+
     func start() {
         guard enabled, StudyApplePlugin.registration["owner"] != nil, registry == nil else { return }
         _ = provider
@@ -193,7 +220,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
             guard !StudyLock.shared.isLocked, let action = answering, call?.transition(.awaitingAudio,at:now) == true
             else { finish(.failed); result(false); return }
             do {
-                try AVAudioSession.sharedInstance().setCategory(.playAndRecord,mode:.voiceChat,options:[.allowBluetooth])
+                try AVAudioSession.sharedInstance().setCategory(.playAndRecord,mode:.voiceChat,options:[.allowBluetoothHFP])
                 answering = nil
                 action.fulfill()
                 beginIfReady()
