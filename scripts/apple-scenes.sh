@@ -11,8 +11,17 @@ data=$(xcrun simctl get_app_container "$DEVICE" com.studygram.app data)
 for scene in inbox channel connect settings; do
   xcrun simctl ui "$DEVICE" appearance light
   xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene "$scene"
-  for step in {1..80}; do
-    if test -s "$data/tmp/ready-$scene"; then break; fi
+  # Xcode can finish booting SpringBoard before WebKit is ready on an
+  # entirely new CI simulator. Give the first WebView time to warm up.
+  for step in {1..205}; do
+    if test -s "$data/tmp/ready-$scene"; then
+      echo "Verified $scene after $step checks"
+      break
+    fi
+    if [[ "$step" == 120 ]]; then
+      echo "Retrying $scene once on the warmed simulator"
+      xcrun simctl launch --terminate-running-process "$DEVICE" com.studygram.app -StudyGramScene "$scene"
+    fi
     sleep 1
   done
   if ! test -s "$data/tmp/ready-$scene"; then
@@ -34,14 +43,17 @@ done
 if [[ "$KIND" == iPhone ]]; then
   xcrun simctl ui "$DEVICE" appearance light
   SIMCTL_CHILD_STUDYGRAM_TEST_INCOMING=1 xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene inbox
-  for step in {1..75}; do
+  for step in {1..115}; do
     if test -s "$data/tmp/local-call-reported" || test -s "$data/tmp/local-call-unavailable"; then break; fi
     sleep 1
   done
   for marker in "$data"/tmp/local-call-*; do
     if test -s "$marker"; then basename "$marker"; fi
   done
-  test -s "$data/tmp/local-call-validated"
+  if ! test -s "$data/tmp/local-call-validated"; then
+    echo '::error::Simulator invitation never reached native validation'
+    exit 1
+  fi
   if test -s "$data/tmp/local-call-reported"; then
     echo 'CXProvider accepted a local incoming invitation'
     sleep 3
