@@ -61,3 +61,13 @@ test('cards stored with PDF notes are encrypted and separated by both account an
   assert.equal(await lib.readNote('b','pdf:one'),undefined);
   assert.equal(await lib.readNote('a','pdf:two'),undefined);
 });
+
+test('two visible pages use the most recent visible highlight, never a stale offscreen one',()=>{
+  const {pickSourcePage}=load('pdfCards');
+  const pages={1:{boxes:[{}]},2:{boxes:[{}]},7:{boxes:[{}]}};
+  const visible=n=>n<=2;
+  assert.equal(pickSourcePage(1,2,pages,visible),2);
+  assert.equal(pickSourcePage(1,7,pages,visible),1);
+  assert.equal(pickSourcePage(1,undefined,{2:pages[2]},visible),2);
+  assert.equal(pickSourcePage(1,undefined,{7:pages[7]},visible),1);
+});

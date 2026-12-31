@@ -1,3 +1,4 @@
+import {pickSourcePage} from '@/lib/pdfCards';
 import {PdfCards} from './PdfCards';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {PDFDocumentProxy} from 'pdfjs-dist';
@@ -95,7 +96,12 @@ export function StudyControls({doc,url,page,notes,root,study,change}:Props){
     {study&&<div className="flex items-center gap-2 px-3 pb-1">
       <p className="flex-1 text-[11px] text-muted-foreground" role="status">{sharing?'Sharing page '+page+' only · Notes stay private':follow?'Following the teacher · Tap Following to pause':notes.ready?'Highlight a passage or make a card.':'Page notes unavailable for this copy'}</p>
       {notes.ready && doc && <Button size="sm" variant="secondary" className="rounded-full text-xs text-primary" onClick={()=>{
-        setFollow(false);notes.draw(false);setCardPage(page);
+        const bounds=root?.getBoundingClientRect();
+        const source=pickSourcePage(page,notes.recentHighlight,notes.pages,n=>{
+          const rect=root?.querySelector('[data-page-id="'+n+'"]')?.getBoundingClientRect();
+          return !!(bounds && rect && rect.bottom>bounds.top && rect.top<bounds.bottom);
+        });
+        setFollow(false);notes.draw(false);setCardPage(source);
       }}><Layers size={15}/>Flashcards</Button>}
     </div>}
     {study && notes.ready && doc && cardPage!==undefined && <PdfCards notes={notes} doc={doc} page={cardPage}

@@ -19,13 +19,14 @@ export function usePdfNotes(url:string){
   const latest=useRef<Pages>({});
   const [status,setStatus]=useState<'idle'|'saving'|'saved'|'error'>('idle');
   const revision=useRef(0);
+  const [recentHighlight,setRecentHighlight]=useState<number>();
   const [drawing,draw]=useState(false);
   const [panel,toggle]=useState(false);
   useEffect(()=>{
     let active=true;
     const reset=()=>{active=false;revision.current++;};
     revision.current++;setStatus('idle');latest.current={};
-    setSlot('');setPages({});draw(false);toggle(false);
+    setRecentHighlight(undefined);setSlot('');setPages({});draw(false);toggle(false);
     if(!owner || !url || url.startsWith('blob:'))return;
     void (async()=>{
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(url));
@@ -59,6 +60,7 @@ export function usePdfNotes(url:string){
   }
   function change(page:number,patch:Annotation){
     if(!owner||!slot)return;
+    if(patch.boxes)setRecentHighlight(patch.boxes.length?page:undefined);
     const next={...latest.current,[page]:{...latest.current[page],...patch}};
     latest.current=next;
     setPages(next);
@@ -72,6 +74,6 @@ export function usePdfNotes(url:string){
     if(saved){latest.current=next;setPages(next);}
     return saved;
   }
-  return {change,saveCards,pages,status,save:()=>persist(latest.current,true),ready:!!slot,drawing,draw,panel,toggle};
+  return {change,recentHighlight,saveCards,pages,status,save:()=>persist(latest.current,true),ready:!!slot,drawing,draw,panel,toggle};
 }
 export type Notes=ReturnType<typeof usePdfNotes>;

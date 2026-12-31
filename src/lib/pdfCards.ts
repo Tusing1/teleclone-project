@@ -33,3 +33,10 @@ export function cropArea(box:Box, width:number, height:number) {
   return {scale, width:Math.ceil(w*scale), height:Math.ceil(h*scale),
     dx:-x/100*width*scale, dy:-y/100*height*scale};
 }
+
+export function pickSourcePage(current:number, recent:number|undefined,
+  pages:Record<number,{boxes?:Box[]}>, visible:(page:number)=>boolean){
+  if(recent && pages[recent]?.boxes?.length && visible(recent))return recent;
+  if(pages[current]?.boxes?.length)return current;
+  return Object.keys(pages).map(Number).find(n=>pages[n]?.boxes?.length && visible(n)) ?? current;
+}

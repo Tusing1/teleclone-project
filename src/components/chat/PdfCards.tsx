@@ -59,6 +59,8 @@ export function PdfCards({notes,doc,page,close,jump}:Props){
   const [notice,setNotice]=useState('');
   const current=session && deck.find(c=>c.id===session.ids[0]);
   const boxes=notes.pages[page]?.boxes||[];
+  const sources=Object.entries(notes.pages).flatMap(([n,row])=>
+    (row.boxes||[]).map((box,index)=>({box,page:Number(n),index})));
   const existing=draft&&deck.find(c=>c.id===draft.id);
   const changed=draft && (draft.question!==(existing?.question||'')||draft.answer!==(existing?.answer||'')||(existing&&draft.highlight!==existing.highlight));
   const practice=(cards:PageCard[])=>{
@@ -127,12 +129,15 @@ export function PdfCards({notes,doc,page,close,jump}:Props){
             className="mt-1 min-h-16 rounded-xl font-normal" disabled={busy} onChange={e=>setDraft({...draft,question:e.target.value})}/>
         </label>
         {draft.highlight&&<AnswerClip doc={doc} page={draft.page} box={draft.highlight}/>}
-        {!existing && !!boxes.length && <label className="text-sm font-semibold">Answer source
+        {!existing && !!sources.length && <label className="text-sm font-semibold">Answer source
           <select className="mt-1 block w-full rounded-xl border bg-background p-2 text-sm font-normal"
-            value={draft.highlight?boxes.indexOf(draft.highlight):-1} disabled={busy}
-            onChange={e=>setDraft({...draft,highlight:boxes[Number(e.target.value)]})}>
+            value={sources.findIndex(s=>s.box===draft.highlight)} disabled={busy}
+            onChange={e=>{
+              const source=sources[Number(e.target.value)];
+              setDraft({...draft,page:source?.page??page,highlight:source?.box});
+            }}>
             <option value={-1}>Written answer only</option>
-            {boxes.map((_,i)=><option key={i} value={i}>Highlight {i+1} · Page {page}</option>)}
+            {sources.map((s,i)=><option key={i} value={i}>Page {s.page} · Highlight {s.index+1}</option>)}
           </select>
         </label>}
         <label className="text-sm font-semibold">{draft.highlight?'Explanation (optional)':'Answer'}
