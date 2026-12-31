@@ -5,7 +5,7 @@ import type { Tables } from '@/integrations/supabase/types';
 import { classroomRecorder, createRecordingMixer } from '@/lib/recordingMixer';
 import { getSavedMessages } from '@/lib/savedMessages';
 import { requestMicrophoneAccess } from '@/lib/microphoneCheck';
-import { getCallPreferences, updateCallPreference } from './useCallPreferences';
+import { getCallPreferences, quietTeachingEnabled, updateCallPreference } from './useCallPreferences';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './useAuth';
@@ -429,6 +429,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       localStreamRef.current = stream; setLocalStream(stream);
       stream.getAudioTracks().forEach(track => { track.enabled = !muted; });
       setIsMuted(muted);
+      setNoiseSuppression(micSettings.noiseSuppression);
       turnConfigRef.current = await getTurnCredentials();
       assertCurrent();
       if (!turnConfigRef.current.iceServers?.some(server => [server.urls].flat().some(url => /^turns?:/.test(url)))) toast.warning('Relay service is unavailable. Calls across different networks may fail.');
@@ -627,7 +628,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     if (!user || !activeStream) return;
 
     const newValue = !noiseSuppression;
-    if(direct || activeStream.started_by!==user.id || getCallPreferences(true).noiseSuppression===getCallPreferences().noiseSuppression)
+    if(direct || activeStream.started_by!==user.id || !quietTeachingEnabled())
       updateCallPreference('noiseSuppression', newValue);
     setNoiseSuppression(newValue);
 

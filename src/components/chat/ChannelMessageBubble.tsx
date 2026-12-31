@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ChevronRight, Eye, Forward, MessageCircle, SmilePlus } from 'lucide-react';
 import type { MessageWithSender, Profile } from '@/types/chat';
 import type { Reaction } from '@/hooks/useReactions';
+import { Reply } from 'lucide-react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -63,8 +64,9 @@ export function ChannelMessageBubble({
     <div className={cn(
       'sg-message sg-in max-w-full overflow-hidden bg-message-in text-message-in-foreground',
       visual ? 'w-80' : display.kind ? 'w-[22rem]' : 'w-fit min-w-[min(100%,15rem)] max-w-[min(100%,31rem)]',
-    )} {...bind(() => setMenuOpen(true))}>
-      <ReplyQuote message={message} original={original} jump={jump} />
+    )} {...bind(() => setMenuOpen(true), onReply)}>
+      {onReply && <Reply className="sg-swipe-reply" aria-hidden />}
+        <ReplyQuote message={message} original={original} jump={jump} />
         <BubbleContent message={message} display={display} post groupLinks onOpenBrowser={onOpenBrowser}
         audio={display.kind === 'audio' && message.file_url && (
           <ChannelAudioPlayer

@@ -84,7 +84,7 @@ export default function LecturePilot({ room, uid, name, onClose }: Props) {
         (failed ? <p role="alert">Couldn’t check this lecture. Your regular calls still work separately.</p> : <p role="status">Checking for a lecture…</p>) :
         <>
           <p className="text-sm font-medium">{status.live ? 'A lecture is live' : 'No lecture is live here'}</p>
-          <p className="text-sm text-muted-foreground">Private pilot · {status.limit} people · {status.minutes} minutes. Cloudflare relays lecture audio. Participants see your username and questions. Questions clear when the lecture ends. No built-in recording.</p>
+          <p className="text-sm text-muted-foreground">Private pilot · {status.limit} people · {status.minutes} minutes. Others see your username and questions. Questions clear when the lecture ends.</p>
           {status.live ? <>
             <p className="text-sm">You’ll listen without a microphone. Only accept a speaking invitation when you’re ready to be heard.</p>
             <Button onClick={()=>void enter(false)}>Join as listener</Button>

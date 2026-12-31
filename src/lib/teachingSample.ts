@@ -4,10 +4,10 @@ import { requestMicrophoneAccess } from './microphoneCheck';
 import { classroomRecorder, createRecordingMixer } from './recordingMixer';
 
 // Only used after a tap. Keep this separate from the live call and upload paths.
-export async function teachingSample(quiet: boolean, signal: AbortSignal, onStart: () => void) {
+export async function teachingSample(quiet: boolean, signal: AbortSignal, onStart: () => void, headphones = false) {
   const unavailable = () => signal.aborted || document.hidden || hasActiveCall();
   if (unavailable()) return;
-  const mic = await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences(true, quiet));
+  const mic = await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences(true, quiet, headphones));
   const stopMic = () => mic.getTracks().forEach(track => track.stop());
   signal.addEventListener('abort', stopMic, {once: true});
   let cleanup: (() => void) | undefined;

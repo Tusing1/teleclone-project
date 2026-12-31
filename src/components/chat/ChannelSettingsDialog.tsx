@@ -463,12 +463,12 @@ export function ChannelSettingsDialog({
       </Dialog>
 
       {/* Sub-dialogs */}
-      <ChannelInviteLinksDialog
+      {showInviteLinks && <ChannelInviteLinksDialog key={channel.id}
         open={showInviteLinks}
         onClose={() => setShowInviteLinks(false)}
         conversationId={channel.id}
         onRemoveUser={handleRemoveUser}
-      />
+      />}
 
       <ChannelSubscribersDialog
         open={showSubscribers}

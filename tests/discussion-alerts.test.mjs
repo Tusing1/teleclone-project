@@ -42,6 +42,15 @@ test('quiet teaching preset leaves direct call and echo settings intact',()=>{
  assert.equal(getCallPreferences(true).noiseSuppression,false);
  assert.equal(getCallPreferences(true).autoGainControl,false);
  assert.equal(getCallPreferences(true).echoCancellation,normal.echoCancellation);
+ assert.equal(getCallPreferences(true).sampleRate.ideal,48000);
+ assert.equal(getCallPreferences(true).channelCount.ideal,1);
+ assert.equal(getCallPreferences(true,true,true).echoCancellation,false);
+ assert.equal(getCallPreferences(true).echoCancellation,true);
+ updateCallPreference('headphones',true);
+ assert.equal(getCallPreferences(true).echoCancellation,false);
+ assert.equal(getCallPreferences(true,true,false).echoCancellation,true);
+ updateCallPreference('quietHost',false);
+ assert.deepEqual(getCallPreferences(true),normal);
  assert.deepEqual(getCallPreferences(),normal);
 });
 test('a tap selects its own comment and correct channel and refuses stale or wrong-account events',async()=>{

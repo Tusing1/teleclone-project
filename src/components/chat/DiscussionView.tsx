@@ -338,7 +338,7 @@ export function DiscussionView({
               const showAvatar = index === 0 || arr[index - 1].sender_id !== message.sender_id;
               const isOwnMessage = message.sender_id === user?.id;
               const canDelete = isOwnMessage || isAdminOrOwner;
-              const canReply = !!replyToMessage; // Replies remain in the selected channel post.
+              const canReply = !!replyToMessage && !isRestricted && !isRecordingVoice && !sending && !isUploadingVoice; // Replies remain in the selected channel post.
 
               return (
                 <div key={message.id} id={'message-'+message.id} className="group relative scroll-mt-16" >

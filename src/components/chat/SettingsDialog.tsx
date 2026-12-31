@@ -173,23 +173,23 @@ export function SettingsDialog({ startPlanner, open, onClose, onEditProfile, onO
           {page==='calls' && <section className="space-y-4">
             {open && android && !inCall && <TeachingMicCheck />}
             
-            {([{ key: 'quietHost', label: 'Quiet room for teaching', hint: 'For your next hosted class, turn off noise filtering and automatic level changes. Use headphones in a quiet room.' }, { key: 'noiseSuppression', label: 'Reduce background noise', hint: 'Keep busy rooms out of your microphone.' }, { key: 'echoCancellation', label: 'Echo cancellation', hint: 'Reduce speaker feedback during group calls.' }, { key: 'autoGainControl', label: 'Automatic microphone level', hint: 'Let your device balance your voice volume.' }] as const).map(setting => (
+            {([{ key: 'quietHost', label: 'Quiet room for teaching', hint: 'Less voice filtering in classes you host.' }, { key: 'headphones', label: 'Teaching with headphones', hint: 'Turn off before using the speaker to avoid echo. Resets on restart.' }, { key: 'noiseSuppression', label: 'Reduce background noise', hint: 'Keep busy rooms out of your microphone.' }, { key: 'echoCancellation', label: 'Echo cancellation', hint: 'Reduce speaker feedback during group calls.' }, { key: 'autoGainControl', label: 'Automatic microphone level', hint: 'Let your device balance your voice volume.' }] as const).filter(setting => setting.key!=='headphones' || callPreferences.quietHost).map(setting => (
               <div key={setting.key} className="flex items-center justify-between gap-4">
                 <div><Label htmlFor={setting.key}>{setting.label}</Label><p className="text-xs text-muted-foreground mt-1">{setting.hint}</p></div>
                 <Switch id={setting.key} checked={callPreferences[setting.key]} onCheckedChange={value => updateCallPreference(setting.key, value)} />
               </div>
             ))}
-            <p className="rounded-2xl bg-secondary p-3 text-xs text-muted-foreground leading-relaxed">These preferences apply to new calls where supported by your browser. Recording is always started manually by the host, with a visible indicator. Stopped recordings are saved to Saved messages.</p>
+            <p className="rounded-2xl bg-secondary p-3 text-xs text-muted-foreground leading-relaxed">Changes apply to your next call. Find your recordings in Saved Messages.</p>
             <div className="space-y-2 rounded-2xl border border-border/60 p-3">
               <Button variant="outline" className="w-full gap-2" disabled={inCall || relayCheck === 'checking'} onClick={checkCallConnection} aria-describedby="call-check-status">
                 {relayCheck === 'checking' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wifi className="h-4 w-4" />}
-                {relayCheck === 'checking' ? 'Checking relay access…' : 'Check call connection'}
+                {relayCheck === 'checking' ? 'Checking connection…' : 'Check call connection'}
               </Button>
               <p id="call-check-status" role="status" className="text-xs text-muted-foreground leading-relaxed">
                 {inCall ? 'You can check the connection when your call or lecture ends.' :
-                  relayCheck === 'ready' ? 'Relay credentials available for your signed-in account. Two-device audio still needs testing.' :
-                  relayCheck === 'unavailable' ? 'Relay access is unavailable. Check your connection and sign-in, then try again.' :
-                    'Checks signed-in relay access only. No microphone, calls or notifications.'}
+                  relayCheck === 'ready' ? 'Connected to the call service.' :
+                  relayCheck === 'unavailable' ? 'Couldn’t connect. Check your internet and sign-in.' :
+                    'Checks the call service without using your microphone.'}
               </p>
             </div>
           </section>}

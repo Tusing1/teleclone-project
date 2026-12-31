@@ -15,7 +15,7 @@ export function Diagnostics(){
         if(setSharing(next))toggle(next);else toast.error('Could not save this setting on your device.');
       }}/>
     </div>
-    <p className="text-sm leading-relaxed text-muted-foreground">Help us find crashes and frozen screens. New reports send only the issue type, platform and app version. Cloudflare handles the connection and can see your IP address. No messages, account IDs or file names are sent.</p>
+    <p className="text-sm leading-relaxed text-muted-foreground">Share the issue type, platform and app version to help fix crashes. Your messages and files stay private.</p>
     <div className="flex items-center justify-between gap-3 border-t pt-3"><h3 className="font-semibold">On this device</h3>
       {items.length>0 && <Button size="sm" variant="outline" onClick={clearReports}>Clear history</Button>}
     </div>

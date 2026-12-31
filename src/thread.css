@@ -17,6 +17,31 @@
   box-shadow: 0 1px 2px hsl(231 25% 12%/.10);
   overflow-wrap:anywhere;
 }
+.sg-message .sg-swipe-reply { display:none; }
+.sg-message[data-swipe] .sg-swipe-reply {
+  display:block;
+  position:absolute;
+  right:5px;
+  top:clamp(17px, var(--reply-y), 100% - 17px);
+  transform:translateY(-50%);
+  pointer-events:none;
+  width:32px;
+  height:32px;
+  padding:7px;
+  z-index:5;
+  color:hsl(var(--primary));
+  background:hsl(var(--card));
+  border-radius:50%;
+  box-shadow:0 1px 5px rgb(0 0 0 / .15);
+}
+.sg-message[data-swipe="ready"] .sg-swipe-reply {
+  color:hsl(var(--primary-foreground));
+  background:hsl(var(--primary));
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sg-message { transition:transform 150ms ease-out; }
+  .sg-message[data-swipe] { transform:translateX(var(--reply-shift)); transition:none; }
+}
 .sg-out { border-bottom-right-radius: 5px; }
 .sg-in { border-bottom-left-radius: 5px; }
 .sg-message-text { font-size: 15.5px; line-height: 1.42; white-space: pre-wrap; }

@@ -2,6 +2,7 @@ import {ReplyQuote,presentedReply,type QuoteProps} from './ReplyQuote';
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { DeliveryTicks } from './DeliveryTicks';
+import { Reply } from 'lucide-react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useAuth } from '@/hooks/useAuth';
 import type { MessageWithSender } from '@/types/chat';
@@ -62,12 +63,13 @@ export function MessageBubble({
 
   return (
     <div className={cn('sg-message-row flex items-center gap-1', own && 'flex-row-reverse')}>
-      <div {...bind(() => setMenuOpen(true))}
+      <div {...bind(() => setMenuOpen(true), onReply && (() => onReply(message)))}
         className={cn(
           'sg-message min-w-0 max-w-[min(calc(100%-2.5rem),84%,31rem)] overflow-hidden',
           own ? 'sg-out bg-message-out text-message-out-foreground' : 'sg-in bg-message-in text-message-in-foreground',
           display.kind && (display.kind === 'image' || display.kind === 'video' ? 'w-72' : 'w-80'),
         )}>
+        {onReply && <Reply className="sg-swipe-reply" aria-hidden />}
         <ReplyQuote message={message} original={original} jump={jump} own={own}/>
         <BubbleContent message={message} display={display} own={own} stamp={stamp}
           sender={!own && showAvatar && message.sender ? message.sender.full_name || message.sender.username : undefined}

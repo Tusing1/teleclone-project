@@ -55,7 +55,7 @@ export default function HelpSupport() {
     },
     {
       question: "How is the lecture pilot different?",
-      answer: "Regular calls stay on the usual service. When your teacher explicitly starts a pilot, open the three dots and choose Lecture pilot. It uses Cloudflare audio for up to 12 people for 15 minutes. You join as a listener and can ask questions or accept an invitation to speak."
+      answer: "Regular calls stay on the usual service. When your teacher explicitly starts a pilot, open the three dots and choose Lecture pilot. Up to 12 people can join for 15 minutes. You join as a listener and can ask questions or accept an invitation to speak."
     },
     {
       question: "How do I delete my account?",

@@ -11,9 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
 import { Avatar } from './Avatar';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -35,7 +33,7 @@ interface InviteLinkUse {
   id: string;
   user_id: string;
   joined_at: string;
-  profile?: Profile;
+  profile?: Pick<Profile, 'user_id'|'full_name'|'username'|'avatar_url'>;
 }
 
 interface ChannelInviteLinksDialogProps {
@@ -57,6 +55,9 @@ export function ChannelInviteLinksDialog({
   const [linkUses, setLinkUses] = useState<InviteLinkUse[]>([]);
   const [loading, setLoading] = useState(true);
   const [manual,setManual]=useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [usesStatus, setUsesStatus] = useState<'loading'|'ready'|'error'>('loading');
+  const [linksError, setLinksError] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [maxUses, setMaxUses] = useState<string>('');
@@ -70,6 +71,7 @@ export function ChannelInviteLinksDialog({
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false });
 
+    setLinksError(!!error);
     if (!error && data) {
       setLinks(data as unknown as InviteLink[]);
     }
@@ -81,35 +83,45 @@ export function ChannelInviteLinksDialog({
     if (open) void fetchLinks();
   }, [open, fetchLinks]);
 
-  const fetchLinkUses = async (linkId: string) => {
-    const { data, error } = await supabase
-      .from('invite_link_uses')
-      .select('*')
-      .eq('invite_link_id', linkId)
-      .order('joined_at', { ascending: false });
-
-    if (!error && data) {
-      // Fetch profiles for users
-      const userIds = data.map(u => u.user_id);
-      if (userIds.length > 0) {
-        const { data: profiles } = await supabase
-          .from('study_directory')
-          .select('*')
-          .in('user_id', userIds);
-
-        const usesWithProfiles = data.map(use => ({
-          ...use,
-          profile: profiles?.find(p => p.user_id === use.user_id)
-        }));
-        setLinkUses(usesWithProfiles as InviteLinkUse[]);
-      } else {
-        setLinkUses([]);
-      }
+  useEffect(() => {
+    if (!selectedLink || !open) return;
+    let current = true;
+    async function fetchUses(linkId: string) {
+      const { data, error } = await supabase
+        .from('invite_link_uses')
+        .select('id,user_id,joined_at')
+        .eq('invite_link_id', linkId)
+        .order('joined_at', { ascending: false });
+      if (!current) return;
+      if (error || !data) { setUsesStatus('error'); return; }
+      const userIds = data.map(use => use.user_id);
+      const { data: profiles } = userIds.length
+        ? await supabase.from('study_directory').select('user_id,full_name,username,avatar_url').in('user_id', userIds)
+        : { data: [] };
+      if (!current) return;
+      setLinkUses(data.map(use => ({
+        ...use, profile: profiles?.find(p => p.user_id === use.user_id)
+      })));
+      setUsesStatus('ready');
     }
-  };
+    void fetchUses(selectedLink.id);
+    return () => { current = false; };
+  }, [selectedLink, open]);
+
+  function closeForm() {
+    setName('');
+    setMaxUses('');
+    setExpiresInHours('');
+    setShowForm(false);
+  }
 
   const handleCreateLink = async () => {
-    if (!user) return;
+    if (!user || creating) return;
+    const positiveLimit = (value: string) => !value || (/^[1-9]\d*$/.test(value) && Number(value) <= 2147483647);
+    if (!positiveLimit(maxUses) || !positiveLimit(expiresInHours) || Number(expiresInHours) > 70000000) {
+      toast.error('Enter a positive whole number or leave the limit blank.');
+      return;
+    }
 
     setCreating(true);
     const expiresAt = expiresInHours
@@ -134,9 +146,7 @@ export function ChannelInviteLinksDialog({
       toast.error('Failed to create invite link');
     } else {
       toast.success('Invite link created');
-      setName('');
-      setMaxUses('');
-      setExpiresInHours('');
+      closeForm();
       fetchLinks();
     }
   };
@@ -181,8 +191,10 @@ export function ChannelInviteLinksDialog({
   };
 
   const handleViewUses = (link: InviteLink) => {
+    setManual('');
+    setUsesStatus('loading');
+    setLinkUses([]);
     setSelectedLink(link);
-    fetchLinkUses(link.id);
   };
 
   const handleRemoveUserFromLink = async (userId: string) => {
@@ -205,7 +217,7 @@ export function ChannelInviteLinksDialog({
             Invite Links
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Create and manage invite links for your channel.
+            {showForm ? 'Leave optional fields blank for unlimited access.' : 'Check your links and see who joined through each one.'}
           </DialogDescription>
         </DialogHeader>
         {manual&&<label className="text-sm">Tap the link to copy it manually
@@ -213,13 +225,18 @@ export function ChannelInviteLinksDialog({
         </label>}
 
         <div className="space-y-4 py-2">
-          {/* Create new link */}
-          <div className="space-y-3 p-3 rounded-2xl bg-secondary/75">
-            <Label className="text-foreground">Create an invite link</Label>
+          {!selectedLink && !showForm && (
+            <Button type="button" className="w-full" onClick={() => { setManual(''); setShowForm(true); }}>
+              <Plus className="size-4 mr-2" aria-hidden />Create link
+            </Button>
+          )}
+          {showForm ? (
+          <form className="space-y-3 p-3 rounded-2xl bg-secondary/75"
+            onSubmit={e => { e.preventDefault(); void handleCreateLink(); }}>
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="min-w-0">
                 <Input
-                  type="number"
+                  type="number" min={1} step={1} inputMode="numeric"
                   aria-label="Maximum uses" placeholder="Max uses (optional)"
                   value={maxUses}
                   onChange={(e) => setMaxUses(e.target.value)}
@@ -228,7 +245,7 @@ export function ChannelInviteLinksDialog({
               </div>
               <div className="flex-1">
                 <Input
-                  type="number"
+                  type="number" min={1} step={1} inputMode="numeric"
                   aria-label="Hours until expiry" placeholder="Expiry in hours (optional)"
                   value={expiresInHours}
                   onChange={(e) => setExpiresInHours(e.target.value)}
@@ -245,22 +262,22 @@ export function ChannelInviteLinksDialog({
                 className="bg-card"
               />
             </div>
-            <Button
-              onClick={handleCreateLink}
-              disabled={creating}
-              className="w-full"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Link
-            </Button>
-          </div>
-
-          <Separator className="bg-border" />
-
-          {/* Links list */}
-          <ScrollArea className="h-[300px]">
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" disabled={creating} onClick={closeForm}>Cancel</Button>
+              <Button type="submit" disabled={creating} className="flex-1">
+                {creating ? 'Creating…' : 'Create link'}
+              </Button>
+            </div>
+          </form>
+          ) : (
+          <ScrollArea key={selectedLink?.id || 'links'} className="h-[min(52dvh,25rem)]">
             {loading ? (
               <div className="text-center py-4 text-muted-foreground">Loading…</div>
+            ) : linksError ? (
+              <div role="alert" className="py-4 text-center">
+                <p>Could not load invite links.</p>
+                <Button variant="ghost" onClick={() => void fetchLinks()}>Try again</Button>
+              </div>
             ) : links.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 No invite links yet
@@ -280,10 +297,14 @@ export function ChannelInviteLinksDialog({
                 </Button>
                 <div className="p-3 rounded-2xl bg-secondary/75">
                   <p className="text-sm font-medium text-foreground">
-                    Users who joined via this link ({linkUses.length})
+                    {selectedLink.name || '…' + selectedLink.code.slice(-8)} · {selectedLink.uses_count} joined
                   </p>
                 </div>
-                {linkUses.length === 0 ? (
+                {usesStatus === 'loading' ? (
+                  <p role="status" className="text-center py-4 text-muted-foreground">Loading members…</p>
+                ) : usesStatus === 'error' ? (
+                  <p role="alert" className="text-center py-4">Could not load members. Go back and try again.</p>
+                ) : linkUses.length === 0 ? (
                   <div className="text-center py-4 text-muted-foreground">
                     No one has used this link yet
                   </div>
@@ -302,7 +323,7 @@ export function ChannelInviteLinksDialog({
                           />
                           <div>
                             <p className="text-sm font-medium text-foreground">
-                              {use.profile?.full_name || use.profile?.username}
+                              {use.profile?.full_name || use.profile?.username || 'Member'}
                             </p>
                             <p className="text-xs text-muted-foreground">
                               Joined {new Date(use.joined_at).toLocaleDateString()}
@@ -389,6 +410,7 @@ export function ChannelInviteLinksDialog({
               </div>
             )}
           </ScrollArea>
+          )}
         </div>
       </DialogContent>
     </Dialog>

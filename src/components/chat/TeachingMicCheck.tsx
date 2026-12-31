@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 import { teachingSample } from '@/lib/teachingSample';
 
-const modes = ['Standard', 'Quiet room'];
+const modes = ['Standard', 'Quiet room', 'Headphones'];
 
 export function TeachingMicCheck() {
   const session = useRef<AbortController | null>(null);
@@ -45,8 +45,8 @@ export function TeachingMicCheck() {
     setBusy(true);
     setStatus('Waiting for microphone access…');
     try {
-      const blob = await teachingSample(index === 1, controller.signal, () =>
-        setStatus('Recording ' + modes[index] + ' for six seconds. Speak now.'));
+      const blob = await teachingSample(index !== 0, controller.signal, () =>
+        setStatus('Recording ' + modes[index] + ' for six seconds. Speak now.'), index === 2);
       if (!blob || controller.signal.aborted) return;
       const previous = urls.current.get(index);
       if (previous) URL.revokeObjectURL(previous);
@@ -71,14 +71,14 @@ export function TeachingMicCheck() {
   }
   return <section className="rounded-2xl border bg-card p-4 space-y-3">
     <h3 className="font-semibold">Compare your teaching mic</h3>
-    <p className="text-xs text-muted-foreground">Record the same phrase twice, six seconds each. Stay in a quiet place by yourself. Samples stay on this phone and disappear when you leave this screen.</p>
+    <p className="text-xs text-muted-foreground">Say the same phrase for six seconds. Samples stay on this phone and clear when you leave.</p>
     {modes.map((name, index) => <div key={name} className="flex items-center gap-2 flex-wrap">
       <span className="flex-1 font-medium">{name}</span>
       <Button size="sm" disabled={busy} aria-label={'Record ' + name} onClick={() => sample(index)}>Record</Button>
       <Button size="sm" variant="secondary" disabled={busy || !urls.current.has(index)} aria-label={'Play ' + name} onClick={() => play(index)}>Play</Button>
     </div>)}
     <audio ref={player} />
-    <p role="status" className="text-xs text-muted-foreground">{status || 'This check leaves your call settings unchanged.'}</p>
+    <p role="status" className="text-xs text-muted-foreground">{status || 'This won’t change your call settings.'}</p>
     {(busy || urls.current.size > 0) && <Button size="sm" variant="outline" onClick={clear}>{busy ? 'Cancel and clear' : 'Clear samples'}</Button>}
   </section>;
 }

@@ -98,6 +98,6 @@ export function ProtectionSetting({room,refresh}:{room:ConversationWithDetails;r
   return <section className="rounded-2xl border p-4">
     <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary"/><span className="flex-1 font-semibold">Protect content</span>
     <Switch aria-label="Protect content" checked={room.protect_content} disabled={busy} onCheckedChange={change}/></div>
-    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Members can study offline. Updated apps limit copying and forwarding. Android also blocks screenshots in this room where supported. Owners and admins are exempt. Older apps, browsers, existing copies and external cameras can still capture content.</p>
+    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Members can study offline. Limits copying and forwarding, and blocks screenshots on supported Android devices. Admins are exempt. Older apps and browsers may still allow copies.</p>
   </section>;
 }

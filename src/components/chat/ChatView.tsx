@@ -801,7 +801,7 @@ export function ChatView({
                     onForward={onForwardMessage ? () => onForwardMessage(message) : undefined}
                     commentCount={message.commentCount || 0}
                     canForward={isAdminOrOwner}
-                    onReply={isAdminOrOwner?() => handleReply(message):undefined}
+                    onReply={isAdminOrOwner && !isRecordingVoice && !sending && !isUploadingVoice ?() => handleReply(message):undefined}
 
                     onEdit={() => openEditDialog(message)}
                     onDelete={() => openDeleteDialog(message)}
@@ -823,7 +823,7 @@ export function ChatView({
                   showAvatar={isGroup && showAvatar}
                   onForward={onForwardMessage ? (msg) => onForwardMessage(msg) : undefined}
                   isChannelMessage={false}
-                  onReply={(msg) => handleReply(msg)}
+                  onReply={canSendMessages && !isRecordingVoice && !sending && !isUploadingVoice ? handleReply : undefined}
                   onEdit={(msg) => openEditDialog(msg)}
                   onDelete={(msg) => openDeleteDialog(msg)}
 
