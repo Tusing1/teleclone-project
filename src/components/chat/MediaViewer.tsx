@@ -1,3 +1,4 @@
+import {useSavedShield} from './ContentProtection';
 import { attachmentSource } from '@/lib/attachments';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -15,6 +16,7 @@ import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 const PDFViewer = lazy(() => import('./PDFViewer').then(m => ({ default: m.PDFViewer })));
 
 export function MediaViewer({ open, onClose, url, fileName, visualKind }: { visualKind?:"image"|"video"; open: boolean; onClose: () => void; url: string; fileName: string }) {
+  const safeToShow=useSavedShield(open,url);
   const kind = visualKind ?? mediaKind(fileName, url);
   const savedOffline = useOfflineStatus(url);
   const [zoom, setZoom] = useState(1);
@@ -72,7 +74,7 @@ export function MediaViewer({ open, onClose, url, fileName, visualKind }: { visu
       : kind === 'image' ? 'Unable to display this image. (I02)' : 'Preview unavailable. (I02)'}</p>
     {!missingOffline && <Button variant="outline" onClick={event => { event.stopPropagation(); setAttempt(value => value + 1); }}>Try again</Button>}
   </div>;
-  if (!open) return null;
+  if (!open || !safeToShow) return null;
   if (kind === 'pdf') return <Suspense fallback={<div role="status" className="fixed inset-0 z-[100] bg-background flex items-center justify-center"><Loader2 className="animate-spin text-primary" /></div>}><PDFViewer open onClose={onClose} url={url} fileName={fileName} /></Suspense>;
   if (kind === 'image') return <Dialog open onOpenChange={onClose}>
     <DialogContent aria-describedby={undefined} className="sg-pdf-reader flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col gap-0 rounded-none border-0 bg-background p-0">
@@ -89,7 +91,7 @@ export function MediaViewer({ open, onClose, url, fileName, visualKind }: { visu
     <DialogContent aria-describedby={undefined} className="sg-pdf-reader w-screen max-w-none h-[100dvh] max-h-[100dvh] rounded-none p-0 gap-0 flex flex-col bg-background">
       <FileHeader name={fileName} kind={kind} saved={savedOffline} download={download} busy={downloading}/>
       <div className="flex-1 min-h-0 overflow-auto scrollbar-thin flex items-center justify-center p-4">
-        {problem || (kind === 'video' ? displayUrl ? <video src={displayUrl} controls playsInline onError={() => setError(true)} className="max-h-full max-w-full rounded-2xl" /> : <Loader2 className="animate-spin" /> : kind === 'audio' ? <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6"><div className="mb-6 h-24 rounded-2xl bg-primary/15 flex items-center justify-center text-primary text-4xl">♫</div><AudioPlayer url={url} fileName={fileName} /></div> : kind === 'text' ? text === null ? <Loader2 className="animate-spin" /> : <pre className="self-start w-full whitespace-pre-wrap break-words text-sm font-mono">{text}</pre> : <div className="text-center space-y-4"><FileText className="h-16 w-16 text-primary mx-auto" /><p>This format doesn’t support an in-app preview yet.</p>{savedOffline!==undefined && !savedOffline && !url.startsWith('blob:') && <Button onClick={download} disabled={downloading}>Save offline</Button>}{savedOffline && <p className="text-xs text-primary">Saved on this device</p>}</div>)}
+        {problem || (kind === 'video' ? displayUrl ? <video src={displayUrl} controls controlsList="nodownload" playsInline onError={() => setError(true)} className="max-h-full max-w-full rounded-2xl" /> : <Loader2 className="animate-spin" /> : kind === 'audio' ? <div className="w-full max-w-md rounded-3xl border border-border bg-card p-6"><div className="mb-6 h-24 rounded-2xl bg-primary/15 flex items-center justify-center text-primary text-4xl">♫</div><AudioPlayer url={url} fileName={fileName} /></div> : kind === 'text' ? text === null ? <Loader2 className="animate-spin" /> : <pre className="self-start w-full whitespace-pre-wrap break-words text-sm font-mono">{text}</pre> : <div className="text-center space-y-4"><FileText className="h-16 w-16 text-primary mx-auto" /><p>This format doesn’t support an in-app preview yet.</p>{savedOffline!==undefined && !savedOffline && !url.startsWith('blob:') && <Button onClick={download} disabled={downloading}>Save offline</Button>}{savedOffline && <p className="text-xs text-primary">Saved on this device</p>}</div>)}
       </div>
     </DialogContent>
   </Dialog>;

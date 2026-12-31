@@ -1,3 +1,4 @@
+import {ProtectionSetting} from './ContentProtection';
 import { useState, useEffect } from 'react';
 import { Pencil, Settings, Users, Trash2, UserPlus, Crown, Shield } from 'lucide-react';
 import {
@@ -144,6 +145,7 @@ export function GroupSettingsDialog({
 
         <ScrollArea className="flex-1 min-h-0 pr-4">
           <div className="space-y-4 py-4">
+              {isOwner && <ProtectionSetting room={group} refresh={onRefresh}/>}
             {/* Group Info */}
             <div className="flex flex-col items-center gap-3 p-5 rounded-3xl bg-secondary/30 text-center">
               <div className="w-24 h-24 rounded-full bg-primary/15 flex items-center justify-center overflow-hidden">

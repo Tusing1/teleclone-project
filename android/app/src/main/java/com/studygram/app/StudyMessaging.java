@@ -21,6 +21,15 @@ public class StudyMessaging extends FirebaseMessagingService {
         StudyAlerts.channel(ctx,true);
         StudyAlerts.channel(ctx,false);
     }
+    static String alertText(String category) {
+        if ("comment_reply".equals(category)) return "New reply in a channel discussion";
+        if ("comment".equals(category)) return "New comment on a channel post";
+        if ("reply".equals(category)) return "New reply in a chat";
+        if ("direct".equals(category)) return "New private message";
+        if ("channel".equals(category)) return "New channel post";
+        if ("group".equals(category)) return "New group message";
+        return "New message";
+    }
     @Override public void onNewToken(String token) {
         // The signed-in UI renews registration on resume. Never persist tokens in web storage.
         getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("renew",true).apply();
@@ -28,7 +37,7 @@ public class StudyMessaging extends FirebaseMessagingService {
     }
     @Override public void onMessageReceived(RemoteMessage m) {
         Map<String,String> d=m.getData();
-        show(this,d.get("recipient"),d.get("kind"),d.get("conversation"),d.get("event"),m.getSentTime());
+        show(this,d.get("recipient"),d.get("kind"),d.get("conversation"),d.get("event"),m.getSentTime(),d.get("category"));
     }
     // An announcement and its invitation can use the same event UUID. FCM can
     // redeliver either one after a silent close, including across process restarts.
@@ -58,18 +67,21 @@ public class StudyMessaging extends FirebaseMessagingService {
     }
     private static void dismissMessage(NotificationManager nm,String chat,String key) {
         for(android.service.notification.StatusBarNotification active:nm.getActiveNotifications()){
-            if (active.getId()==201 && ("chat:"+chat).equals(active.getTag()) &&
+            if (active.getId()==201 && (("chat:"+chat).equals(active.getTag()) || ("chat:"+chat+":"+key.substring(key.lastIndexOf(':')+1)).equals(active.getTag())) &&
                 key.equals(active.getNotification().extras.getString("study_event"))) nm.cancel(active.getTag(),201);
         }
     }
-    static synchronized void show(Context ctx,String recipient,String kind,String chat,String event,long sent) {
+    static void show(Context ctx,String recipient,String kind,String chat,String event,long sent) {
+        show(ctx,recipient,kind,chat,event,sent,null);
+    }
+    static synchronized void show(Context ctx,String recipient,String kind,String chat,String event,long sent,String category) {
         SharedPreferences prefs=ctx.getSharedPreferences(PREFS,MODE_PRIVATE);
         if (!validId(recipient) || !recipient.equals(prefs.getString("owner",null)) || !validId(chat) || !validId(event)) return;
         if("message".equals(kind) && ctx.getSharedPreferences("study_mutes",Context.MODE_PRIVATE)
                 .getLong(recipient+":"+chat,0L)>System.currentTimeMillis())return;
         boolean call="call".equals(kind);
         NotificationManager nm=ctx.getSystemService(NotificationManager.class);
-        String tag= "message".equals(kind) ? "chat:"+chat : "call:"+event;
+        String tag= "message".equals(kind) ? "chat:"+chat+(category==null?"":":"+event) : "call:"+event;
         SharedPreferences recent=ctx.getSharedPreferences("study_audio_events",Context.MODE_PRIVATE);
         String key=recipient+":"+chat+":"+event;
         boolean ended="ended".equals(kind);
@@ -103,11 +115,11 @@ public class StudyMessaging extends FirebaseMessagingService {
         Intent open=new Intent(ctx,MainActivity.class).setAction("com.studygram.OPEN")
             .setData(Uri.parse("studygram-internal://open/"+kind+"/"+event))
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("chat",chat).putExtra("owner",recipient).putExtra("call",call ? event : "");
+            .putExtra("message",call?"":event).putExtra("chat",chat).putExtra("owner",recipient).putExtra("call",call ? event : "");
         PendingIntent tap=PendingIntent.getActivity(ctx,0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.Builder b=new NotificationCompat.Builder(ctx,StudyAlerts.channel(ctx,call))
             .setContentTitle(call?"StudyGram audio invitation":"StudyGram")
-            .setContentText(call?"Tap to view the call":"You have a new message")
+            .setContentText(call?"Tap to view the call":alertText(category))
             .setSmallIcon(R.drawable.ic_studygram).setContentIntent(tap).setAutoCancel(true)
             .setCategory(call?NotificationCompat.CATEGORY_CALL:NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(call?NotificationCompat.PRIORITY_HIGH:NotificationCompat.PRIORITY_DEFAULT)

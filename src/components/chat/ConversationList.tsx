@@ -46,6 +46,7 @@ interface ConversationListProps {
   onOpenMessageFriends?: () => void;
   onOpenEditProfile?: () => void;
   onOpenSettings?: () => void;
+  onStudyBreak?:()=>void;
   onOpenGlobalSearch?: () => void;
   pendingLikesCount?: number;
   loading?: boolean;
@@ -216,6 +217,7 @@ export function ConversationList({
   onOpenMessageFriends,
   onOpenEditProfile,
   onOpenSettings,
+  onStudyBreak,
   onOpenGlobalSearch,
   pendingLikesCount = 0,
   loading = false
@@ -396,9 +398,15 @@ export function ConversationList({
                   filter === 'group' ? 'Create a study group from the menu.' : 'Create a channel or open an invite link.'}
               </p>
               {filter === 'all' && !needle ? (
-                <Button className="mt-3 rounded-full px-5" onClick={onNewChat}>
-                  <PenLine aria-hidden />New message
-                </Button>
+                <div className="mt-3 grid w-full max-w-xs gap-3">
+                  {onStudyBreak && <button onClick={onStudyBreak} className="rounded-2xl bg-gradient-to-br from-violet-200 to-indigo-200 p-4 text-left text-indigo-950">
+                    <span className="text-[11px] font-bold uppercase tracking-widest">Study break · Works offline</span>
+                    <span className="mt-1 block text-xl font-bold tracking-tight">Medical Match →</span>
+                    <span className="text-sm">Find six anatomy pairs from memory.</span>
+                  </button>}
+                  <Button className="rounded-full" onClick={onOpenFindFriends||onNewChat}>Connect with classmates</Button>
+                  <Button variant="ghost" onClick={onNewChat}><PenLine aria-hidden/>New message</Button>
+                </div>
               ) : (
                 <Button variant="link" onClick={() => {choose('all'); chooseFolder(''); setQuery('');}}>Show all chats</Button>
               )}

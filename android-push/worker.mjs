@@ -53,7 +53,9 @@ export default {
           if(!(ttl>0)) return;
           const r=await fetch(endpoint,{method:'POST',redirect:'manual',
             headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},
-            body:JSON.stringify({message:{token,data:{recipient,conversation,event,kind},
+            body:JSON.stringify({message:{token,data:{recipient,conversation,event,kind,
+              ...(kind==='message' && ['direct','channel','group','comment','comment_reply','reply'].includes(row.category)
+                ? {category:row.category} : {})},
               android:{priority:kind==='ended'?'NORMAL':'HIGH',ttl:ttl+'s'}}})});
           if(!r.ok && r.status!==404) ok=false;
           await r.body?.cancel();

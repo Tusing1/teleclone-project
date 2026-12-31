@@ -42,6 +42,15 @@ public class StudyDevicePlugin extends Plugin {
             && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED));
         call.resolve(result);
     }
+    @PluginMethod public void shield(PluginCall call) {
+        MainActivity activity=(MainActivity)getActivity();
+        if(activity==null){call.reject("No window");return;}
+        activity.runOnUiThread(()->{
+            if(activity.lock==null || activity.isDestroyed()){call.reject("No window");return;}
+            activity.lock.protectRoom(Boolean.TRUE.equals(call.getBoolean("enabled")));
+            call.resolve();
+        });
+    }
     @PluginMethod public void appLock(PluginCall call) {
         MainActivity a=(MainActivity)getActivity();
         a.runOnUiThread(()->{
@@ -144,7 +153,8 @@ public class StudyDevicePlugin extends Plugin {
         if(i==null || !"com.studygram.OPEN".equals(i.getAction())) return;
         String chat=i.getStringExtra("chat"), owner=i.getStringExtra("owner"), call=i.getStringExtra("call");
         if(!StudyMessaging.validId(chat) || !StudyMessaging.validId(owner) || !owner.equals(prefs().getString("owner",null))) return;
-        pending=new JSObject().put("chat",chat).put("owner",owner).put("call",StudyMessaging.validId(call)?call:"");
+        String message=i.getStringExtra("message");
+        pending=new JSObject().put("message",StudyMessaging.validId(message)?message:"").put("chat",chat).put("owner",owner).put("call",StudyMessaging.validId(call)?call:"");
         i.setAction(null);
         notifyListeners("open",new JSObject());
     }

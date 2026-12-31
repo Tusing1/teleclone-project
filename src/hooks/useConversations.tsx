@@ -191,6 +191,9 @@ export function useConversations() {
       return false;
     }
 
+    const source=conversationsData.find(c=>c.id===message.conversation_id || c.historyIds?.includes(message.conversation_id));
+    if(!source || conversationsData.some(c=>(c.id===source.id || c.linked_discussion_id===source.id) &&
+      c.protect_content && !c.participants.some(p=>p.user_id===user.id && ['admin','owner'].includes(p.role))))return false;
     const forwardedContent = message.content
       ? `📤 Forwarded:\n${message.content}`
       : '📤 Forwarded message';

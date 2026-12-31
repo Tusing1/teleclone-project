@@ -11,11 +11,15 @@ function harness({ resumeFails = false } = {}) {
     getAudioTracks() { return this.tracks; }
     getTracks() { return this.tracks; }
   }
+  const node=()=>({connect(target){this.target=target},disconnect(){this.disconnected=true}});
   class Context {
+    createBiquadFilter(){return log.filter={...node(),frequency:{},Q:{}}}
+    createDynamicsCompressor(){return log.peaks={...node(),threshold:{},knee:{},ratio:{},attack:{},release:{}}}
+    createGain(){return log.trim={...node(),gain:{}}}
     createMediaStreamDestination() { return { stream: new Stream([{ stop: () => log.stopped++ }]) }; }
     createMediaStreamSource(stream) {
       const source = { track: stream.tracks[0], connected: 0, disconnected: 0,
-        connect() { this.connected++; }, disconnect() { this.disconnected++; } };
+        connect(target) { this.target=target; this.connected++; }, disconnect() { this.disconnected++; } };
       log.sources.push(source);
       return source;
     }
@@ -35,6 +39,11 @@ test('recording mixes local and remote audio once and updates when members chang
   const local = { readyState: 'live' }, remote = { readyState: 'live' }, replacement = { readyState: 'live' };
   const mixer = await create(new Stream([local]), [new Stream([remote, local])]);
   assert.equal(log.sources.length, 2);
+  assert.equal(log.sources[0].target,log.filter);
+  assert.equal(log.filter.frequency.value,80);
+  assert.equal(log.sources[1].target,log.peaks);
+  assert.equal(log.filter.target,log.peaks);
+  assert.ok(log.trim.gain.value<1);
   mixer.update([new Stream([local, replacement])]);
   assert.equal(log.sources[1].disconnected, 1);
   assert.equal(log.sources.length, 3);

@@ -25,6 +25,7 @@ export interface Conversation {
   created_at: string;
   updated_at: string;
   is_archived?: boolean;
+  protect_content?: boolean;
   linked_discussion_id?: string | null;
   subscriber_count?: number;
 }
@@ -57,6 +58,7 @@ export interface Message {
   is_encrypted?: boolean;
   created_at: string;
   updated_at: string;
+  reply_to_message_id?: string | null;
   reply_to_channel_message_id?: string | null;
   view_count?: number;
 }

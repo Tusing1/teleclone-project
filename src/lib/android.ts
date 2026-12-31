@@ -6,6 +6,7 @@ export const device = registerPlugin<{
   protectChatKey(options:{scope:string; input:string; opening:boolean}):Promise<{output:string}>;
   openMeet(options:{code:string}):Promise<void>;
   onWifi():Promise<{allowed:boolean}>;
+  shield(options:{enabled:boolean}): Promise<void>;
   appLock(options:{enabled?:boolean}):Promise<{enabled:boolean;available:boolean}>;
   reminder(options:{owner:string;id:string;time:number}):Promise<void>;
   cancelReminders(options:{owner:string}):Promise<void>;
@@ -22,7 +23,7 @@ export const device = registerPlugin<{
   playback(options:{stop:true}|{title:string; playing:boolean; duration:number; position:number; speed:number}):Promise<void>;
   addListener(event:'player'|'callControl',cb:(event:{action:string;position:number})=>void):Promise<PluginListenerHandle>;
   audio(options:{active:boolean;listen?:boolean}): Promise<void>;
-  consume(): Promise<{owner?:string; chat?:string; call?:string}>;
+  consume(): Promise<{owner?:string; chat?:string; message?:string; call?:string}>;
   addListener(event:'renew'|'open', cb:()=>void): Promise<PluginListenerHandle>;
 }>('StudyDevice');
 

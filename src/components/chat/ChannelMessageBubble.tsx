@@ -1,3 +1,4 @@
+import {ReplyQuote,presentedReply,type QuoteProps} from './ReplyQuote';
 import { useState } from 'react';
 import { ChevronRight, Eye, Forward, MessageCircle, SmilePlus } from 'lucide-react';
 import type { MessageWithSender, Profile } from '@/types/chat';
@@ -12,7 +13,7 @@ import { BubbleContent } from './BubbleContent';
 import { ChannelAudioPlayer } from './ChannelAudioPlayer';
 import { displayMessage } from './messagePresentation';
 
-interface ChannelMessageBubbleProps {
+interface ChannelMessageBubbleProps extends QuoteProps {
   message: MessageWithSender;
   reactions: Reaction[];
   onToggleReaction: (emoji: string) => void;
@@ -33,6 +34,7 @@ interface ChannelMessageBubbleProps {
 const EMOJI_LIST = ['❤️', '👍', '😂', '😮', '🔥', '🎉'];
 
 export function ChannelMessageBubble({
+  original,jump,
   message,
   reactions,
   onToggleReaction,
@@ -52,7 +54,7 @@ export function ChannelMessageBubble({
   const [menuOpen, setMenuOpen] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const bind = useLongPress();
-  const display = displayMessage(message);
+  const display = displayMessage(presentedReply(message).row);
   const forward = isAdmin && canForward ? onForward : undefined;
   const views = message.view_count || 0;
   const visual = display.kind === 'image' || display.kind === 'video';
@@ -62,7 +64,8 @@ export function ChannelMessageBubble({
       'sg-message sg-in max-w-full overflow-hidden bg-message-in text-message-in-foreground',
       visual ? 'w-80' : display.kind ? 'w-[22rem]' : 'w-fit min-w-[min(100%,15rem)] max-w-[min(100%,31rem)]',
     )} {...bind(() => setMenuOpen(true))}>
-      <BubbleContent message={message} display={display} post groupLinks onOpenBrowser={onOpenBrowser}
+      <ReplyQuote message={message} original={original} jump={jump} />
+        <BubbleContent message={message} display={display} post groupLinks onOpenBrowser={onOpenBrowser}
         audio={display.kind === 'audio' && message.file_url && (
           <ChannelAudioPlayer
             url={message.file_url} durationText={message.content} fileName={message.file_name || undefined}

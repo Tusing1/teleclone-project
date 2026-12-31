@@ -327,6 +327,7 @@ export type Database = {
           description: string | null
           id: string
           is_archived: boolean | null
+          protect_content: boolean
           linked_discussion_id: string | null
           name: string | null
           pinned_message_id: string | null
@@ -342,6 +343,7 @@ export type Database = {
           description?: string | null
           id?: string
           is_archived?: boolean | null
+          protect_content?: boolean
           linked_discussion_id?: string | null
           name?: string | null
           pinned_message_id?: string | null
@@ -356,6 +358,7 @@ export type Database = {
           description?: string | null
           id?: string
           is_archived?: boolean | null
+          protect_content?: boolean
           linked_discussion_id?: string | null
           name?: string | null
           pinned_message_id?: string | null
@@ -584,6 +587,7 @@ export type Database = {
           is_encrypted: boolean | null
           is_read: boolean | null
           message_type: string
+          reply_to_message_id: string | null
           reply_to_channel_message_id: string | null
           sender_id: string
           updated_at: string
@@ -602,6 +606,7 @@ export type Database = {
           is_encrypted?: boolean | null
           is_read?: boolean | null
           message_type?: string
+          reply_to_message_id?: string | null
           reply_to_channel_message_id?: string | null
           sender_id: string
           updated_at?: string
@@ -619,6 +624,7 @@ export type Database = {
           is_encrypted?: boolean | null
           is_read?: boolean | null
           message_type?: string
+          reply_to_message_id?: string | null
           reply_to_channel_message_id?: string | null
           sender_id?: string
           updated_at?: string

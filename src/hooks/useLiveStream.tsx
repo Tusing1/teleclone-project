@@ -2,7 +2,7 @@ import {recoverPeer} from '@/lib/callRecovery';
 import {StudyRoom} from '@/lib/studyRoom';
 import { uploadAttachment } from '@/lib/attachments';
 import type { Tables } from '@/integrations/supabase/types';
-import { createRecordingMixer } from '@/lib/recordingMixer';
+import { classroomRecorder, createRecordingMixer } from '@/lib/recordingMixer';
 import { getSavedMessages } from '@/lib/savedMessages';
 import { requestMicrophoneAccess } from '@/lib/microphoneCheck';
 import { getCallPreferences, updateCallPreference } from './useCallPreferences';
@@ -356,7 +356,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     }
 
     // Ask for the microphone before announcing a call to the conversation.
-    preparedStream = await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences());
+    preparedStream = await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences(!direct));
     if (startingGeneration !== sessionGeneration.current) throw new Error('Starting the call was cancelled.');
     console.log('Starting live stream...', { conversationId, title });
 
@@ -423,7 +423,8 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       assertCurrent();
       if (memberError || !member) throw new Error('Join this channel before joining its call.');
       const muted = !direct && (startMuted || !['owner', 'admin'].includes(member.role));
-      const stream = preparedStream || await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences());
+      const micSettings=getCallPreferences(!direct && call.started_by===user.id);
+      const stream = preparedStream || await requestMicrophoneAccess(navigator.mediaDevices, micSettings);
       if (generation !== sessionGeneration.current) { stream.getTracks().forEach(track => track.stop()); throw new Error('Joining was cancelled.'); }
       localStreamRef.current = stream; setLocalStream(stream);
       stream.getAudioTracks().forEach(track => { track.enabled = !muted; });
@@ -435,7 +436,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const { data: old, error: oldError } = await supabase.from('call_participants').select('id').eq('call_id', callId).eq('user_id', user.id).limit(1).maybeSingle();
       assertCurrent();
       if (oldError) throw oldError;
-      const row = { is_muted: muted, is_video_off: true, hand_raised: false, noise_suppression: getCallPreferences().noiseSuppression, left_at: null, joined_at: joinedAt };
+      const row = { is_muted: muted, is_video_off: true, hand_raised: false, noise_suppression: micSettings.noiseSuppression, left_at: null, joined_at: joinedAt };
       const result = old ? await supabase.from('call_participants').update(row).eq('id', old.id) : await supabase.from('call_participants').insert({ ...row, call_id: callId, user_id: user.id });
       assertCurrent();
       if (result.error) throw result.error;
@@ -626,7 +627,8 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     if (!user || !activeStream) return;
 
     const newValue = !noiseSuppression;
-    updateCallPreference('noiseSuppression', newValue);
+    if(direct || activeStream.started_by!==user.id || getCallPreferences(true).noiseSuppression===getCallPreferences().noiseSuppression)
+      updateCallPreference('noiseSuppression', newValue);
     setNoiseSuppression(newValue);
 
     await supabase
@@ -636,7 +638,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       .eq('user_id', user.id);
 
     // Apply constraints to the existing microphone; do not stop a track still sent to peers.
-    try { await localStreamRef.current?.getAudioTracks()[0]?.applyConstraints({ noiseSuppression: newValue }); }
+    try { await localStreamRef.current?.getAudioTracks()[0]?.applyConstraints({ ...getCallPreferences(!direct && activeStream.started_by===user.id),noiseSuppression: newValue }); }
     catch { toast.error('This microphone cannot change noise suppression during a call.'); }
   };
 
@@ -656,6 +658,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   // Start recording
   const startRecording = async (title: string) => {
     if (!user || !activeStream || !localStream) return;
+    if(saving.current || mediaRecorder.current?.state==='recording')throw new Error('Please finish the current recording first.');
     if (activeStream.started_by !== user.id || !activeStream.is_active) throw new Error('Only the call host can start recording in an active session.');
 
     try {
@@ -663,18 +666,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       recordingMixer.current?.dispose();
       recordingMixer.current = await createRecordingMixer(localStream, [...remoteStreams.values()]);
 
-      // Pick a supported mimeType (prevents "start recording" failures on some browsers)
-      const preferredMimeType = 'audio/webm;codecs=opus';
-      let recorder: MediaRecorder;
-
-      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(preferredMimeType)) {
-        recorder = new MediaRecorder(recordingMixer.current.stream, { mimeType: preferredMimeType });
-      } else if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.('audio/webm')) {
-        recorder = new MediaRecorder(recordingMixer.current.stream, { mimeType: 'audio/webm' });
-      } else {
-        recorder = new MediaRecorder(recordingMixer.current.stream);
-      }
-
+      const recorder = classroomRecorder(recordingMixer.current.stream);
       mediaRecorder.current = recorder;
 
       mediaRecorder.current.ondataavailable = (event) => {
@@ -721,7 +713,12 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   };
 
   // Stop recording (always clears the backend "is_recording" flag; saves locally if possible)
-  const stopRecording = async () => {
+  const saving=useRef<Promise<void>|null>(null);
+  const stopRecording = () => {
+    if(!saving.current) saving.current=finishRecording().finally(()=>{saving.current=null});
+    return saving.current;
+  };
+  const finishRecording = async () => {
     if (!user || !activeStream) return;
 
     // Only the user who started the recording can stop it.
@@ -839,7 +836,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
         .eq('id', savedMessagesId);
 
       console.log('Recording saved successfully!');
-      toast.success('Recording saved to Saved Messages', { id: 'save-recording' });
+      toast.success('Recording saved to Saved Messages', { id: 'save-recording',description:'Open Saved to forward it when you’re ready.' });
     } catch (error) {
       console.error('Error saving recording:', error);
       toast.error('Failed to save recording', { id: 'save-recording' });

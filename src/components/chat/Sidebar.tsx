@@ -1,6 +1,6 @@
 import {SignOutButton} from './SignOutButton';
 import {
-  Contact, Download, Link2, Mic, Moon, Phone, Radio, Settings,
+  Brain, Contact, Download, Link2, Mic, Moon, Phone, Radio, Settings,
   Sun, UserRoundPlus, Users, type LucideIcon,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -19,6 +19,7 @@ interface SidebarProps {
   onOpenCreateGroup: () => void;
   onOpenCreateChannel: () => void;
   onOpenInviteFriends: () => void;
+  onStudyBreak?:()=>void;
   onOpenCallsInbox: () => void;
   onOpenFriendRequests?: () => void;
   onOpenSettings?: () => void;
@@ -34,6 +35,7 @@ export function Sidebar({
   onOpenCreateGroup,
   onOpenCreateChannel,
   onOpenInviteFriends,
+  onStudyBreak,
   onOpenCallsInbox,
   onOpenFriendRequests,
   onOpenSettings,
@@ -60,6 +62,7 @@ export function Sidebar({
     {
       title: 'Study tools',
       items: [
+        { icon: Brain, label: 'Medical Match', action: onStudyBreak },
         { icon: Phone, label: 'Call history', action: onOpenCallsInbox },
         { icon: Mic, label: 'Session recordings', action: onOpenRecordings },
         { icon: Download, label: 'Downloaded', action: onOpenDownloaded },

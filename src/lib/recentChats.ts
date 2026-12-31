@@ -59,16 +59,16 @@ function slimProfile(profile?:Profile) {
 }
 export function recentRows(rows:MessageWithSender[]) {
   return rows.slice(-60).map(({id,conversation_id,sender_id,content,message_type,file_url,file_name,file_size,is_read,
-    is_encrypted,created_at,updated_at,reply_to_channel_message_id,view_count,sender,commentCount})=>({
+    is_encrypted,created_at,updated_at,reply_to_message_id,reply_to_channel_message_id,view_count,sender,commentCount})=>({
     id,conversation_id,sender_id,content,message_type,file_url,file_name,file_size,is_read,is_encrypted,created_at,
-    updated_at,reply_to_channel_message_id,view_count,commentCount,sender:slimProfile(sender)
+    updated_at,reply_to_message_id,reply_to_channel_message_id,view_count,commentCount,sender:slimProfile(sender)
   }));
 }
 function compactInbox(chats:ConversationWithDetails[]) {
   return chats.filter(c=>!c.hidden).map(c=>{
-    const {id,type,name,avatar_url,created_by,created_at,updated_at,is_archived,linked_discussion_id,subscriber_count,
+    const {id,type,name,avatar_url,created_by,created_at,updated_at,is_archived,protect_content,linked_discussion_id,subscriber_count,
       participants,lastMessage,unreadCount,isSavedMessages,isSelfChat,historyIds,cleared_at}=c;
-    return {id,type,name,avatar_url,created_by,created_at,updated_at,is_archived,linked_discussion_id,subscriber_count,
+    return {id,type,name,avatar_url,created_by,created_at,updated_at,is_archived,protect_content,linked_discussion_id,subscriber_count,
       participants:participants.map(({user_id,role,profile})=>({user_id,role,profile:slimProfile(profile)})),
       lastMessage:lastMessage && {...lastMessage,content:lastMessage.is_encrypted?'🔒 Encrypted message':lastMessage.content},
       unreadCount,isSavedMessages,isSelfChat,historyIds,cleared_at};

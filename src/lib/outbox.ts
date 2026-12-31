@@ -4,7 +4,7 @@ import {readNote,writeNote,noteIds} from './localNotes';
 import {android,device} from './android';
 
 export type Job={id:string;owner:string;chat:string;label:string;text:string;time:number;
-  kind:'reminder'|'text';roomType?:string;peer?:string;reply?:string;failed?:string;attempts?:number;retryAt?:number};
+  kind:'reminder'|'text';roomType?:string;peer?:string;reply?:string;quote?:string;failed?:string;attempts?:number;retryAt?:number};
 export const JOBS='studygram-outbox';
 const slot=(j:Job)=>'job:'+j.chat+':'+j.id;
 const changed=()=>window.dispatchEvent(new Event(JOBS));
@@ -25,7 +25,7 @@ const retryable=(e:unknown)=>{
 const readonlyFailure='Not sent. Check access to this chat, then retry or cancel.';
 let sequence=0;
 const now=()=>sequence=Math.max(Date.now(),sequence+1);
-export type DraftJob=Pick<Job,'owner'|'chat'|'label'|'text'|'peer'|'reply'|'roomType'>;
+export type DraftJob=Pick<Job,'owner'|'chat'|'label'|'text'|'peer'|'reply'|'quote'|'roomType'>;
 
 // Commit a sealed copy before attempting the fast online path. A lost response
 // and a subsequent retry use the same primary key, including after a restart.
@@ -98,7 +98,7 @@ export async function deliver(job:Job) {
   if((await supabase.auth.getSession()).data.session?.user.id!==job.owner)throw new Error('Account changed.');
   const {error,status}=await supabase.from('messages').insert({id:job.id,sender_id:job.owner,conversation_id:job.chat,
     message_type:'text',content:encrypted?encrypted.encryptedContent:job.text,is_encrypted:!!encrypted,
-    encryption_metadata:encrypted?{...encrypted.metadata}:null,reply_to_channel_message_id:job.reply||null});
+    encryption_metadata:encrypted?{...encrypted.metadata}:null,reply_to_channel_message_id:job.reply||null,...(job.quote?{reply_to_message_id:job.quote}:{})});
   if(error?.code==='23505'){
     const {data,error:check}=await supabase.from('messages').select('id').eq('id',job.id).eq('sender_id',job.owner).eq('conversation_id',job.chat).maybeSingle();
     if(check)throw check;

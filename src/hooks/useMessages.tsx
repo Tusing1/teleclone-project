@@ -318,7 +318,8 @@ export function useMessages(
     type: 'text' | 'image' | 'file' | 'system' = 'text', 
     fileData?: { url: string; name: string; size: number },
     replyToChannelMessageId?: string,
-    clientId?: string
+    clientId?: string,
+    quoteId?: string
   ) => {
     if (!user || !conversationId || !canPublish) return null;
     if (!navigator.onLine) throw new Error('Offline. Your message is still here. Reconnect to send.');
@@ -347,6 +348,7 @@ export function useMessages(
       encryption_metadata: encryptionMetadata ? {...encryptionMetadata} : null,
     };
 
+    if (quoteId) messageData.reply_to_message_id=quoteId;
     if (fileData) {
       messageData.file_url = fileData.url;
       messageData.file_name = fileData.name;

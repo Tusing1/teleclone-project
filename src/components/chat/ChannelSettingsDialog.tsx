@@ -1,3 +1,4 @@
+import {ProtectionSetting} from './ContentProtection';
 import { useState, useEffect, useRef } from 'react';
 import { Pencil, Settings, Radio, MessageCircle, Users, Trash2, Link2, Calendar, ChevronRight, Shield, Camera } from 'lucide-react';
 import {
@@ -259,6 +260,7 @@ export function ChannelSettingsDialog({
 
           <ScrollArea className="max-h-[70vh]">
             <div className="space-y-4 py-4 pr-4">
+              {isOwner && <ProtectionSetting room={channel} refresh={onRefresh}/>}
               {/* Channel Info with Avatar Upload */}
               <div className="flex flex-col items-center gap-3 p-5 rounded-3xl bg-secondary/30 text-center">
                 <div className="relative group">

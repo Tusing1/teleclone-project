@@ -1,3 +1,6 @@
+import {useProtectedFiles} from './ContentProtection';
+import {composeReply,replyTarget,findReply,excerpt} from '@/lib/replyContext';
+import {useMessageFocus,type MessageFocus} from '@/hooks/useMessageFocus';
 import { StudyArt } from '@/components/StudyArt';
 import {fileLabel} from '@/lib/media';
 import {scrollToLatest,centerMessage} from '@/lib/threadScroll';
@@ -71,6 +74,7 @@ import { useCallActivity } from '@/hooks/useCallActivity';
 import {StudySpace} from './StudySpace';
 import {Workspace} from '@/hooks/useStudyPage';
 interface ChatViewProps {
+  focus?:MessageFocus;
   onDownloads?:()=>void;onSaved?:()=>void;
   visible?: boolean;
   onLecture?: () => void;
@@ -84,6 +88,7 @@ interface ChatViewProps {
 }
 
 export function ChatView({
+  focus,
   visible = true, onSession, onLecture, onDownloads, onSaved,
   conversation,
   onBack,
@@ -146,8 +151,10 @@ export function ChatView({
 
   // Voice message hook
   const { sendVoiceMessage, isUploading: isUploadingVoice } = useVoiceMessage({
+    quoteId: replyTarget(replyingTo),
     conversationId: conversation.id,
     onSuccess: () => {
+      setReplyingTo(null);
       setIsRecordingVoice(false);
       refetch();
     },
@@ -329,6 +336,8 @@ export function ChatView({
     if (online && reactionIds) void fetchReactions(reactionIds.split(','));
   }, [online,reactionIds,fetchReactions]);
 
+  useProtectedFiles(messages,conversation.id);
+  const {rows,jump}=useMessageFocus(scrollContainer,messages,focus,loading,hasOlder,loadingOlder,showOlder,online,refetch);
   const sendingNow = useRef(false);
   const handleSend = async (time?:number) => {
     if (!user || !canSendMessages || !messageText.trim() || sending || sendingNow.current) return false;
@@ -336,15 +345,12 @@ export function ChatView({
     setSendError(null);
 
     setSending(true);
-    const replyPrefix = replyingTo && !isChannel
-      ? `↪ ${replyingTo.sender?.full_name || replyingTo.sender?.username || 'Message'}: ${replyingTo.content || 'Attachment'}\n`
-      : '';
     try {
       if(conversation.type==='direct' && !isSavedMessages && !otherParticipant)throw new Error('Contact unavailable.');
-      const text=replyPrefix+messageText.trim();
-      const reply=isChannel?replyingTo?.id:undefined;
+      const quote=replyTarget(replyingTo);
+      const text=composeReply(messageText,replyingTo);
       const status=await submitText({owner:user.id,chat:conversation.id,label:displayName,text,roomType:conversation.type,
-        peer:conversation.type==='direct'?otherParticipant?.user_id:undefined,reply},time,id=>sendMessage(text,'text',undefined,reply,id));
+        peer:conversation.type==='direct'?otherParticipant?.user_id:undefined,quote},time,id=>sendMessage(text,'text',undefined,undefined,id,quote));
       setMessageText('');setReplyingTo(null);
       if(status!=='sent')toast.success(status==='scheduled'?'Message scheduled':'In outbox · Sends when StudyGram is open and connected.');
       return true;
@@ -362,7 +368,8 @@ export function ChatView({
     setSending(true);
     try {
       const uploadedFile = await uploadFile(file);
-      if (!uploadedFile || !await sendMessage('', type, uploadedFile)) throw new Error();
+      if (!uploadedFile || !await sendMessage('', type, uploadedFile,undefined,undefined,replyTarget(replyingTo))) throw new Error();
+      setReplyingTo(null);
     } catch {
       toast.error('Attachment not sent. Check the file and connection, then retry.');
     } finally {
@@ -769,7 +776,7 @@ export function ChatView({
               // Use ChannelMessageBubble for channels
               if (isChannel) {
                 return (
-                  <div key={message.id}><ChannelMessageBubble
+                  <div key={message.id}><ChannelMessageBubble original={findReply(message,rows)} jump={jump}
                     sourceName={displayName}
                     key={message.id}
                     message={message}
@@ -794,7 +801,7 @@ export function ChatView({
                     onForward={onForwardMessage ? () => onForwardMessage(message) : undefined}
                     commentCount={message.commentCount || 0}
                     canForward={isAdminOrOwner}
-                    onReply={() => handleReply(message)}
+                    onReply={isAdminOrOwner?() => handleReply(message):undefined}
 
                     onEdit={() => openEditDialog(message)}
                     onDelete={() => openDeleteDialog(message)}
@@ -806,7 +813,7 @@ export function ChatView({
               }
 
               return (
-                <MessageBubble
+                <MessageBubble original={findReply(message,rows)} jump={jump}
                   sourceName={displayName}
                   direct={directPair}
                   saved={isSavedMessages}
@@ -866,7 +873,7 @@ export function ChatView({
                 <div className="h-8 w-1 rounded-full bg-primary" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-semibold text-primary">Replying to {replyingTo.sender?.full_name || replyingTo.sender?.username || 'message'}</p>
-                  <p className="truncate text-sm text-muted-foreground">{replyingTo.content || 'Attachment'}</p>
+                  <p className="truncate text-sm text-muted-foreground">{excerpt(replyingTo)}</p>
                 </div>
                 <Button variant="ghost" size="icon" onClick={() => setReplyingTo(null)} className="size-10 rounded-full text-muted-foreground" aria-label="Cancel reply">
                   <X className="size-4"/>

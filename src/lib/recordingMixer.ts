@@ -1,7 +1,30 @@
+export function classroomRecorder(stream: MediaStream) {
+  const mimeType = ['audio/webm;codecs=opus', 'audio/webm'].find(type => MediaRecorder.isTypeSupported?.(type));
+  return mimeType ? new MediaRecorder(stream, {mimeType, audioBitsPerSecond: 96000}) : new MediaRecorder(stream);
+}
+
 // Mix all audible participants into one recording without playing the local mic back.
 export async function createRecordingMixer(local: MediaStream, remotes: MediaStream[]) {
   const context = new AudioContext();
   const destination = context.createMediaStreamDestination();
+  // Reduce handling rumble on the recorder's own input only. Keep the live
+  // microphone and every peer track untouched. Leave room for simultaneous speech.
+  const micTracks=new Set(local.getAudioTracks());
+  const filter=context.createBiquadFilter();
+  filter.type='highpass';
+  filter.frequency.value=80;
+  filter.Q.value=-3;
+  const peaks=context.createDynamicsCompressor();
+  peaks.threshold.value=-9;
+  peaks.knee.value=6;
+  peaks.ratio.value=8;
+  peaks.attack.value=.003;
+  peaks.release.value=.18;
+  const trim=context.createGain();
+  trim.gain.value=.8;
+  filter.connect(peaks);
+  peaks.connect(trim);
+  trim.connect(destination);
   const sources = new Map<MediaStreamTrack, MediaStreamAudioSourceNode>();
   let disposed = false;
   const dispose = () => {
@@ -9,6 +32,7 @@ export async function createRecordingMixer(local: MediaStream, remotes: MediaStr
     disposed = true;
     sources.forEach(source => source.disconnect());
     sources.clear();
+    filter.disconnect(); peaks.disconnect(); trim.disconnect();
     destination.stream.getTracks().forEach(track => track.stop());
     void context.close().catch(() => {});
   };
@@ -19,7 +43,7 @@ export async function createRecordingMixer(local: MediaStream, remotes: MediaStr
     tracks.forEach(track => {
       if (!sources.has(track)) {
         const source = context.createMediaStreamSource(new MediaStream([track]));
-        source.connect(destination); sources.set(track, source);
+        source.connect(micTracks.has(track)?filter:peaks); sources.set(track, source);
       }
     });
   };

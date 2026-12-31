@@ -170,6 +170,7 @@ test('the viewer explains a missing offline image without offering Retry, then r
   const getCachedFile = async () => null;
   let requests = 0;
   const { MediaViewer } = compile('components/chat/MediaViewer.tsx', {
+    './ContentProtection': { useSavedShield:()=>true },
     react: ui.react, '@/hooks/useFileCache': { useFileCache: () => ({ getCachedFile }) },
     '@/hooks/useOfflineStatus': { useOfflineStatus: () => false },
     '@/hooks/useMediaDownload': { useMediaDownload: () => ({}) },

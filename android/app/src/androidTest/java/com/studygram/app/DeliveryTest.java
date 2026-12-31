@@ -16,6 +16,42 @@ import java.util.UUID;
 @RunWith(AndroidJUnit4.class)
 public class DeliveryTest {
     private final Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+    @Test public void threeCommentAlertsStaySeparate() throws Exception {
+        String me=UUID.randomUUID().toString(),room=UUID.randomUUID().toString();
+        String[] ids={UUID.randomUUID().toString(),UUID.randomUUID().toString(),UUID.randomUUID().toString()};
+        String[] categories={"comment","comment_reply","comment"};
+        android.content.SharedPreferences prefs=context.getSharedPreferences(StudyMessaging.PREFS,0);
+        String old=prefs.getString("owner",null);
+        boolean visible=StudyMessaging.visible;
+        NotificationManager nm=context.getSystemService(NotificationManager.class);
+        assertTrue(nm.areNotificationsEnabled());
+        String prefix="chat:"+room+":";
+        try {
+            StudyMessaging.visible=false;
+            prefs.edit().putString("owner",me).apply();
+            for(int i=0;i<3;i++)StudyMessaging.show(context,me,"message",room,ids[i],System.currentTimeMillis(),categories[i]);
+            for(String id:ids)awaitNotification(prefix+id,true);
+            java.util.Set<android.app.PendingIntent> taps=new java.util.HashSet<>();
+            for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications()){
+                for(int i=0;i<3;i++)if((prefix+ids[i]).equals(n.getTag())){
+                    assertEquals(StudyMessaging.alertText(categories[i]),n.getNotification().extras.getString(android.app.Notification.EXTRA_TEXT));
+                    taps.add(n.getNotification().contentIntent);
+                }
+            }
+            assertEquals(3,taps.size());
+            StudyMessaging.dismissRead(context,me,room,ids[1]);
+            awaitNotification(prefix+ids[1],false);
+            assertTrue(present(prefix+ids[0]) && present(prefix+ids[2]));
+            assertEquals("New private message",StudyMessaging.alertText("direct"));
+            assertEquals("New channel post",StudyMessaging.alertText("channel"));
+            assertEquals("New group message",StudyMessaging.alertText("group"));
+            assertEquals("New message",StudyMessaging.alertText("unexpected"));
+        } finally {
+            for(String id:ids)nm.cancel(prefix+id,201);
+            prefs.edit().putString("owner",old).apply();
+            StudyMessaging.visible=visible;
+        }
+    }
     @Test public void invitationSharesAndCopiesKeepAllBits() {
         String code="4bedf8ab-17e5-4934-a33b-46b956a8ea8d";
         String prefix="https://studdybuddyapp.com/";
@@ -142,6 +178,24 @@ public class DeliveryTest {
             PlaybackService.requestStop(context);
             assertNull(playbackNotice(false));
         } finally { context.stopService(i); }
+    }
+    @Test public void protectedRoomRespectsAppLock(){
+        android.content.SharedPreferences prefs=context.getSharedPreferences("study_lock",0);
+        boolean old=prefs.getBoolean("required",false);
+        prefs.edit().putBoolean("required",false).commit();
+        int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        try(androidx.test.core.app.ActivityScenario<MainActivity> scenario=androidx.test.core.app.ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                activity.lock.protectRoom(true);
+                assertTrue((activity.getWindow().getAttributes().flags & flag)!=0);
+                activity.lock.protectRoom(false);
+                assertEquals(0,activity.getWindow().getAttributes().flags & flag);
+                prefs.edit().putBoolean("required",true).commit();
+                activity.lock.protectRoom(true);
+                activity.lock.protectRoom(false);
+                assertTrue((activity.getWindow().getAttributes().flags & flag)!=0);
+            });
+        }finally{prefs.edit().putBoolean("required",old).commit();}
     }
     @Test public void lockStartsCoveredWhenEnabled(){
         android.content.SharedPreferences prefs=context.getSharedPreferences("study_lock",0);

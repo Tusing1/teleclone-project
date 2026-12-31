@@ -14,18 +14,41 @@ export function AndroidEvents() {
   useEffect(() => {
     if (!android || loading) return;
     let active = true;
+    let latest=0;
     async function open() {
       if (!owner) return;
-      const event = await device.consume();
+      const event = await device.consume().catch(()=>null);
+      if (!event || !active) return;
       if (!event.chat || event.owner !== owner) return;
-      const {data} = await supabase.from('conversation_participants').select('id')
+      const current=++latest;
+      const {data,error} = await supabase.from('conversation_participants').select('id')
         .eq('conversation_id',event.chat).eq('user_id',owner).maybeSingle();
       if (!active) return;
-      if (!data) return void toast.error('Could not open this chat.');
+      if(current!==latest)return;
+      if(error || !data)return void toast.error(error?'Reconnect to open this alert.':'You no longer have access to this chat.');
+      if(event.message && !event.call){
+        const {data:message,error:failure}=await supabase.from('messages').select('id,reply_to_channel_message_id')
+          .eq('id',event.message).eq('conversation_id',event.chat).maybeSingle();
+        if(!active || current!==latest)return;
+        if(!message)return void toast.error(failure?'Reconnect to open this message.':'This message is no longer available.');
+        const state={conversationId:event.chat,messageId:message.id};
+        if(message.reply_to_channel_message_id){
+          const {data:post,error:missing}=await supabase.from('messages').select('*')
+            .eq('id',message.reply_to_channel_message_id).maybeSingle();
+          if(!active || current!==latest)return;
+          if(!post || post.is_encrypted)return void toast.error(missing?'Reconnect to open this discussion.':'This post is no longer available.');
+          const {data:room}=await supabase.from('conversations').select('*')
+            .eq('id',post.conversation_id).eq('linked_discussion_id',event.chat).eq('type','channel').maybeSingle();
+          if(!active || current!==latest)return;
+          if(!room)return void toast.error('This discussion is no longer linked to the post.');
+          return navigate('/',{state:{...state,discussion:{discussionId:event.chat,parentChannel:{...room,participants:[]},replyToMessage:post}}});
+        }
+        return navigate('/',{state});
+      }
       if (event.call) {
         const {data:call} = await supabase.from('calls').select('id').eq('id',event.call)
           .eq('conversation_id',event.chat).eq('is_active',true).maybeSingle();
-        if (!active) return;
+        if (!active || current!==latest) return;
         if (!call) toast('This call is no longer available.');
       }
       navigate('/',{state:{conversationId:event.chat}});
@@ -82,8 +105,8 @@ export function AndroidAlerts({owner,onEnabled}:{owner:string;onEnabled?:()=>voi
   };
   return <section className="space-y-2">
     <h3 className="font-semibold">{busy?'Android notifications':enabled?'Alerts are on':'Get message and call alerts'}</h3>
-    <p className="text-sm text-muted-foreground">Messages use a short chime. Calls and live classes use a double pulse and high priority. Your Android sound and Do Not Disturb settings apply. Tap to open without joining. Names and message text stay out of alerts.</p>
-    <p className="text-xs leading-relaxed text-muted-foreground">Google and Cloudflare process device tokens and account, chat and event IDs for delivery.</p>
+    <p className="text-sm text-muted-foreground">Messages use a short chime. Calls and live classes use a double pulse and high priority. Your Android sound and Do Not Disturb settings apply. Tap to open without joining. Alerts distinguish private messages, groups, channels, comments and replies. Names and message text stay out of alerts.</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">Google and Cloudflare process device tokens and account, chat and event IDs and the alert category for delivery.</p>
     <Button variant={enabled?'outline':'default'} disabled={busy} onClick={toggle}>{enabled?'Turn off on this phone':'Enable on this phone'}</Button>
     {!onEnabled && <Button variant="link" onClick={()=>void device.notificationSettings().catch(()=>toast.error('Open Android settings for StudyGram.'))}>Android notification settings</Button>}
   </section>;

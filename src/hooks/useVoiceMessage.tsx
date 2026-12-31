@@ -5,12 +5,13 @@ import { useAuth } from './useAuth';
 
 interface UseVoiceMessageOptions {
   conversationId: string;
+  quoteId?: string;
   replyToChannelMessageId?: string;
   onSuccess?: () => void;
   onError?: (error: Error) => void;
 }
 
-export function useVoiceMessage({ conversationId, replyToChannelMessageId, onSuccess, onError }: UseVoiceMessageOptions) {
+export function useVoiceMessage({ conversationId, replyToChannelMessageId, quoteId, onSuccess, onError }: UseVoiceMessageOptions) {
   const { user } = useAuth();
   const [isUploading, setIsUploading] = useState(false);
 
@@ -37,6 +38,7 @@ export function useVoiceMessage({ conversationId, replyToChannelMessageId, onSuc
           file_url: ref,
           file_name: fileName,
           file_size: blob.size,
+          ...(quoteId ? {reply_to_message_id:quoteId} : {}),
           reply_to_channel_message_id: replyToChannelMessageId || null,
         });
 
@@ -55,7 +57,7 @@ export function useVoiceMessage({ conversationId, replyToChannelMessageId, onSuc
     } finally {
       setIsUploading(false);
     }
-  }, [user, conversationId, replyToChannelMessageId, onSuccess, onError]);
+  }, [user, conversationId, replyToChannelMessageId, quoteId, onSuccess, onError]);
 
   return {
     sendVoiceMessage,

@@ -1,3 +1,4 @@
+import {RoomShield,protectedFor} from '@/components/chat/ContentProtection';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import '@/thread.css';
 import { lastScreen, rememberScreen } from '@/lib/recentChats';
@@ -15,6 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DiscussionView } from '@/components/chat/DiscussionView';
 import { EmptyState } from '@/components/chat/EmptyState';
 import { ChatView } from '@/components/chat/ChatView';
+const MedicalMatch=lazy(()=>import('@/components/chat/MedicalMatch'));
 const NewChatDialog = lazy(() => import('@/components/chat/NewChatDialog').then(module => ({ default: module.NewChatDialog })));
 import { Sidebar } from '@/components/chat/Sidebar';
 const ConnectHub = lazy(() => import('@/components/chat/ConnectHub').then(m=>({default:m.ConnectHub})));
@@ -78,6 +80,7 @@ export default function Index() {
   const cacheEnabled = useRecentEnabled(user?.id);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(()=>lastScreen(user?.id));
   const [showNewChat, setShowNewChat] = useState(false);
+  const [studyBreak,setStudyBreak]=useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [connectOpen,setConnectOpen]=useState(false);
   const [showInviteFriends, setShowInviteFriends] = useState(false);
@@ -119,6 +122,8 @@ export default function Index() {
   const { profile, refreshProfile } = useAuth();
   const [reviewOutbox,setReviewOutbox]=useState(false);
 
+  const [focus,setFocus]=useState<{chat:string;id:string;key:string}>();
+  useEffect(()=>{if(focus && focus.chat!==selectedConversationId)setFocus(undefined)},[selectedConversationId,focus]);
   // Discussion group navigation state
   const [discussionContext, setDiscussionContext] = useState<{
     discussionId: string;
@@ -134,7 +139,7 @@ export default function Index() {
 
   // Handle invite code from navigation state
   useEffect(() => {
-    const state = location.state as { inviteCode?: string; conversationId?: string; connect?:string } | null;
+    const state = location.state as { inviteCode?: string; conversationId?: string; connect?:string; messageId?:string; discussion?:typeof discussionContext } | null;
     if(state?.connect){
       if(state.connect==='requests')setShowFriendRequests(true);
       if(state.connect==='contacts')setShowNewChat(true);
@@ -147,6 +152,14 @@ export default function Index() {
       window.history.replaceState({}, document.title);
     }
     if (state?.conversationId) {
+      setDiscussionContext(state.discussion || null);
+      setFocus(state.messageId?{chat:state.conversationId,id:state.messageId,key:location.key}:undefined);
+      setShowRecordings(false);
+      setShowSettings(false);
+      setStudyBreak(false);
+      setConnectOpen(false);
+      setShowSidebar(false);
+      setShowDownloaded(false);
       setSelectedConversationId(state.conversationId);
       void refetchConversations();
       window.history.replaceState({}, document.title);
@@ -284,14 +297,14 @@ export default function Index() {
   } : undefined),[allConversations,selectedConversationId,discussionContext]);
 
   // Check if current conversation is a discussion group (has a parent channel linking to it)
-  const isDiscussionGroup = selectedConversation && allConversations.some(
+  const isDiscussionGroup = selectedConversation && (discussionContext?.discussionId===selectedConversation.id || allConversations.some(
     c => c.type === 'channel' && c.linked_discussion_id === selectedConversation.id
-  );
+  ));
 
   // Get parent channel if in discussion
   const parentChannel = isDiscussionGroup ? allConversations.find(
     c => c.type === 'channel' && c.linked_discussion_id === selectedConversation?.id
-  ) : discussionContext?.parentChannel;
+  ) || discussionContext?.parentChannel : undefined;
 
   useEffect(() => {
     if (!isNative) return;
@@ -337,8 +350,9 @@ export default function Index() {
       {/* Main app shell */}
       <div className="study-workspace flex w-full h-full relative z-10">
         {showDownloaded && <Suspense fallback={null}><DownloadedFilesDialog onClose={() => setShowDownloaded(false)} /></Suspense>}
+        {studyBreak && <Suspense fallback={null}><MedicalMatch close={()=>setStudyBreak(false)}/></Suspense>}
         {/* Sidebar menu */}
-        <Sidebar
+        <Sidebar onStudyBreak={()=>setStudyBreak(true)}
           open={showSidebar}
           onClose={() => setShowSidebar(false)}
           onReviewOutbox={()=>{setReviewOutbox(true);setShowSettings(true)}}
@@ -368,7 +382,7 @@ export default function Index() {
             <button className="p-1 font-semibold text-primary" onClick={()=>setShowDownloaded(true)}>Downloads</button>
           </div>}
           {online && inboxError && <button className="p-3 w-full bg-destructive/10" onClick={() => void refetchConversations()}>Couldn’t load chats. Tap to retry.</button>}
-          <ConversationList
+          <ConversationList onStudyBreak={()=>setStudyBreak(true)}
             conversations={conversations.filter(c => !discussions.has(c.id))}
             selectedId={selectedConversationId}
             onSelect={(id) => {
@@ -405,17 +419,20 @@ export default function Index() {
           {allConversations.filter(chat => chat.id === sessionId || (displayChat && !isDiscussionGroup && chat.id === selectedConversation?.id)).map(chat => (
             <div key={chat.id} className={chat.id === selectedConversation?.id ? 'h-full' : 'hidden'}>
               <Suspense fallback={null}>
-                <ChatView onDownloads={()=>setShowDownloaded(true)} onSaved={handleOpenSavedMessages} onLecture={() => setPilot({room:chat.id,name:chat.name || 'Lecture'})} conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
+                <RoomShield enabled={chat.id===selectedConversation?.id && protectedFor(chat,user.id)}>
+                <ChatView focus={focus?.chat===chat.id?focus:undefined} onDownloads={()=>setShowDownloaded(true)} onSaved={handleOpenSavedMessages} onLecture={() => setPilot({room:chat.id,name:chat.name || 'Lecture'})} conversation={chat} visible={chat.id === selectedConversation?.id} onSession={onSession}
                   onBack={() => setSelectedConversationId(null)}
                   onForwardMessage={handleForwardMessage}
                   onNavigateToDiscussion={(id,msg) => handleNavigateToDiscussion(id,chat,msg)}
                   onRefreshConversations={refetchConversations} onOpenBrowser={handleOpenLink}/>
+                </RoomShield>
               </Suspense>
             </div>
           ))}
           {selectedConversation ? (
             isDiscussionGroup ? (
-              <DiscussionView
+              <RoomShield enabled={protectedFor(parentChannel,user.id)||protectedFor(selectedConversation,user.id)}>
+              <DiscussionView focus={focus?.chat===selectedConversation.id?focus:undefined}
                 key={discussionContext?.replyToMessage?.id || selectedConversation.id}
                 conversation={selectedConversation}
                 parentChannel={parentChannel}
@@ -431,7 +448,7 @@ export default function Index() {
                 }}
                 onRefreshConversations={refetchConversations}
                 onOpenBrowser={handleOpenLink}
-              />
+              /></RoomShield>
             ) : null
           ) : showRecordings ? (
             <Suspense fallback={<div role="status" className="p-6 text-muted-foreground">Opening recordings…</div>}><RecordingsView onBack={() => setShowRecordings(false)} /></Suspense>

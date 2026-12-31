@@ -1,4 +1,5 @@
 import {MoveDownloads} from './MoveDownloads';
+import { TeachingMicCheck } from './TeachingMicCheck';
 import { PhoneLock,DataOptions } from './DeviceOptions';
 import { ChatKeyTransfer } from './ChatKeyTransfer';
 import { isNative } from '@/lib/mobile';
@@ -170,8 +171,9 @@ export function SettingsDialog({ startPlanner, open, onClose, onEditProfile, onO
               <MoveDownloads/>
           </section>}
           {page==='calls' && <section className="space-y-4">
+            {open && android && !inCall && <TeachingMicCheck />}
             
-            {([{ key: 'noiseSuppression', label: 'Reduce background noise', hint: 'Keep busy rooms out of your microphone.' }, { key: 'echoCancellation', label: 'Echo cancellation', hint: 'Reduce speaker feedback during group calls.' }, { key: 'autoGainControl', label: 'Automatic microphone level', hint: 'Let your device balance your voice volume.' }] as const).map(setting => (
+            {([{ key: 'quietHost', label: 'Quiet room for teaching', hint: 'For your next hosted class, turn off noise filtering and automatic level changes. Use headphones in a quiet room.' }, { key: 'noiseSuppression', label: 'Reduce background noise', hint: 'Keep busy rooms out of your microphone.' }, { key: 'echoCancellation', label: 'Echo cancellation', hint: 'Reduce speaker feedback during group calls.' }, { key: 'autoGainControl', label: 'Automatic microphone level', hint: 'Let your device balance your voice volume.' }] as const).map(setting => (
               <div key={setting.key} className="flex items-center justify-between gap-4">
                 <div><Label htmlFor={setting.key}>{setting.label}</Label><p className="text-xs text-muted-foreground mt-1">{setting.hint}</p></div>
                 <Switch id={setting.key} checked={callPreferences[setting.key]} onCheckedChange={value => updateCallPreference(setting.key, value)} />

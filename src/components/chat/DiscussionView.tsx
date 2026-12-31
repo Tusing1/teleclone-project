@@ -1,4 +1,6 @@
-import {fileLabel} from '@/lib/media';
+import {useProtectedFiles} from './ContentProtection';
+import {composeReply,replyTarget,findReply,excerpt} from '@/lib/replyContext';
+import {useMessageFocus,type MessageFocus} from '@/hooks/useMessageFocus';
 import {scrollToLatest} from '@/lib/threadScroll';
 import { useDraft } from '@/hooks/useDraft';
 import { submitText } from '@/lib/outbox';
@@ -43,6 +45,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 interface DiscussionViewProps {
+  focus?:MessageFocus;
   conversation: ConversationWithDetails;
   parentChannel?: ConversationWithDetails | null;
   replyToMessage?: MessageWithSender | null;
@@ -52,6 +55,7 @@ interface DiscussionViewProps {
 }
 
 export function DiscussionView({
+  focus,
   conversation,
   parentChannel,
   replyToMessage,
@@ -89,9 +93,11 @@ export function DiscussionView({
 
   // Voice message hook
   const { sendVoiceMessage, isUploading: isUploadingVoice } = useVoiceMessage({
+    quoteId: replyTarget(replyingTo),
     conversationId: conversation.id,
     replyToChannelMessageId: replyToMessage?.id,
     onSuccess: () => {
+      setReplyingTo(null);
       setIsRecordingVoice(false);
       refetch();
     },
@@ -146,6 +152,8 @@ export function DiscussionView({
     }
   }, [messages, loadingOlder]);
 
+  useProtectedFiles(messages,conversation.id);
+  const {rows,jump}=useMessageFocus(scrollContainer,messages,focus,loading,hasOlder,loadingOlder,showOlder,online,refetch);
   const reactionIds = messages.map(m=>m.id).join(',');
   useEffect(() => {
     if (online && reactionIds) void fetchReactions(reactionIds.split(','));
@@ -157,9 +165,10 @@ export function DiscussionView({
     sendingNow.current=true;setSending(true);
     try {
       const reply=replyToMessage.id;
-      const text=replyingTo ? '> '+(replyingTo.sender?.username || 'Student')+': '+(replyingTo.content || 'Attachment').slice(0,160)+'\n\n'+messageText.trim() : messageText.trim();
-      const status=await submitText({owner:user.id,chat:conversation.id,label:conversation.name||'Comment',text,roomType:conversation.type,reply},
-        time,id=>sendMessage(text,'text',undefined,reply,id));
+      const quote=replyTarget(replyingTo);
+      const text=composeReply(messageText,replyingTo);
+      const status=await submitText({owner:user.id,chat:conversation.id,label:conversation.name||'Comment',text,roomType:conversation.type,reply,quote},
+        time,id=>sendMessage(text,'text',undefined,reply,id,quote));
       setMessageText('');setReplyingTo(null);
       if(status!=='sent')toast.success(status==='scheduled'?'Comment scheduled':'Comment queued · Sends when open and connected.');
       return true;
@@ -174,7 +183,7 @@ export function DiscussionView({
     setSending(true);
     try {
       const uploadedFile = await uploadFile(file);
-      if (!uploadedFile || !await sendMessage('',type,uploadedFile,replyToMessage.id)) throw new Error();
+      if (!uploadedFile || !await sendMessage('',type,uploadedFile,replyToMessage.id,undefined,replyTarget(replyingTo))) throw new Error();
       setReplyingTo(null);
     } catch { toast.error('Attachment not sent. Please retry.'); }
     finally { setSending(false); e.target.value=''; }
@@ -332,8 +341,8 @@ export function DiscussionView({
               const canReply = !!replyToMessage; // Replies remain in the selected channel post.
 
               return (
-                <div key={message.id} className="group relative">
-                  <MessageBubble
+                <div key={message.id} id={'message-'+message.id} className="group relative scroll-mt-16" >
+                  <MessageBubble original={findReply(message,rows)} jump={jump}
                     sourceConversationId={parentChannel?.id}
                     sourceName={parentChannel?.name ? `${parentChannel.name} comments` : conversation.name || 'Comments'}
                     message={message}
@@ -377,7 +386,7 @@ export function DiscussionView({
               Replying to {replyingTo.sender?.username || 'message'}
             </p>
             <p className="text-xs text-muted-foreground truncate">
-              {replyingTo.content || (replyingTo.file_name ? `📎 ${fileLabel(replyingTo.file_name)}` : 'Media')}
+              {excerpt(replyingTo)}
             </p>
           </div>
           <Button

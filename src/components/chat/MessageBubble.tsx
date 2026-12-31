@@ -1,3 +1,4 @@
+import {ReplyQuote,presentedReply,type QuoteProps} from './ReplyQuote';
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { DeliveryTicks } from './DeliveryTicks';
@@ -11,7 +12,7 @@ import { BubbleActions } from './BubbleActions';
 import { BubbleContent } from './BubbleContent';
 import { displayMessage } from './messagePresentation';
 
-interface MessageBubbleProps {
+interface MessageBubbleProps extends QuoteProps {
   message: MessageWithSender;
   direct?: boolean;
   saved?: boolean;
@@ -32,6 +33,7 @@ interface MessageBubbleProps {
 }
 
 export function MessageBubble({
+  original,jump,
   message,
   direct = false,
   saved = false,
@@ -49,7 +51,7 @@ export function MessageBubble({
   const { user } = useAuth();
   const bind = useLongPress();
   const own = message.sender_id === user?.id;
-  const display = displayMessage(message);
+  const display = displayMessage(presentedReply(message).row);
   const [menuOpen, setMenuOpen] = useState(false);
   const stamp = (
     <time dateTime={message.created_at} className={cn('sg-message-stamp tabular-nums', !own && 'text-muted-foreground')}>
@@ -66,6 +68,7 @@ export function MessageBubble({
           own ? 'sg-out bg-message-out text-message-out-foreground' : 'sg-in bg-message-in text-message-in-foreground',
           display.kind && (display.kind === 'image' || display.kind === 'video' ? 'w-72' : 'w-80'),
         )}>
+        <ReplyQuote message={message} original={original} jump={jump} own={own}/>
         <BubbleContent message={message} display={display} own={own} stamp={stamp}
           sender={!own && showAvatar && message.sender ? message.sender.full_name || message.sender.username : undefined}
           groupLinks={groupLinks} onOpenBrowser={onOpenBrowser}

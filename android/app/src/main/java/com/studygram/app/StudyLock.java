@@ -29,6 +29,12 @@ final class StudyLock {
         activity=owner;
         prefs=owner.getSharedPreferences("study_lock",Context.MODE_PRIVATE);
     }
+    private boolean protectedRoom;
+    void protectRoom(boolean value){
+        protectedRoom=value;
+        if(value || enabled()) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
     boolean covered(){return cover!=null && cover.isShowing();}
     boolean enabled(){return prefs.getBoolean("required",false);}
     boolean secure(){return activity.getSystemService(KeyguardManager.class).isDeviceSecure();}
@@ -39,7 +45,7 @@ final class StudyLock {
                 prefs.edit().putBoolean("required",value).apply();
                 if(value) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 else {
-                    activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                    protectRoom(protectedRoom);
                     if(cover!=null){cover.dismiss();cover=null;}
                 }
             }
