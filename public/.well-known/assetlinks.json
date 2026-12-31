@@ -10,5 +10,17 @@
     "relation": [
       "delegate_permission/common.handle_all_urls"
     ]
+  },
+  {
+    "target": {
+      "package_name": "com.studdybuddyapp.studygram",
+      "sha256_cert_fingerprints": [
+        "5A:6F:CE:73:DE:A5:57:BF:46:33:D9:4D:1E:C6:70:CC:5C:14:C9:0A:75:11:75:8B:22:63:69:82:8B:80:9C:E1"
+      ],
+      "namespace": "android_app"
+    },
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ]
   }
 ]
