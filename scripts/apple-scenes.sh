@@ -5,12 +5,30 @@ mkdir -p "$RUNNER_TEMP/previews"
 app="$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app"
 test -d "$app"
 cp scripts/apple-preview.js "$app/simulator-fixture.js"
+# Build before booting on the small Intel Macs. Competing with Xcode during
+# first boot can leave SpringBoard unresponsive even after bootstatus succeeds.
 xcrun simctl bootstatus "$DEVICE" -b
+launch_scene() {
+  local log="$RUNNER_TEMP/launch.log"
+  if xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene "$1" >"$log" 2>&1; then
+    cat "$log"
+    return 0
+  fi
+  cat "$log"
+  # Only retry a system launcher failure, never an application crash or a
+  # missed callback. Each probe runs once so the evidence stays independent.
+  grep -q 'FBSOpenApplicationServiceErrorDomain, code=5' "$log" || return 1
+  echo "::warning::SpringBoard failed before $1. Waiting for a fresh launcher."
+  xcrun simctl shutdown "$DEVICE"
+  xcrun simctl bootstatus "$DEVICE" -b
+  xcrun simctl ui "$DEVICE" appearance light
+  xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene "$1"
+}
 xcrun simctl install "$DEVICE" "$app"
 data=$(xcrun simctl get_app_container "$DEVICE" com.studygram.app data)
 for scene in inbox channel connect settings; do
   xcrun simctl ui "$DEVICE" appearance light
-  xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene "$scene"
+  launch_scene "$scene"
   # Xcode can finish booting SpringBoard before WebKit is ready on an
   # entirely new CI simulator. Give the first WebView time to warm up.
   for step in {1..205}; do
@@ -77,6 +95,9 @@ probe() {
     test -s "$base-ended" || return 1
   elif test -s "$base-timeout"; then
     echo "::notice::$mode timed out on Simulator. Real CallKit acceptance remains unverified"
+    if [[ "$mode" == studygram ]] && ! compgen -G "$base-rejected-*" >/dev/null; then
+      test -s "$base-fallback" && test -s "$base-visible" || return 1
+    fi
   elif test -s "$base-unavailable"; then
     echo "::notice::$mode was declined by the system"
   else

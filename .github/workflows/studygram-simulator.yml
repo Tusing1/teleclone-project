@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: studygram-ios-callkit-previews
+  group: studygram-ios-previews-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   bundle:
@@ -50,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         device: [iPhone, iPad]
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +69,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print("DEVELOPER_DIR=" + str(latest / "Contents/Developer"), file=env)
           PY
-      - name: Start the selected Simulator while building
+      - name: Select an available Simulator
         env:
           KIND: ${{ matrix.device }}
         run: |
@@ -94,10 +94,7 @@ jobs:
           print(device["name"], "iOS", ".".join(map(str, version)))
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print("DEVICE=" + device["udid"], file=env)
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "selected"), "w") as f:
-              print(device["udid"], file=f)
           PY
-          xcrun simctl boot "$(cat "$RUNNER_TEMP/selected")"
       - uses: actions/download-artifact@v4
         with:
           name: isolated-bundle
