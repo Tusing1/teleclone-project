@@ -29,9 +29,51 @@ test('Only direct voice invitations on enabled installations select the VoIP pat
   assert.equal(packet(row,now+44,true),null);
 });
 
+test('A hardware trial can only target one server-selected sandbox registration',async()=>{
+  const saved=globalThis.fetch;
+  const registration=randomUUID();
+  const env={APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_CLAIM:'f'.repeat(64),
+    APPLE_BUNDLE:'org.example.studygram',DB_PUBLIC:'mock',CALLKIT:'enabled',
+    APPLE_P8:generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'pem',type:'pkcs8'})};
+  const target={...row,registration,expires:Math.floor(Date.now()/1000)+40};
+  const scope={APPLE_DELIVERY_SCOPE:'single-device',APPLE_TEST_REGISTRATION:registration};
+  const deliver=async config=>{
+    const body=JSON.stringify({delivery:randomUUID()});
+    const req=new Request('https://test.invalid/deliver',{method:'POST',body,
+      headers:{'content-type':'application/json','content-length':String(body.length)}});
+    return (await sender.fetch(req,{...env,...config})).status;
+  };
+  let rows=[],status=200,claims=0;
+  const sent=[];
+  globalThis.fetch=async(url,init)=>{
+    if(url.endsWith('/apple_claim')){claims++;return Response.json(rows);}
+    sent.push({url,body:init.body,type:init.headers['apns-push-type']});
+    return new Response(null,{status:sent.length===1?status:200});
+  };
+  try {
+    for(const mode of [{},{APPLE_DELIVERY_SCOPE:'single-device'},{...scope,APPLE_TEST_REGISTRATION:'typo'},
+      {...scope,APPLE_DELIVERY_SCOPE:'all-eligible'},{...scope,APPLE_DELIVERY_SCOPE:'unknown'}]) {
+      assert.equal(await deliver(mode),503);
+    }
+    assert.equal(claims,0);
+    rows=[{...target,environment:'production'},{...target,registration:randomUUID()},row];
+    assert.equal(await deliver(scope),204);
+    assert.equal(sent.length,0);
+    rows=[target,target];
+    assert.equal(await deliver(scope),502);
+    assert.equal(sent.length,0);
+    rows=[{...target,environment:'production'},target,{...target,registration:randomUUID()}];
+    status=410;
+    assert.equal(await deliver(scope),204);
+    assert.deepEqual(sent.map(s=>s.type),['voip','alert']);
+    assert(sent.every(s=>s.url.startsWith('https://api.sandbox.push.apple.com/') && !s.body.includes(registration)));
+    assert(sent[0].url.endsWith(target.voip) && sent[1].url.endsWith(target.token));
+  } finally {globalThis.fetch=saved;}
+});
+
 test('A definite token rejection can fall back once, an uncertain failure never double rings',async()=>{
   const saved=globalThis.fetch;
-  const env={APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_CLAIM:'d'.repeat(64),
+  const env={APPLE_DELIVERY_SCOPE:'all-eligible',APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_CLAIM:'d'.repeat(64),
     APPLE_BUNDLE:'org.example.studygram',DB_PUBLIC:'mock',CALLKIT:'enabled',
     APPLE_P8:generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'pem',type:'pkcs8'})};
   try {

@@ -7,20 +7,24 @@ const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'P-256'});
 const proof=randomBytes(32).toString('hex');
 const batches=new Map(),expected=new Map(),received=new Set();
 const systemCalls=process.argv.includes("--callkit");
+const trial=process.argv.includes('--single-device');
+const selected=173;
+const registration=randomUUID();
 const conversation=randomUUID(),event=randomUUID();
 for(let i=0;i<300;i++){
   const token=randomBytes(32).toString('hex');
   const binding=randomUUID();
   const voip=randomBytes(32).toString("hex");
-  expected.set(systemCalls?voip:token,binding);
+  if(!trial || i===selected)expected.set(systemCalls?voip:token,binding);
   const group=Math.floor(i/24);
   if(!batches.has(group)) batches.set(group,[]);
-  batches.get(group).push({token,voip,direct:systemCalls,binding,kind:'call',event,conversation,environment:'sandbox',expires:Math.floor(Date.now()/1000)+45});
+  batches.get(group).push({registration:i===selected?registration:randomUUID(),token,voip,direct:systemCalls,binding,kind:'call',event,conversation,environment:'sandbox',expires:Math.floor(Date.now()/1000)+45});
 }
 const tickets=new Map(Array.from(batches.values(),rows=>[randomUUID(),rows]));
 const mf=new Miniflare({workers:[{
   modules:true,compatibilityDate:'2026-10-08',script:readFileSync('apple-push/worker.mjs','utf8'),
-  bindings:{CALLKIT:systemCalls?'enabled':'off',APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_BUNDLE:'org.example.studygram',
+  bindings:{...(trial?{APPLE_TEST_REGISTRATION:registration}:{}),
+    APPLE_DELIVERY_SCOPE:trial?'single-device':'all-eligible',CALLKIT:systemCalls?'enabled':'off',APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_BUNDLE:'org.example.studygram',
     APPLE_CLAIM:proof,DB_PUBLIC:'mock',APPLE_P8:privateKey.export({format:'pem',type:'pkcs8'})},
   outboundService:async req=>{
     const url=new URL(req.url);
@@ -36,6 +40,7 @@ const mf=new Miniflare({workers:[{
     assert.equal(expected.get(token),body.binding);
     assert(!received.has(token));
     assert.equal(body.event,event);
+    assert(!('registration' in body));
     assert.equal(body.conversation,conversation);
     assert.equal(req.headers.get('apns-topic'),systemCalls?'org.example.studygram.voip':'org.example.studygram');
     assert.equal(req.headers.get('apns-push-type'),systemCalls?'voip':'alert');
@@ -58,7 +63,7 @@ const mf=new Miniflare({workers:[{
       assert.equal(result.status,204);
     }
     assert.equal(tickets.size,0);
-    assert.equal(received.size,300);
-    console.log(systemCalls?'CallKit':'Standard','Local Workers runtime passed 13 batches, 300 unique simulated call alerts, 13 duplicate tickets ignored.');
+    assert.equal(received.size,trial?1:300);
+    console.log(systemCalls?'CallKit':'Standard',received.size,'of 300 simulated alerts routed, 13 duplicate tickets ignored.');
   } finally {await mf.dispose();}
 })().catch(err=>{console.error(err.message);process.exitCode=1;});

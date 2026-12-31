@@ -161,7 +161,9 @@ begin
        and (select count(*) from public.conversation_participants p where p.conversation_id=c.id)=2)
      into direct_voice;
  end if;
- select jsonb_agg(jsonb_build_object('token',d.token,'binding',d.binding,'environment',d.environment,
+ -- The sender can isolate a sandbox trial by server-issued registration.
+ -- This value never appears in the notification payload.
+ select jsonb_agg(jsonb_build_object('registration',d.registration,'token',d.token,'binding',d.binding,'environment',d.environment,
    'direct',direct_voice,'voip',case when direct_voice then d.voip end,
    'conversation',t.chat,'event',t.event,'kind',t.kind,'expires',floor(extract(epoch from t.expires))))
  into result from study_apple.eligible(t.actor,t.chat,t.kind) d where d.registration=any(t.registrations);

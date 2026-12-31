@@ -3,5 +3,10 @@ main = "worker.mjs"
 compatibility_date = "2026-10-08"
 workers_dev = true
 preview_urls = false
+[vars]
+# No delivery without a matching test registration in the private configuration.
+APPLE_DELIVERY_SCOPE = "single-device"
+CALLKIT = "off"
+
 [observability]
 enabled = false

@@ -29,7 +29,7 @@ test('Apple alerts use generic text and suppress expired or malformed requests',
 });
 test('Only a claimed ticket reaches the mocked APNs transport with a valid provider signature',async()=>{
   const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'P-256'});
-  const env={APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_CLAIM:'b'.repeat(64),
+  const env={APPLE_DELIVERY_SCOPE:'all-eligible',APPLE_KEY_ID:'ABC1234DEF',APPLE_TEAM:'XYZ1234DEF',APPLE_CLAIM:'b'.repeat(64),
     APPLE_BUNDLE:'org.example.studygram',DB_PUBLIC:'test',APPLE_P8:privateKey.export({format:'pem',type:'pkcs8'})};
   const delivery=randomUUID();
   function request(data){

@@ -60,6 +60,13 @@ export default {
       if(!env.DB_PUBLIC || !/^[a-f0-9]{64}$/.test(env.APPLE_CLAIM||'') || !env.APPLE_P8 ||
          ![env.APPLE_TEAM,env.APPLE_KEY_ID].every(x=>/^[A-Z0-9]{10}$/.test(x||'')) ||
          !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+){2,}$/.test(env.APPLE_BUNDLE||'')) return answer(503);
+      // Never infer unrestricted delivery from an empty or mistyped test setting.
+      // Check the scope before consuming a single-use ticket.
+      const trial=env.APPLE_DELIVERY_SCOPE==='single-device';
+      if (trial ? !isID(env.APPLE_TEST_REGISTRATION)
+                : env.APPLE_DELIVERY_SCOPE!=='all-eligible' || env.APPLE_TEST_REGISTRATION!==undefined) {
+        return answer(503);
+      }
       const bearer=await provider(env);
       const result=await fetch(rpc,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(4500),
         headers:{apikey:env.DB_PUBLIC,'content-type':'application/json'},
@@ -67,9 +74,12 @@ export default {
       if(!result.ok) return answer(502);
       const rows=await result.json();
       if(!Array.isArray(rows)||rows.length>24) return answer(502);
+      const targets=trial ? rows.filter(row=>row?.environment==='sandbox' &&
+        row.registration===env.APPLE_TEST_REGISTRATION) : rows;
+      if (trial && targets.length>1) return answer(502);
       let ok=true;
-      for(let i=0;i<rows.length;i+=5){
-        const results=await Promise.allSettled(rows.slice(i,i+5).map(async row=>{
+      for(let i=0;i<targets.length;i+=5){
+        const results=await Promise.allSettled(targets.slice(i,i+5).map(async row=>{
           const p=packet(row,seconds(),env.CALLKIT==='enabled');
           if(!p) return;
           const r=await fetch(p.url,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(4000),
