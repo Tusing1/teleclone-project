@@ -22,29 +22,31 @@ async function provider(env) {
   authorization={scope,bearer,expires:iat+2400};
   return bearer;
 }
-export function packet(row,now=seconds()) {
+export function packet(row,now=seconds(),allowVoip=false) {
   if(!row || typeof row.token!=='string' || !/^(?:[a-f0-9]{2}){16,256}$/.test(row.token)) return null;
   const {binding,conversation,event,kind,expires,environment}=row;
   if(![binding,conversation,event].every(isID) || !['message','call','ended'].includes(kind) ||
     !['sandbox','production'].includes(environment) || !Number.isSafeInteger(expires) ||
     expires<=now || expires-now>(kind==='message'?3605:50)) return null;
   const call=kind==='call',silent=kind==='ended';
-  const aps=silent ? {'content-available':1} : {
+  const voip=allowVoip && call && row.direct===true && typeof row.voip==='string' &&
+    row.voip!==row.token && /^(?:[a-f0-9]{2}){16,256}$/.test(row.voip);
+  const aps=voip ? {} : silent ? {'content-available':1} : {
     alert:{title:'StudyGram',body:call?'A voice call started. Open StudyGram to check if it’s still live.':'You have a new message.'},
     sound:call?'sg_call.wav':'sg_message.wav',
     ...(call?{category:'SG_CALL'}:{})
   };
   const host=environment==='sandbox'?'api.sandbox.push.apple.com':'api.push.apple.com';
   return {
-    url:'https://'+host+'/3/device/'+row.token,
+    url:'https://'+host+'/3/device/'+(voip?row.voip:row.token),
     headers:{
-      'apns-push-type':silent?'background':'alert',
+      'apns-push-type':voip?'voip':silent?'background':'alert',
       'apns-priority':silent?'5':'10',
       'apns-expiration':call?'0':String(expires),
       'apns-collapse-id':event,
       'content-type':'application/json'
     },
-    body:JSON.stringify({aps,binding,conversation,event,kind,expires})
+    body:JSON.stringify({aps,binding,conversation,event,kind,expires,...(voip?{direct:true}:{})})
   };
 }
 export default {
@@ -68,12 +70,21 @@ export default {
       let ok=true;
       for(let i=0;i<rows.length;i+=5){
         const results=await Promise.allSettled(rows.slice(i,i+5).map(async row=>{
-          const p=packet(row);
+          const p=packet(row,seconds(),env.CALLKIT==='enabled');
           if(!p) return;
           const r=await fetch(p.url,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(4000),
-            headers:{...p.headers,'apns-topic':env.APPLE_BUNDLE,authorization:bearer},body:p.body});
+            headers:{...p.headers,'apns-topic':env.APPLE_BUNDLE+(p.headers['apns-push-type']==='voip'?'.voip':''),authorization:bearer},body:p.body});
           await r.body?.cancel();
-          if(!r.ok && r.status!==410) ok=false;
+          // Fallback only after a definitive token rejection. A timeout might
+          // already have rung the phone and must never produce a second invite.
+          if (p.headers['apns-push-type']==='voip' && [400,410].includes(r.status)) {
+            const alert=packet(row);
+            if(!alert)return;
+            const retry=await fetch(alert.url,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(4000),
+              headers:{...alert.headers,'apns-topic':env.APPLE_BUNDLE,authorization:bearer},body:alert.body});
+            await retry.body?.cancel();
+            if(!retry.ok && retry.status!==410) ok=false;
+          } else if(!r.ok && r.status!==410) ok=false;
         }));
         if(results.some(r=>r.status==='rejected')) ok=false;
       }

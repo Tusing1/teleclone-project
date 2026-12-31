@@ -19,7 +19,7 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$out/StudyGram.xcarchive" \
   DEVELOPMENT_TEAM="$APPLE_TEAM" PRODUCT_BUNDLE_IDENTIFIER="$APPLE_BUNDLE" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
   CODE_SIGN_ENTITLEMENTS=App/StudyGram.entitlements STUDYGRAM_APS_ENVIRONMENT=development \
-  STUDYGRAM_APNS=production archive
+  STUDYGRAM_APNS=production STUDYGRAM_CALLKIT="${STUDYGRAM_CALLKIT:-off}" archive
 # Xcode replaces development entitlements with the distribution profile during export.
 cat > "$out/options.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -45,4 +45,8 @@ value() { /usr/libexec/PlistBuddy -c "Print :$1" "$out/entitlements.plist"; }
 [[ "$(value com.apple.developer.associated-domains)" == *"applinks:studdybuddyapp.com"* ]]
 [[ "$(value com.apple.developer.associated-domains)" == *"applinks:www.studdybuddyapp.com"* ]]
 [[ "$(plutil -extract StudyGramAPNs raw "$app/Info.plist")" == production ]]
+[[ ! -e "$app/simulator-fixture.js" ]]
+if [[ "${STUDYGRAM_CALLKIT:-off}" == enabled ]]; then
+  [[ "$(plutil -extract StudyGramCallKit raw "$app/Info.plist")" == enabled ]]
+fi
 echo "Distribution export checked at ${ipa[0]}. Nothing uploaded."

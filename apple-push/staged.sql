@@ -12,9 +12,10 @@ create table study_apple.sender (
 create table study_apple.devices (
  registration uuid not null unique default gen_random_uuid(),
  installation uuid primary key, account uuid not null references auth.users(id) on delete cascade,
+ voip text check(voip is null or (length(voip) between 32 and 512 and voip ~ '^[0-9a-f]+$' and length(voip)%2=0)),
  binding uuid not null unique, token text not null check(length(token) between 32 and 512 and token ~ '^[0-9a-f]+$' and length(token)%2=0),
  environment text not null check(environment in ('sandbox','production')),
- refreshed timestamptz not null default now(), unique(token,environment)
+ refreshed timestamptz not null default now(), unique(token,environment), unique(voip,environment)
 );
 create index apple_account on study_apple.devices(account);
 create table study_apple.mutes (
@@ -52,11 +53,24 @@ begin
  insert into study_apple.devices as d(installation,account,binding,token,environment)
  values($1,who,$3,$4,$5) on conflict on constraint devices_pkey do update
  set registration=case when d.binding=excluded.binding and d.environment=excluded.environment then d.registration else gen_random_uuid() end,
+     voip=case when d.binding=excluded.binding and d.environment=excluded.environment then d.voip else null end,
      binding=excluded.binding, token=excluded.token, environment=excluded.environment,refreshed=now()
  where d.account=who;
  if not found then raise exception 'Registration unavailable'; end if;
 exception when unique_violation then raise exception 'Registration unavailable';
 end $$;
+-- A VoIP token is separate from ordinary APNs. It can only attach to the
+-- authenticated, already opted-in installation and is cleared on a new binding.
+create function study_apple.update_voip(installation uuid,expected_owner uuid,account_binding uuid,voip_token text)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or auth.uid() is distinct from expected_owner then raise exception 'Access denied'; end if;
+ update study_apple.devices d set voip=nullif($4,'')
+ where d.installation=$1 and d.account=auth.uid() and d.binding=$3 and d.token is distinct from $4;
+ if not found then raise exception 'Registration unavailable'; end if;
+exception when unique_violation or check_violation then raise exception 'Registration unavailable';
+end $$;
+
 create function study_apple.disable_device(installation uuid) returns void
  language sql security definer set search_path='' as $$
  delete from study_apple.devices d where d.installation=$1 and d.account=auth.uid()
@@ -126,7 +140,7 @@ create trigger study_apple_call after insert or update of is_active on public.ca
 
 create function study_apple.claim(delivery uuid,proof text) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare t study_apple.pending; result jsonb;
+declare t study_apple.pending; result jsonb; direct_voice boolean:=false;
 begin
  if length(proof) is distinct from 64 or not exists(select 1 from study_apple.sender s where
     s.digest=encode(sha256(convert_to(proof,'UTF8')),'hex')) then raise exception 'Access denied'; end if;
@@ -138,7 +152,17 @@ begin
    then return '[]'::jsonb; end if;
  elsif not exists(select 1 from public.calls where id=t.event and conversation_id=t.chat
    and started_by=t.actor and is_active=(t.kind='call')) then return '[]'::jsonb; end if;
+ -- Only fresh one-to-one voice calls qualify for PushKit. No message, class,
+ -- cancellation or reminder can wake a system call screen.
+ if t.kind='call' then
+   select exists(select 1 from public.conversations c join public.calls a on a.conversation_id=c.id
+     where c.id=t.chat and c.type='direct' and a.id=t.event and a.call_type='voice'
+       and a.is_active and a.started_at between clock_timestamp()-interval '45 seconds' and clock_timestamp()+interval '5 seconds'
+       and (select count(*) from public.conversation_participants p where p.conversation_id=c.id)=2)
+     into direct_voice;
+ end if;
  select jsonb_agg(jsonb_build_object('token',d.token,'binding',d.binding,'environment',d.environment,
+   'direct',direct_voice,'voip',case when direct_voice then d.voip end,
    'conversation',t.chat,'event',t.event,'kind',t.kind,'expires',floor(extract(epoch from t.expires))))
  into result from study_apple.eligible(t.actor,t.chat,t.kind) d where d.registration=any(t.registrations);
  return coalesce(result,'[]'::jsonb);
@@ -146,6 +170,8 @@ end $$;
 
 create function public.apple_register(installation uuid,expected_owner uuid,account_binding uuid,device_token text,target_env text)
  returns void language sql security invoker set search_path='' as $$select study_apple.register_device($1,$2,$3,$4,$5)$$;
+create function public.apple_voip(installation uuid,expected_owner uuid,account_binding uuid,voip_token text)
+ returns void language sql security invoker set search_path='' as $$select study_apple.update_voip($1,$2,$3,$4)$$;
 create function public.apple_disable(installation uuid) returns void language sql security invoker set search_path=''
  as $$select study_apple.disable_device($1)$$;
 create function public.apple_mute(installation uuid,expected_owner uuid,rooms uuid[],until_ms bigint)
@@ -154,10 +180,10 @@ create function public.apple_claim(delivery uuid,proof text) returns jsonb langu
  as $$select study_apple.claim($1,$2)$$;
 
 revoke all on all functions in schema study_apple from public,anon,authenticated;
-revoke all on function public.apple_register,public.apple_disable,public.apple_mute,public.apple_claim from public,anon,authenticated;
+revoke all on function public.apple_register,public.apple_voip,public.apple_disable,public.apple_mute,public.apple_claim from public,anon,authenticated;
 grant usage on schema study_apple to anon,authenticated;
-grant execute on function study_apple.register_device,study_apple.disable_device,study_apple.mute,
- public.apple_register,public.apple_disable,public.apple_mute to authenticated;
+grant execute on function study_apple.register_device,study_apple.update_voip,study_apple.disable_device,study_apple.mute,
+ public.apple_register,public.apple_voip,public.apple_disable,public.apple_mute to authenticated;
 grant execute on function study_apple.claim,public.apple_claim to anon;
 notify pgrst,'reload schema';
 commit;

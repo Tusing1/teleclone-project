@@ -40,6 +40,7 @@ await run('create role service_role; alter table conversations add column linked
 await run(member.slice(member.indexOf('CREATE OR REPLACE FUNCTION public.security_member('),member.indexOf('CREATE OR REPLACE FUNCTION public.is_conversation_member(')));
 await run(migration('20261229150000_studygram_active_delivery.sql').replace(/[a-f0-9]{64}/,digest));
 const login=id=>run(`reset role;set role authenticated;set app.uid='${id}';`);
+await run("alter table public.calls add column call_type text default 'voice',add column started_at timestamptz default now()");
 const binding=randomUUID();
 await run(readFileSync('apple-push/staged.sql','utf8'));
 const register=(user=b,key=binding)=>`select apple_register('${dev}','${user}','${key}',repeat('a',64),'sandbox')`;
@@ -61,6 +62,11 @@ await run(`reset role;insert into study_apple.sender(endpoint,digest) values('ht
 await login(b);
 await assert.rejects(q(register(a)));
 await q(register());await q(register());
+const voip=(val='c'.repeat(64),key=binding)=>`select apple_voip('${dev}','${b}','${key}','${val}')`;
+await assert.rejects(q(voip('bad')));
+await assert.rejects(q(voip('c'.repeat(64),randomUUID())));
+await login(a);await assert.rejects(q(voip()));
+await login(b);await q(voip());await q(register());
 await assert.rejects(q('select * from study_apple.devices'));
 await assert.rejects(q('select * from study_apple.sender'));
 await login(a);await run(message);
@@ -70,6 +76,8 @@ await assert.rejects(claim(first,'u'.repeat(64)));
 const [notice]=await claim(first);
 assert.equal(notice.binding,binding);
 assert.equal(notice.kind,'message');
+assert.equal(notice.voip,null);
+assert.equal(notice.direct,false);
 assert.equal(notice.token,'a'.repeat(64));
 assert.equal(notice.environment,'sandbox');
 assert(!('account' in notice || 'installation' in notice));
@@ -80,11 +88,23 @@ await login(b);await q(mute(Date.now()+200000));
 await run('reset role;set role anon');
 assert.deepEqual(await claim(waiting),[]);
 await login(a);await run(message);await ticket(0);
-await login(b);await q(`select apple_disable('${dev}')`);await q(register());
+await login(b);await q(`select apple_disable('${dev}')`);await q(register());await q(voip());
 await login(a);await run(message);await ticket(0);
+for(const kind of ['direct','channel','group','video','expired','disabled']){
+ await run(`reset role;delete from calls;update conversations set type='${['group','channel'].includes(kind)?kind:'direct'}'`);
+ if(kind==='disabled'){await login(b);await q(voip(''));}
+ await login(a);await run(start);
+ const key=await ticket();
+ if(kind==='video')await run("reset role;update calls set call_type='video';set role anon");
+ if(kind==='expired')await run("reset role;update calls set started_at=now()-interval '1 minute';set role anon");
+ const [invite]=await claim(key);
+ assert.equal(invite.voip,kind==='direct'?'c'.repeat(64):null,kind);
+}
+await run('reset role;delete from calls');
+await login(b);await q(voip());
 await login(a);await run(start);const late=await ticket();
 await login(b);await run('update calls set is_active=false');
-assert.equal((await claim(await ticket()))[0].kind,'ended');
+const [end]=await claim(await ticket());assert.equal(end.kind,'ended');assert.equal(end.voip,null);
 assert.deepEqual(await claim(late),[]);
 await login(b);await q(mute(0));
 for (const [deny,restore] of [
@@ -103,6 +123,7 @@ await login(a);await run(message);
 const previous=await ticket();
 await login(c);await assert.rejects(q(register(c,binding)));
 await q(register(c,randomUUID()));
+await run('reset role');assert.equal((await q('select voip from study_apple.devices'))[0].voip,null);
 await login(b);await q(register(b,binding)); // Reusing a binding must not restore old tickets.
 await run('reset role;set role anon');
 assert.deepEqual(await claim(previous),[]);
