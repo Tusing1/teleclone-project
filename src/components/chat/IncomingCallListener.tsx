@@ -263,22 +263,22 @@ export const IncomingCallListener = () => {
 
     return (
         <Dialog open={!!incomingCall} onOpenChange={(open) => { if (!open) { stopRingtone(); setIncomingCall(null); } }}>
-            <DialogContent className="sm:max-w-md p-0 overflow-hidden border-white/10 rounded-[2rem] shadow-2xl bg-[#181521] text-white">
+            <DialogContent className="sm:max-w-md p-0 overflow-x-hidden overflow-y-auto border-white/10 rounded-[2rem] shadow-2xl bg-[#181521] text-white">
                 <DialogTitle className="sr-only">Incoming voice call</DialogTitle>
                 <DialogDescription className="sr-only">Accept to connect your microphone, or decline this invitation.</DialogDescription>
                 {/* Immersive Background Gradient */}
                 <div className="absolute inset-0 bg-gradient-to-br from-violet-400/15 via-transparent to-emerald-300/5" />
 
-                <div className="relative flex flex-col items-center p-8 gap-8">
-                    <div className="text-center space-y-2 mt-4">
+                <div className="relative flex min-w-0 flex-col items-center p-8 gap-8 [@media(max-height:585px)]:gap-3 [@media(max-height:585px)]:p-4">
+                    <div className="text-center space-y-2 mt-4 [@media(max-height:585px)]:mt-0 [@media(max-height:585px)]:px-7">
                         <h2 className="text-violet-300 font-semibold tracking-widest text-xs uppercase">Someone’s calling</h2>
                         <div className="flex items-center justify-center gap-2 text-primary/60">
-                            <Phone className="h-4 w-4 animate-pulse" />
+                            <Phone className="h-4 w-4 motion-safe:animate-pulse" />
                             <span className="text-xs text-white/50">StudyGram voice call</span>
                         </div>
                     </div>
 
-                    <div className="relative group">
+                    <div className="relative group [@media(max-height:470px)]:hidden">
                         <div className="absolute inset-0 rounded-full bg-primary/20 scale-150 blur-3xl" />
                         <Avatar
                             name={incomingCall.caller_profile?.full_name || incomingCall.caller_profile?.username || 'Unknown'}
@@ -287,22 +287,22 @@ export const IncomingCallListener = () => {
                             className="rounded-full shadow-2xl relative z-10"
                         />
                         <div className="absolute -inset-3 rounded-full border border-violet-300/30 motion-safe:animate-ping opacity-20 pointer-events-none" />
-                        <div className="absolute -inset-2 rounded-full border-2 border-primary/30 animate-pulse pointer-events-none" />
+                        <div className="absolute -inset-2 rounded-full border-2 border-primary/30 motion-safe:animate-pulse pointer-events-none" />
                     </div>
 
-                    <div className="text-center space-y-1 z-10">
-                        <h3 className="text-2xl font-bold text-white tracking-tight">
+                    <div className="text-center space-y-1 z-10 max-w-full">
+                        <h3 className="text-2xl font-bold text-white tracking-tight truncate">
                             {incomingCall.caller_profile?.full_name || incomingCall.caller_profile?.username}
                         </h3>
-                        <p className="text-slate-400 font-medium">@{incomingCall.caller_profile?.username}</p>
+                        <p className="text-slate-400 font-medium truncate">@{incomingCall.caller_profile?.username}</p>
                     </div>
 
-                    <div className="flex gap-12 mt-4 mb-8 z-10">
+                    <div className="flex gap-12 mt-4 mb-8 z-10 [@media(max-height:585px)]:my-0">
                         <div className="flex flex-col items-center gap-3">
                             <Button
                                 variant="destructive"
                                 size="lg"
-                                className="rounded-full h-16 w-16 p-0 shadow-lg hover:shadow-red-500/40 transition-all hover:scale-110 active:scale-95 bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white"
+                                className="rounded-full h-16 w-16 p-0 shadow-lg hover:shadow-red-500/40 transition-colors bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white"
                                 aria-label="Decline call"
                                 disabled={declining}
                                 onClick={handleDecline}
@@ -316,7 +316,7 @@ export const IncomingCallListener = () => {
                             <Button
                                 variant="default"
                                 size="lg"
-                                className="rounded-full h-16 w-16 p-0 bg-green-500 hover:bg-green-600 text-white shadow-lg hover:shadow-green-500/40 transition-all hover:scale-110 active:scale-95 animate-bounce-subtle"
+                                className="rounded-full h-16 w-16 p-0 bg-green-500 hover:bg-green-600 text-white shadow-lg hover:shadow-green-500/40 transition-colors"
                                 aria-label="Accept call"
                                 disabled={declining}
                                 onClick={handleAccept}
@@ -327,19 +327,6 @@ export const IncomingCallListener = () => {
                         </div>
                     </div>
                 </div>
-
-                <style>{`
-                    @keyframes bounce-subtle {
-                        0%, 100% { transform: translateY(0); }
-                        50% { transform: translateY(-5px); }
-                    }
-                    .animate-bounce-subtle {
-                        animation: bounce-subtle 2s infinite ease-in-out;
-                    }
-                    @media (prefers-reduced-motion: reduce) {
-                        .animate-bounce-subtle { animation: none; }
-                    }
-                `}</style>
             </DialogContent>
         </Dialog>
     );
