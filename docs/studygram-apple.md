@@ -18,6 +18,8 @@ npx tsc -p tsconfig.app.json --noEmit
 bash -n scripts/apple-archive.sh
 ```
 
+For a separate 300-recipient rehearsal run `node apple-push/test-runtime.cjs` with Miniflare 4 and a compatible workerd binary available. It intercepts all external requests and checks each synthetic alert and duplicate ticket. This measures routing, not APNs capacity.
+
 The database checks use in-memory PGlite and a simulated network queue. Tests use fictional users and synthetic provider keys. For the Apple SDK build, use the StudyGram iOS Simulator workflow. It compiles a Swift route test on each Mac, launches the app on iPhone and iPad, and checks a separate unsigned arm64 device build. The workflow never publishes to Apple.
 
 ## When an Apple membership is available
