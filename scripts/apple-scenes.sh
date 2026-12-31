@@ -7,7 +7,8 @@ test -d "$app"
 cp scripts/apple-preview.js "$app/simulator-fixture.js"
 # Build before booting on the small Intel Macs. Competing with Xcode during
 # first boot can leave SpringBoard unresponsive even after bootstatus succeeds.
-xcrun simctl bootstatus "$DEVICE" -b
+xcrun simctl bootstatus "$DEVICE" -b > "$RUNNER_TEMP/boot.log" || { tail -20 "$RUNNER_TEMP/boot.log"; exit 1; }
+tail -3 "$RUNNER_TEMP/boot.log"
 launch_scene() {
   local log="$RUNNER_TEMP/launch.log"
   if xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene "$1" >"$log" 2>&1; then
@@ -73,7 +74,7 @@ probe() {
       if test -s "$base-ended"; then break; fi
       sleep 1
     done
-  elif test -s "$base-timeout"; then
+  elif test -s "$base-timeout" || test -s "$base-interrupted"; then
     # Observe any late completion and the actual recovery dialog.
     for step in {1..24}; do
       if test -s "$base-visible" && (( step >= 10 )); then break; fi
@@ -93,13 +94,15 @@ probe() {
     test -s "$base-timeout" && test -s "$base-visible" && test -s "$base-fallback" || return 1
   elif test -s "$base-reported"; then
     test -s "$base-ended" || return 1
-  elif test -s "$base-timeout"; then
-    echo "::notice::$mode timed out on Simulator. Real CallKit acceptance remains unverified"
+  elif test -s "$base-timeout" || test -s "$base-interrupted"; then
+    echo "::notice::$mode did not complete on Simulator. See provider-reset and timeout markers."
     if [[ "$mode" == studygram ]] && ! compgen -G "$base-rejected-*" >/dev/null; then
       test -s "$base-fallback" && test -s "$base-visible" || return 1
     fi
-  elif test -s "$base-unavailable"; then
+  elif compgen -G "$base-rejected-*" >/dev/null; then
     echo "::notice::$mode was declined by the system"
+  elif test -s "$base-system-end"; then
+    echo "::notice::$mode was ended by the system"
   else
     return 1
   fi
@@ -110,5 +113,16 @@ if [[ "$KIND" == iPhone ]]; then
   probe default || failed=1
 fi
 probe dropped || failed=1
+# No raw system logs in public artifacts. Emit only fixed diagnostic labels
+# from the isolated device, and keep the check independent of log availability.
+if [[ "$KIND" == iPhone ]]; then
+  if xcrun simctl spawn "$DEVICE" log show --last 8m --style compact --info \
+      --predicate 'process == "App" AND (subsystem BEGINSWITH "com.apple.CallKit" OR eventMessage CONTAINS[c] "callservicesd")' \
+      > "$RUNNER_TEMP/kit.log" 2>/dev/null; then
+    for signal in interrupted invalidated entitlement "not supported" "connection failed" "service unavailable" "no such process" "connection invalid" "permission denied"; do
+      if grep -qiF "$signal" "$RUNNER_TEMP/kit.log"; then echo "CallKit log indicator = $signal"; fi
+    done
+  fi
+fi
 xcrun simctl shutdown "$DEVICE"
 exit "$failed"

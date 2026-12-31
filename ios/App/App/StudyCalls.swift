@@ -14,6 +14,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     private var muting: CXSetMutedCallAction?
     private var commands = [[String:String]]()
     private var timeout: DispatchWorkItem?
+    private var pendingReset: (() -> Void)?
     private var ended = [UUID:Date]()
     private var audioReady = false
     var occupied = false
@@ -90,6 +91,9 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         r.desiredPushTypes = [.voIP]
     }
     func stop() {
+        #if targetEnvironment(simulator) && DEBUG
+        mark("stopped")
+        #endif
         finish(.failed)
         recovery = nil
         commands.removeAll()
@@ -135,15 +139,15 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         // A missing system callback must not leave the app busy indefinitely.
         // The callback and watchdog both run on main, with a single completion.
         let result = StudyCallReport(completion)
-        let guardTimer = DispatchWorkItem { [weak self] in
+        let missingReply: (Bool) -> Void = { [weak self] reset in
             guard !result.finished else { return }
             if accept, let service = self, let state = service.call, state.id == id, state.phase == .ringing {
                 service.clear()
                 #if targetEnvironment(simulator) && DEBUG
-                service.mark("timeout")
-                if service.scenario != "dropped" { service.provider.reportCall(with:id,endedAt:Date(),reason:.failed) }
+                service.mark(reset ? "interrupted" : "timeout")
+                if !reset && service.scenario != "dropped" { service.provider.reportCall(with:id,endedAt:Date(),reason:.failed) }
                 #else
-                service.provider.reportCall(with:id,endedAt:Date(),reason:.failed)
+                if !reset { service.provider.reportCall(with:id,endedAt:Date(),reason:.failed) }
                 #endif
                 // Suppress duplicated Realtime invites. Offer a silent foreground
                 // prompt only after a fresh server check, never on system refusal.
@@ -152,6 +156,8 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
             }
             result.complete()
         }
+        let guardTimer = DispatchWorkItem { missingReply(false) }
+        if accept { pendingReset = { missingReply(true) } }
         #if targetEnvironment(simulator) && DEBUG
         if scenario == "dropped" {
             DispatchQueue.main.asyncAfter(deadline:.now()+0.3,execute:guardTimer)
@@ -169,6 +175,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
             else { self.mark("accepted") }
             #endif
             guardTimer.cancel()
+            if accept && self.call?.id == id { self.pendingReset = nil }
             if result.finished {
                 if error == nil && self.call?.id != id { service.reportCall(with:id,endedAt:Date(),reason:.failed) }
                 if error != nil && self.recovery?.id == id { self.remoteEnd(id.uuidString.lowercased()) }
@@ -212,6 +219,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         if call?.id == id { finish(.remoteEnded) }
     }
     private func clear() {
+        pendingReset = nil
         if let state = call {
             ended[state.id] = Date()
             commands.removeAll { $0["event"] == state.notice.event }
@@ -227,7 +235,18 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         if report { provider.reportCall(with:state.id,endedAt:Date(),reason:reason) }
         signal("cancel",state)
     }
-    func providerDidReset(_ provider:CXProvider) { finish(.failed,report:false) }
+    func providerDidReset(_ provider:CXProvider) {
+        #if targetEnvironment(simulator) && DEBUG
+        mark("provider-reset")
+        #endif
+        // A reset invalidates the system presentation. Only a still-unanswered
+        // report can recover. Never revive an answered, ended or refused call.
+        if call?.phase == .ringing, let interrupted = pendingReset {
+            interrupted()
+        } else {
+            finish(.failed,report:false)
+        }
+    }
     func provider(_ provider:CXProvider,perform action:CXAnswerCallAction) {
         guard call?.id == action.callUUID, call?.transition(.checking,at:now) == true, let state = call else {
             action.fail();return
@@ -236,6 +255,9 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         signal("validate",state)
     }
     func provider(_ provider:CXProvider,perform action:CXEndCallAction) {
+        #if targetEnvironment(simulator) && DEBUG
+        mark("system-end")
+        #endif
         guard let state = call, state.id == action.callUUID else { action.fail();return }
         clear()
         signal("end",state)
