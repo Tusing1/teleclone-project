@@ -79,6 +79,8 @@ jobs:
       - name: Compile the App scheme for the iOS Simulator
         run: |
           xcodebuild -version
+          xcrun swiftc ios/App/App/StudyNotice.swift ios/Tests/main.swift -o "$RUNNER_TEMP/test-routing"
+          "$RUNNER_TEMP/test-routing"
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" \
             ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
@@ -103,6 +105,15 @@ jobs:
           done
           xcrun simctl terminate "$DEVICE" com.studygram.app
           xcrun simctl shutdown "$DEVICE"
+      - name: Check unsigned arm64 device build and resources
+        if: matrix.device == 'iPhone'
+        run: |
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Device" \
+            CODE_SIGNING_ALLOWED=NO STUDYGRAM_APNS=sandbox build
+          app="$RUNNER_TEMP/Device/Build/Products/Release-iphoneos/App.app"
+          for resource in sg_message.wav sg_call.wav public/index.html; do test -s "$app/$resource"; done
+          test "$(plutil -extract StudyGramAPNs raw "$app/Info.plist")" = sandbox
       - name: Save only the signed-out Simulator screenshots
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,6 +1,7 @@
 import {useMemo,useSyncExternalStore} from 'react';
 import {useAuth} from './useAuth';
-import {android,device} from '@/lib/android';
+import {muteApple} from '@/lib/applePush';
+import {android,ios,device} from '@/lib/android';
 export type RoomPrefs={pin?:number;folder?:string;mute?:number};
 type Tools={rooms:Record<string,RoomPrefs>;saver?:boolean;automatic?:boolean};
 const key=(id:string)=>'studygram-options:'+id;
@@ -29,6 +30,7 @@ export function useChatTools(){
   }
   async function change(chat:string,patch:RoomPrefs,ids?:string[]){
     if(!owner)return;
+    if(ios && patch.mute!==undefined) await muteApple(owner,ids?.length?ids:[chat],patch.mute);
     if(android && patch.mute!==undefined){
       await Promise.all((ids?.length?ids:[chat]).map(id=>device.mute({owner,chat:id,until:patch.mute!})));
     }

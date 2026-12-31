@@ -1,12 +1,15 @@
-import {useState} from 'react';
+import {useState,useEffect} from 'react';
 import {toast} from 'sonner';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
 import {useChatTools} from '@/hooks/useChatTools';
-import {android} from '@/lib/android';
+import {apple} from '@/lib/applePush';
+import {android,ios} from '@/lib/android';
 import type {ConversationWithDetails} from '@/types/chat';
 
 export function RoomOptions({room,title,close}:{room:ConversationWithDetails;title:string;close:()=>void}){
+  const [canMute,setCanMute]=useState(android);
+  useEffect(()=>{if(ios) void apple.status().then(s=>setCanMute(s.configured && !!s.owner)).catch(()=>{});},[]);
   const {prefs,change}=useChatTools();
   const options=prefs.rooms[room.id]||{};
   const folders=Array.from(new Set(Object.values(prefs.rooms).map(x=>x.folder).filter(Boolean)));
@@ -23,7 +26,7 @@ export function RoomOptions({room,title,close}:{room:ConversationWithDetails;tit
       <button className="rounded-full bg-secondary px-3 py-2 text-xs" onClick={()=>setFolder('')}>No folder</button>
       {folders.map(f=><button key={f} className="max-w-full truncate rounded-full bg-accent px-3 py-2 text-xs" onClick={()=>setFolder(f!)}>{f}</button>)}
     </div>
-    {android && <><label className="text-sm font-medium">Message alerts
+    {canMute && <><label className="text-sm font-medium">Message alerts
       <select value={mute} className="sg-field mt-2" onChange={e=>setMute(e.target.value)}>
         {(options.mute||0)>Date.now() && <option value="keep">Keep muted</option>}
         <option value="0">Allow notifications</option><option value="1">Mute for 1 hour</option>
@@ -35,7 +38,7 @@ export function RoomOptions({room,title,close}:{room:ConversationWithDetails;tit
       setPending(true);
       try{
         const until=mute==='always'?8640000000000000:mute==='0'?0:Date.now()+Number(mute)*3600000;
-        await change(room.id,{folder:folder.trim(),...(android&&mute!=='keep'?{mute:until}:{})},room.historyIds);
+        await change(room.id,{folder:folder.trim(),...(canMute&&mute!=='keep'?{mute:until}:{})},room.historyIds);
         close();
       }catch{toast.error('Could not save chat settings.');}finally{setPending(false);}
     }}>Save</Button>

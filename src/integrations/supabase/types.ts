@@ -1111,6 +1111,18 @@ export type Database = {
       }
     }
     Functions: {
+      apple_register: {
+        Args: { installation: string; expected_owner: string; account_binding: string; device_token: string; target_env: string }
+        Returns: undefined
+      }
+      apple_disable: {
+        Args: { installation: string }
+        Returns: undefined
+      }
+      apple_mute: {
+        Args: { installation: string; expected_owner: string; rooms: string[]; until_ms: number }
+        Returns: undefined
+      }
       claim_android_delivery: {
         Args: { delivery: string; proof: string }
         Returns: Json

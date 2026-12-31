@@ -1,4 +1,5 @@
-import { android, device } from '@/lib/android';
+import { android, ios, device } from '@/lib/android';
+import {apple,appleAlerts,appleDestination} from '@/lib/applePush';
 import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 import React, { useEffect, useState, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -16,6 +17,7 @@ interface IncomingCall {
     conversation_id: string;
     started_by: string;
     call_type: 'voice';
+    started_at?: string;
     caller_profile?: {
         username: string;
         full_name: string | null;
@@ -24,7 +26,7 @@ interface IncomingCall {
 }
 
 export const IncomingCallListener = () => {
-    const { user } = useAuth();
+    const { user, loading, offlineOwner } = useAuth();
     const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
     const [declining, setDeclining] = useState(false);
     const navigate = useNavigate();
@@ -94,6 +96,7 @@ export const IncomingCallListener = () => {
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls' }, payload => {
                 const row = payload.new as { id: string; is_active: boolean };
                 if (row.is_active !== false) return;
+                if (ios) void apple.dismiss({owner:user.id,event:row.id}).catch(()=>{});
                 finished.add(row.id);
                 if(finished.size>256)finished.delete(finished.values().next().value!);
                 if (notices.delete(row.id)) toast.dismiss('call-' + row.id);
@@ -109,10 +112,42 @@ export const IncomingCallListener = () => {
         };
     }, [user, navigate, playRingtone]);
 
+    useEffect(() => {
+        if (!ios || loading || (!user && offlineOwner)) return;
+        const owner=user?.id;
+        let live=true;
+        const refresh=()=>void appleAlerts(owner,'refresh').catch(()=>{});
+        async function open(){
+            if(!owner || !live || hasActiveCall() || document.visibilityState!=='visible') return;
+            try {
+                const notice=await apple.consume({owner});
+                if(!notice || !live) return;
+                const target=await appleDestination(owner,notice);
+                if(!live || !target || hasActiveCall()) return;
+                navigate('/',{state:{conversationId:target.chat}});
+                if(target.ended) toast('This call is no longer available.');
+                if(target.call) setIncomingCall(target.call);
+            } catch(e) { if(live) toast.error(e instanceof Error?e.message:'Unable to open this alert.'); }
+        }
+        const resume=()=>{ if(document.visibilityState==='visible') {void open();refresh();} };
+        const handles=[apple.addListener('open',open),apple.addListener('renew',refresh)];
+        const stop=subscribeCallActivity(()=>{if(!hasActiveCall())void open();});
+        document.addEventListener('visibilitychange',resume);
+        refresh();
+        void Promise.all(handles).then(open).catch(()=>{});
+        return ()=>{
+            live=false;
+            stop();
+            document.removeEventListener('visibilitychange',resume);
+            handles.forEach(h=>void h.then(listener=>listener.remove()).catch(()=>{}));
+        };
+    },[user?.id,offlineOwner,loading,navigate]);
+
     // Handle ringtone looping and vibration
     useEffect(() => {
         let vibrationInterval: ReturnType<typeof setInterval> | null = null;
-        const expires = incomingCall ? setTimeout(() => setIncomingCall(null), 45000) : null;
+        const remaining = ios && incomingCall?.started_at ? Math.max(0, Math.min(45000, Date.parse(incomingCall.started_at)+45000-Date.now())) : 45000;
+        const expires = incomingCall ? setTimeout(() => setIncomingCall(null), remaining) : null;
         
         if (incomingCall) {
             const ring=()=>{

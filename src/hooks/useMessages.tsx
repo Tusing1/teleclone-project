@@ -1,4 +1,5 @@
-import { android, device } from '@/lib/android';
+import { android, ios, device } from '@/lib/android';
+import { apple } from '@/lib/applePush';
 import { uploadAttachment } from '@/lib/attachments';
 import { readKey, viewedPreview,applySeen,type Seen } from '@/lib/readReceipt';
 import type { ConversationWithDetails } from '@/types/chat';
@@ -189,6 +190,9 @@ export function useMessages(
       void supabase.rpc('study_inbox_change',{chats:history.split(','),operation:'read'}).then(({error}) => {
         if(queryClient.getQueryData<Seen>(readKey(owner))?.[conversationId]!==id)return;
         if (error) return;
+        if (ios && document.visibilityState==='visible' && (!latest.is_encrypted || latest.decrypted)) {
+          void apple.dismiss({owner,event:latest.id}).catch(()=>{});
+        }
         if (android && document.visibilityState==='visible' && (!latest.is_encrypted || latest.decrypted)) {
           void device.dismissRead({owner,chat:latest.conversation_id,event:latest.id}).catch(()=>{});
         }

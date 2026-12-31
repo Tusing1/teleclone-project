@@ -1,7 +1,8 @@
 import { startNotes,forgetPending } from '@/lib/localNotes';
 import { clearRecent, startRecent } from '@/lib/recentChats';
 import { toast } from 'sonner';
-import { nativeDevice, alerts, device } from '@/lib/android';
+import {appleAlerts} from '@/lib/applePush';
+import { nativeDevice, ios, alerts, device } from '@/lib/android';
 import { disconnectDevice } from '@/lib/encryptionSession';
 import { publicOrigin } from '@/lib/mobile';
 import { useState, useEffect, useRef, ReactNode } from 'react';
@@ -165,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     remember();
     if(user) void clearRecent(user.id);
-    await Promise.allSettled([alerts(user?.id,'disable'),user && disconnectDevice(user.id)]);
+    await Promise.allSettled([ios ? appleAlerts(user?.id,'disable') : alerts(user?.id,'disable'),user && disconnectDevice(user.id)]);
     if (user) {
       await supabase
         .from('profiles')

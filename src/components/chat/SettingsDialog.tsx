@@ -19,7 +19,8 @@ import { useFileCache, FILES_CHANGED } from '@/hooks/useFileCache';
 import { storageBudget, setStorageBudget, GIB, STORAGE_CHANGED } from '@/lib/storageBudget';
 import { useAppInstall } from '@/hooks/useAppInstall';
 import { Avatar } from './Avatar';
-import { android } from '@/lib/android';
+import { nativeDevice,ios } from '@/lib/android';
+import { AppleAlerts } from './AppleAlerts';
 import { Download, Moon, Sun, Shield, Smartphone, Wifi, Loader2, ArrowLeft, Bell, ChevronRight, KeyRound, Phone, LockKeyhole, Pencil, HardDrive } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -92,7 +93,7 @@ export function SettingsDialog({ startPlanner, open, onClose, onEditProfile, onO
   };
 
   const choices = [
-    ...(android ? [{id:'alerts',label:'Notifications',icon:Bell} as const] : []),
+    ...(nativeDevice ? [{id:'alerts',label:'Notifications',icon:Bell} as const] : []),
     {id:'planner',label:'Planner and outbox',icon:Bell},
     {id:'storage',label:'Storage and downloads',icon:HardDrive},
     {id:'calls',label:'Calls and recordings',icon:Phone},
@@ -191,7 +192,7 @@ export function SettingsDialog({ startPlanner, open, onClose, onEditProfile, onO
               </p>
             </div>
           </section>}
-          {user && page==='alerts' && <AndroidAlerts owner={user.id}/>}
+          {user && page==='alerts' && (ios ? <AppleAlerts owner={user.id}/> : <AndroidAlerts owner={user.id}/>)}
           {user && page==='key' && <ChatKeyTransfer key={user.id} owner={user.id}/>}
           {user && page==='safety' && <SafetySettings key={user.id} owner={user.id}/>}
           </div>}

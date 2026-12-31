@@ -6,6 +6,7 @@ final class StudyBridge: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(StudyDevicePlugin())
+        bridge?.registerPluginInstance(StudyApplePlugin())
         bridge?.registerPluginInstance(StudyFilesPlugin())
     }
 }
@@ -19,6 +20,7 @@ final class StudyLock: NSObject {
     private var prompt: LAContext?
     private let cover = UIView()
     private var locked = false
+    var isLocked: Bool { enabled && locked }
     private var generation = 0
 
     private override init() {
@@ -79,6 +81,7 @@ final class StudyLock: NSObject {
         authenticate("Unlock your StudyGram chats") { success in
             guard success else { return }
             self.locked = false
+            StudyApplePlugin.current?.notifyListeners("open",data:[:])
             self.cover.removeFromSuperview()
         }
     }

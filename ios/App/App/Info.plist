@@ -5,7 +5,9 @@
     <key>NSFaceIDUsageDescription</key>
     <string>Use Face ID to unlock your StudyGram chats when you enable app lock.</string>
     <key>UIBackgroundModes</key>
-    <array><string>audio</string></array>
+    <array><string>audio</string><string>remote-notification</string></array>
+    <key>StudyGramAPNs</key>
+    <string>$(STUDYGRAM_APNS)</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>StudyGram uses your microphone for voice messages, live audio calls and the microphone check.</string>
     <key>NSCameraUsageDescription</key>
