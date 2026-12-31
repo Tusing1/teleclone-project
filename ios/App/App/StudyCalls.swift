@@ -21,7 +21,9 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     var ownsSession: Bool { call?.phase == .joining || call?.phase == .connected }
     private var now: TimeInterval { Date().timeIntervalSince1970 }
     private var enabled: Bool { Bundle.main.object(forInfoDictionaryKey:"StudyGramCallKit") as? String == "enabled" }
-    private lazy var provider: CXProvider = {
+    private var activeProvider: CXProvider?
+    private var provider: CXProvider {
+        if let existing = activeProvider { return existing }
         let options = CXProviderConfiguration()
         #if targetEnvironment(simulator) && DEBUG
         if self.scenario != "default" { self.configure(options) }
@@ -29,9 +31,10 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         self.configure(options)
         #endif
         let service = CXProvider(configuration:options)
+        activeProvider = service
         service.setDelegate(self,queue:.main)
         return service
-    }()
+    }
     private func configure(_ options:CXProviderConfiguration) {
         options.supportsVideo = false
         options.supportedHandleTypes = [.generic]
@@ -177,14 +180,17 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
             guardTimer.cancel()
             if accept && self.call?.id == id { self.pendingReset = nil }
             if result.finished {
-                if error == nil && self.call?.id != id { service.reportCall(with:id,endedAt:Date(),reason:.failed) }
+                if error == nil && self.activeProvider === service && self.call?.id != id {
+                    service.reportCall(with:id,endedAt:Date(),reason:.failed)
+                }
                 if error != nil && self.recovery?.id == id { self.remoteEnd(id.uuidString.lowercased()) }
                 return
             }
             defer { result.complete() }
+            guard self.activeProvider === service else { return }
             guard accept, self.call?.id == id else {
                 if error == nil && self.call?.id != id {
-                    self.provider.reportCall(with:id,endedAt:Date(),reason:.failed)
+                    service.reportCall(with:id,endedAt:Date(),reason:.failed)
                 }
                 return
             }
@@ -236,6 +242,12 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         signal("cancel",state)
     }
     func providerDidReset(_ provider:CXProvider) {
+        guard activeProvider === provider else { return }
+        // A reset leaves this provider unusable. Build a fresh one on demand
+        // for the next invitation, never retry a report for this invitation.
+        activeProvider = nil
+        provider.setDelegate(nil,queue:nil)
+        provider.invalidate()
         #if targetEnvironment(simulator) && DEBUG
         mark("provider-reset")
         #endif
@@ -248,6 +260,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         }
     }
     func provider(_ provider:CXProvider,perform action:CXAnswerCallAction) {
+        guard activeProvider === provider else { action.fail();return }
         guard call?.id == action.callUUID, call?.transition(.checking,at:now) == true, let state = call else {
             action.fail();return
         }
@@ -255,6 +268,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         signal("validate",state)
     }
     func provider(_ provider:CXProvider,perform action:CXEndCallAction) {
+        guard activeProvider === provider else { action.fail();return }
         #if targetEnvironment(simulator) && DEBUG
         mark("system-end")
         #endif
@@ -264,6 +278,7 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         action.fulfill()
     }
     func provider(_ provider:CXProvider,perform action:CXSetMutedCallAction) {
+        guard activeProvider === provider else { action.fail();return }
         guard let state = call, state.id == action.callUUID, state.phase == .connected, muting == nil else {
             action.fail();return
         }
@@ -271,16 +286,19 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         signal(action.isMuted ? "mute" : "unmute",state)
     }
     func provider(_ provider:CXProvider,timedOutPerforming action:CXAction) {
+        guard activeProvider === provider else { return }
         guard (action as? CXCallAction)?.callUUID == call?.id else { return }
         if answering?.uuid == action.uuid { answering = nil }
         if muting?.uuid == action.uuid { muting = nil }
         finish(.failed)
     }
     func provider(_ provider:CXProvider,didActivate audioSession:AVAudioSession) {
+        guard activeProvider === provider else { return }
         audioReady = true
         beginIfReady()
     }
     func provider(_ provider:CXProvider,didDeactivate audioSession:AVAudioSession) {
+        guard activeProvider === provider else { return }
         audioReady = false
         if let state = call, state.phase == .connected { signal("interrupt",state) }
     }
