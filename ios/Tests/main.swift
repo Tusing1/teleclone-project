@@ -16,3 +16,27 @@ precondition(StudyNotice(data,binding:binding)!.route(at:1000) == ["chat":chat])
 data["conversation"] = "https://example.invalid"
 precondition(StudyNotice(data,binding:binding) == nil)
 print("Apple notification routing passed")
+
+let account = UUID().uuidString.lowercased()
+var voice:[AnyHashable:Any] = ["binding":binding,"conversation":chat,"event":event,"kind":"call","expires":1045,"direct":true]
+func incoming(_ time:Double) -> StudyCallState? { StudyCallState(voice,owner:account,binding:binding,now:time) }
+precondition(incoming(1045) == nil)
+var state = incoming(1000)!
+precondition(!state.transition(.joining,at:1001))
+precondition(state.transition(.checking,at:1001))
+precondition(!state.transition(.checking,at:1001))
+precondition(state.transition(.awaitingAudio,at:1002))
+precondition(!state.permits(owner:account,event:event,locked:false,now:1002))
+precondition(state.transition(.joining,at:1003))
+precondition(!state.permits(owner:account,event:event,locked:true,now:1003))
+precondition(!state.permits(owner:"other",event:event,locked:false,now:1003))
+precondition(!state.permits(owner:account,event:event,locked:false,now:1046))
+precondition(state.permits(owner:account,event:event,locked:false,now:1004))
+precondition(state.transition(.connected,at:1005))
+precondition(!state.transition(.joining,at:1006))
+voice["direct"] = false
+precondition(incoming(1000) == nil)
+voice["direct"] = true
+voice["kind"] = "ended"
+precondition(incoming(1000) == nil)
+print("CallKit invitation and answer state checks passed")

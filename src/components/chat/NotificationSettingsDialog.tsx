@@ -67,7 +67,7 @@ export function NotificationSettingsDialog({ open, onClose }: NotificationSettin
               <div>
                 <h3 className="font-semibold">{isNative ? 'Notifications in this preview' : 'Not Supported'}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {isNative ? 'On Android, open Settings and enable Android notifications. On iOS, keep the app open for live updates.' : 'Push notifications are not supported in this browser. Try using Chrome, Firefox, or Edge.'}
+                  {isNative ? 'Open Settings and choose Notifications to see the options available on this device.' : 'Push notifications are not supported in this browser. Try using Chrome, Firefox, or Edge.'}
                 </p>
               </div>
             </div>

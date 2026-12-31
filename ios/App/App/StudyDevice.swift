@@ -139,7 +139,7 @@ public final class StudyDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             if session.category != .playAndRecord || session.mode != .voiceChat {
                 try session.setCategory(.playAndRecord,mode:.voiceChat,options:options)
             }
-            try session.setActive(true)
+            if !StudyCalls.shared.ownsSession { try session.setActive(true) }
             let connected = session.currentRoute.outputs.contains { ![.builtInReceiver,.builtInSpeaker].contains($0.portType) }
             let loud = route == "Speaker" || (route == "room" && !connected)
             try session.overrideOutputAudioPort(loud ? .speaker : .none)
@@ -147,7 +147,7 @@ public final class StudyDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             try session.setCategory(.playback,mode:.default)
             try session.setActive(true)
         } else {
-            try? session.setActive(false,options:.notifyOthersOnDeactivation)
+            if !StudyCalls.shared.ownsSession { try? session.setActive(false,options:.notifyOthersOnDeactivation) }
         }
     }
     private func outputs() -> [String:Any] {
@@ -161,6 +161,7 @@ public final class StudyDevicePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func audio(_ call:CAPPluginCall) {
         DispatchQueue.main.async {
             self.calling = call.getBool("active") == true
+            StudyCalls.shared.occupied = self.calling
             self.listening = self.calling && call.getBool("listen") == true
             if !self.calling { self.route = "auto" }
             do { try self.applyRoute(); call.resolve() }

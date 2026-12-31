@@ -8,11 +8,11 @@ const microphoneModule = { exports: {} };
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/microphoneCheck.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { module: microphoneModule, exports: microphoneModule.exports, setTimeout, clearTimeout });
 
 // Exercise the real hook with fake media/signaling; no accounts or shared calls are touched.
-function harness({ signalingFails = false, microphoneFails = false, remote = false, inSession = false, failUpdate = '', direct = false, callStarter = 'me' } = {}) {
+function harness({ ios = false, systemCommand = async()=>false, signalingFails = false, microphoneFails = false, remote = false, inSession = false, failUpdate = '', direct = false, callStarter = 'me' } = {}) {
   const log = { microphones: 0, stopped: 0, closed: 0, removed: 0, signals: [], ice: [], notices: [] };
-  const track = { enabled: true, stop() { log.stopped++; }, applyConstraints: async () => {} };
+  const track = { readyState:'live', enabled: true, stop() { log.stopped++; }, applyConstraints: async () => {} };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
-  const call = { id: 'call', conversation_id: 'room', started_by: callStarter, is_active: true, is_recording: false };
+  const call = { call_type:'voice', started_at:new Date().toISOString(), id: 'call', conversation_id: 'room', started_by: callStarter, is_active: true, is_recording: false };
   const members = remote ? [{ id: 'remote-row', user_id: 'them', call_id: 'call', left_at: null }] : [];
   const events = new Map();
   const lifecycle = {
@@ -83,6 +83,7 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
     return exports;
   };
   const imports = {
+    '@/lib/android':{ios}, '@/lib/appleCalls':{systemCommand},
     '@/lib/callRecovery':library('callRecovery'),'@/lib/studyRoom':library('studyRoom'),
     react, '@/lib/attachments': {}, '@/integrations/supabase/client': { supabase: db },
     './useAuth': { useAuth: () => ({ user: { id: 'me' } }) },
@@ -104,6 +105,7 @@ function harness({ signalingFails = false, microphoneFails = false, remote = fal
   });
   const room = module.exports.useLiveStream('room', direct);
   return { room, log, members, track, lifecycle, events,
+    system:()=>effects.find(effect=>effect.deps?.[0]==='room' && effect.deps?.[1]===true && effect.deps?.[2]==='me').fn(),
     watch: () => effects.find(effect => effect.deps?.[0] === true && effect.deps?.[1] === 'me').fn(),
     signal: data => signalListener({ new: data }), listenForHost: () => effects.find(effect => effect.deps?.[0] === 'call' && effect.deps?.[2] === stream).fn(), participant: data => participantListener({ new: { user_id: 'me', left_at: null, ...data } }) };
 }
@@ -299,4 +301,31 @@ test('historical posts never indicate a live session or invite members to an unr
   }
   assert.equal(api.sessionNotice({...post,content:'⚫ Live Stream Ended: "Review"'},room).live,false);
   assert.equal(api.sessionNotice({...post,content:'Regular text'},room),null);
+});
+
+test('CallKit response cannot join a room, outgoing call or expired action',async()=>{
+  for(const options of [{direct:false,callStarter:'them'},{direct:true,callStarter:'me'},{direct:true,callStarter:'them'}]){
+    const {room,log}=harness({ios:true,...options});
+    await assert.rejects(room.joinStream('call',false,undefined,true));
+    assert.equal(log.microphones,0);
+  }
+});
+test('CallKit repeats the authorization check after microphone access and releases on cancellation',async()=>{
+  let permits=0;
+  const {room,log}=harness({ios:true,direct:true,callStarter:'them',systemCommand:async(_,id,op)=>op==='permit' && ++permits===1});
+  await assert.rejects(room.joinStream('call',false,undefined,true));
+  assert.equal(log.microphones,1);
+  assert.equal(log.stopped,1);
+});
+test('CallKit uses the normal direct session and only its own end stops that microphone',async()=>{
+  const actions=[];
+  const {room,events,log,system}=harness({ios:true,direct:true,remote:true,callStarter:'them',systemCommand:async(_,id,op)=>{actions.push(op);return true;}});
+  const stop=system();
+  await room.joinStream('call',false,undefined,true);
+  assert.deepEqual(actions,['permit','permit','connected']);
+  assert.equal(log.microphones,1);
+  const hangup=event=>events.get('studygram-apple-control')({detail:{event,action:'end',owner:'me',chat:'room'}});
+  hangup('other');assert.equal(log.stopped,0);
+  hangup('call');assert.equal(log.stopped,1);
+  stop();
 });

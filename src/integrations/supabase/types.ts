@@ -1111,6 +1111,10 @@ export type Database = {
       }
     }
     Functions: {
+      apple_voip: {
+        Args: { installation: string; account_binding: string; expected_owner: string; voip_token: string }
+        Returns: undefined
+      }
       apple_register: {
         Args: { installation: string; expected_owner: string; account_binding: string; device_token: string; target_env: string }
         Returns: undefined

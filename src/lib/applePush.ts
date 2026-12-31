@@ -9,8 +9,9 @@ export const apple = registerPlugin<{
   disable():Promise<void>;
   settings():Promise<void>;
   consume(args:{owner:string}):Promise<{chat?:string;call?:string}|undefined>;
-  dismiss(args:{owner:string;event:string}):Promise<void>;
-  addListener(name:'open'|'renew',handler:()=>void):Promise<PluginListenerHandle>;
+  system(args:{owner:string;op:string;event?:string;ok?:boolean}):Promise<{ok?:boolean;known?:boolean;token?:string;owner?:string;chat?:string;event?:string;action?:string}>;
+  dismiss(args:{owner:string;event:string;callEnded?:boolean}):Promise<void>;
+  addListener(name:'open'|'renew'|'voip'|'systemCall',handler:()=>void):Promise<PluginListenerHandle>;
 }>('StudyApple');
 
 let pending:Promise<void> = Promise.resolve();
@@ -61,7 +62,7 @@ export async function appleDestination(owner:string,notice:{chat?:string;call?:s
     .eq('id',notice.call).eq('conversation_id',chat).eq('is_active',true).maybeSingle();
   const age=data ? Date.now()-Date.parse(data.started_at) : NaN;
   if(!data || data.started_by===owner || !(age>=-5000 && age<45000)) return {chat,ended:true};
-  if(room.type!=='direct') return {chat};
+  if(room.type!=='direct' || data.call_type!=='voice') return {chat};
   const {data:profile}=await supabase.from('study_directory').select('username,full_name,avatar_url')
     .eq('user_id',data.started_by).maybeSingle();
   const {data:live}=await supabase.from('calls').select('id').eq('id',data.id).eq('is_active',true).maybeSingle();

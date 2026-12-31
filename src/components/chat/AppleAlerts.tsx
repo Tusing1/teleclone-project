@@ -33,8 +33,8 @@ export function AppleAlerts({owner}:{owner:string}) {
       </div>
     </div>
     {status?.configured ? <>
-      <p className="text-sm text-muted-foreground">Hear a chime for messages and a double pulse for calls. Open a call to see who’s calling before you join. Focus and sound settings apply.</p>
-      <p className="text-xs leading-relaxed text-muted-foreground">StudyGram and Apple process device tokens and delivery IDs. Alerts leave out names, message text and file details.</p>
+      <p className="text-sm text-muted-foreground">Messages use a chime. Private calls can use the system call screen. Answer to join with your microphone. Class alerts open StudyGram first. Focus and sound settings apply.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">StudyGram, Cloudflare and Apple process device tokens and delivery IDs. Alerts leave out names, message text and file details.</p>
       <Button disabled={busy} variant={enabled?'outline':'default'} onClick={toggle}>{enabled?'Turn off on this device':'Enable on this device'}</Button>
     </> : status && <p className="text-sm text-muted-foreground">Study reminders work on this device. Message and call alerts outside StudyGram need an Apple push-enabled build.</p>}
     <Button variant="ghost" className="w-full justify-between" onClick={()=>void apple.settings().catch(()=>toast.error('Open Settings and choose StudyGram.'))}>Open Apple settings<ChevronRight size={16}/></Button>

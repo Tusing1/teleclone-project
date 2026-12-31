@@ -7,12 +7,12 @@ public final class StudyApplePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHa
     public let identifier = "StudyApplePlugin"
     public let jsName = "StudyApple"
     public let pluginMethods: [CAPPluginMethod] = [
-        "status","enroll","activate","disable","settings","consume","dismiss"
+        "status","enroll","activate","disable","settings","consume","dismiss","system"
     ].map { CAPPluginMethod(name:$0,returnType:CAPPluginReturnPromise) }
 
     static weak var current: StudyApplePlugin?
     private static let key = "studygram.apple.registration"
-    private static var registration: [String:String] {
+    static var registration: [String:String] {
         UserDefaults.standard.dictionary(forKey:key) as? [String:String] ?? [:]
     }
     private var environment: String {
@@ -32,6 +32,9 @@ public final class StudyApplePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHa
         bridge?.notificationRouter.localNotificationHandler = self
         let view = UNNotificationAction(identifier:"SG_VIEW",title:"View call",options:[.foreground,.authenticationRequired])
         center.setNotificationCategories([UNNotificationCategory(identifier:"SG_CALL",actions:[view],intentIdentifiers:[],options:[])])
+    }
+    @objc func system(_ call:CAPPluginCall) {
+        DispatchQueue.main.async { StudyCalls.shared.handle(call) }
     }
     @objc func status(_ call: CAPPluginCall) {
         center.getNotificationSettings { settings in
@@ -95,12 +98,14 @@ public final class StudyApplePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHa
                   UUID(uuidString:owner) != nil, UUID(uuidString:binding) != nil, self.previousToken != nil
             else { call.reject("Registration incomplete."); return }
             UserDefaults.standard.set(["owner":owner,"binding":binding],forKey:Self.key)
+            StudyCalls.shared.start()
             call.resolve()
         }
     }
     @objc func disable(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             let binding = Self.registration["binding"]
+            StudyCalls.shared.stop()
             self.pending = nil
             self.previousToken = nil
             UserDefaults.standard.removeObject(forKey:Self.key)
@@ -148,11 +153,15 @@ public final class StudyApplePlugin: CAPPlugin, CAPBridgedPlugin, NotificationHa
         let record = Self.registration
         guard let binding = record["binding"], record["owner"] == call.getString("owner"),
               let event = call.getString("event"), UUID(uuidString:event) != nil else { call.resolve(); return }
+        if call.getBool("callEnded") == true {
+            DispatchQueue.main.async { StudyCalls.shared.remoteEnd(event) }
+        }
         Self.remove(binding:binding,event:event) { call.resolve() }
     }
     static func ended(_ data: [AnyHashable:Any], completion: @escaping (UIBackgroundFetchResult)->Void) {
         guard let notice = StudyNotice(data,binding:registration["binding"] ?? ""), notice.kind == "ended"
         else { completion(.noData); return }
+        StudyCalls.shared.remoteEnd(notice.event)
         if current?.pending?.event == notice.event { current?.pending = nil }
         remove(binding:notice.binding,event:notice.event) { completion(.newData) }
     }

@@ -1,3 +1,5 @@
+import {ios} from '@/lib/android';
+import {systemCommand,type AppleCommand} from '@/lib/appleCalls';
 import {recoverPeer} from '@/lib/callRecovery';
 import {StudyRoom} from '@/lib/studyRoom';
 import { uploadAttachment } from '@/lib/attachments';
@@ -50,6 +52,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   }, [localStream, remoteStreams]);
   const signalingChannel = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const appleCall=useRef<{owner:string;event:string}|null>(null);
   const joinedCallId = useRef<string | null>(null);
   const busy = useRef(false);
   const starting = useRef(false);
@@ -63,6 +66,9 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   const recovery=useRef(new Map<string,()=>void>());
   const cleanup = useCallback(() => {
     sessionGeneration.current++;
+    const system=appleCall.current;
+    appleCall.current=null;
+    if(system)void systemCommand(system.owner,system.event,'finish');
     rosterFetch.current++;
     joinedCallId.current = null;
     busy.current = false;
@@ -260,6 +266,30 @@ export function useLiveStream(conversationId: string | null, direct = false) {
     }
   }, [uid,roomId,localStream]);
 
+  useEffect(()=>{
+    if(!ios || !direct || !uid || !conversationId)return;
+    const handle=(event:Event)=>{
+      const cmd=(event as CustomEvent<AppleCommand>).detail;
+      if(cmd.owner!==uid || cmd.chat!==conversationId || cmd.event!==appleCall.current?.event)return;
+      if(cmd.action==='cancel'||cmd.action==='end'){
+        cleanup();
+        void supabase.from('call_participants').update({left_at:new Date().toISOString()})
+          .eq('call_id',cmd.event).eq('user_id',uid).then(()=>{});
+        return;
+      }
+      const track=localStreamRef.current?.getAudioTracks()[0];
+      const mute=cmd.action!=='unmute';
+      if(!track || track.readyState!=='live'){
+        void systemCommand(uid,cmd.event,'muted',false);return;
+      }
+      const done=(ok:boolean)=>{if(cmd.action!=='interrupt')void systemCommand(uid,cmd.event,'muted',ok);};
+      if(track.enabled===mute)void toggleMute().then(()=>done(true)).catch(()=>done(false));
+      else done(true);
+    };
+    window.addEventListener('studygram-apple-control',handle);
+    return ()=>window.removeEventListener('studygram-apple-control',handle);
+  },[conversationId,direct,uid,toggleMute,cleanup]);
+
   // Listen for participant updates (e.g. being unmuted by admin)
   useEffect(() => {
     if (!activeStream?.id || !user?.id || !localStream) return;
@@ -409,7 +439,7 @@ export function useLiveStream(conversationId: string | null, direct = false) {
   };
 
   // Joining is an explicit local session, not inferred from a stale database row.
-  const joinStream = async (callId: string, startMuted = true, preparedStream?: MediaStream) => {
+  const joinStream = async (callId: string, startMuted = true, preparedStream?: MediaStream, appleAnswer = false) => {
     if (!user || !conversationId) throw new Error('Sign in before joining.');
     if (busy.current || (joinedCallId.current === callId && localStreamRef.current)) { preparedStream?.getTracks().forEach(track => track.stop()); return; }
     busy.current = true;
@@ -422,9 +452,19 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const { data: member, error: memberError } = await supabase.from('conversation_participants').select('role').eq('conversation_id', conversationId).eq('user_id', user.id).single();
       assertCurrent();
       if (memberError || !member) throw new Error('Join this channel before joining its call.');
+      if(appleAnswer){
+        if(!ios || !direct || call.started_by===user.id || call.call_type!=='voice' || Date.now()-Date.parse(call.started_at)>45000)
+          throw Error('Call unavailable.');
+        appleCall.current={owner:user.id,event:callId};
+        if(!await systemCommand(user.id,callId,'permit'))throw Error('The call ended before you joined.');
+        assertCurrent();
+      }
       const muted = !direct && (startMuted || !['owner', 'admin'].includes(member.role));
       const stream = preparedStream || await requestMicrophoneAccess(navigator.mediaDevices, getCallPreferences());
       if (generation !== sessionGeneration.current) { stream.getTracks().forEach(track => track.stop()); throw new Error('Joining was cancelled.'); }
+      if(appleAnswer && (!await systemCommand(user.id,callId,'permit') || generation!==sessionGeneration.current)){
+        stream.getTracks().forEach(track=>track.stop());throw Error('Joining was cancelled.');
+      }
       localStreamRef.current = stream; setLocalStream(stream);
       stream.getAudioTracks().forEach(track => { track.enabled = !muted; });
       setIsMuted(muted);
@@ -518,10 +558,13 @@ export function useLiveStream(conversationId: string | null, direct = false) {
       const { data: stillActive } = await supabase.from('calls').select('is_active').eq('id', callId).single();
       assertCurrent();
       if (!stillActive?.is_active) throw new Error('This session ended while you were joining.');
+      if(appleAnswer && !await systemCommand(user.id,callId,'connected')) throw Error('Call no longer active.');
+      assertCurrent();
       setIsInStream(true);
       if (!activeParticipants?.some(row => row.user_id !== user.id)) setConnectionStatus('connected');
       await fetchParticipants(callId);
     } catch (error) {
+      if(appleAnswer)void systemCommand(user.id,callId,"failed");
       if (generation === sessionGeneration.current) cleanup();
       if (joinedCallId.current !== callId) await supabase.from('call_participants').update({ left_at: new Date().toISOString() }).eq('call_id', callId).eq('user_id', user.id);
       throw error;

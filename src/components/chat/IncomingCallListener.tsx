@@ -1,4 +1,5 @@
 import { android, ios, device } from '@/lib/android';
+import {handleAppleAction,syncVoip,systemCommand} from '@/lib/appleCalls';
 import {apple,appleAlerts,appleDestination} from '@/lib/applePush';
 import { hasActiveCall, subscribeCallActivity } from '@/lib/callActivity';
 import React, { useEffect, useState, useRef } from 'react';
@@ -86,6 +87,8 @@ export const IncomingCallListener = () => {
                         if (disposed) return;
                         const { data: stillActive } = await supabase.from('calls').select('is_active').eq('id', newCall.id).single();
                         if (disposed || hasActiveCall() || finished.has(newCall.id) || !stillActive?.is_active) return;
+                        if (ios && await systemCommand(user.id,newCall.id,'handled')) return;
+                        if (disposed || hasActiveCall() || finished.has(newCall.id)) return;
                         setIncomingCall({
                             ...newCall,
                             caller_profile: callerProfile || { username: 'Unknown User', full_name: 'Unknown', avatar_url: null }
@@ -96,7 +99,7 @@ export const IncomingCallListener = () => {
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls' }, payload => {
                 const row = payload.new as { id: string; is_active: boolean };
                 if (row.is_active !== false) return;
-                if (ios) void apple.dismiss({owner:user.id,event:row.id}).catch(()=>{});
+                if (ios) void apple.dismiss({owner:user.id,event:row.id,callEnded:true}).catch(()=>{});
                 finished.add(row.id);
                 if(finished.size>256)finished.delete(finished.values().next().value!);
                 if (notices.delete(row.id)) toast.dismiss('call-' + row.id);
@@ -116,7 +119,18 @@ export const IncomingCallListener = () => {
         if (!ios || loading || (!user && offlineOwner)) return;
         const owner=user?.id;
         let live=true;
-        const refresh=()=>void appleAlerts(owner,'refresh').catch(()=>{});
+        const voip=()=>{if(owner && live)void syncVoip(owner).catch(()=>{});};
+        const refresh=()=>void appleAlerts(owner,'refresh').then(voip).catch(()=>{});
+        const system=async()=>{
+            if(!owner || !live)return;
+            while(live){
+                const cmd=await apple.system({owner,op:'next'}).catch(()=>null);
+                if(!live || !cmd?.action || cmd.owner!==owner || !cmd.event || !cmd.chat)return;
+                void handleAppleAction({owner,event:cmd.event,chat:cmd.chat,action:cmd.action},()=>live,
+                    (conversationId,callId)=>navigate('/',{state:{conversationId,callId,autoJoin:true,appleAnswer:true}}),
+                    id=>setIncomingCall(prev=>prev?.id===id?null:prev)).catch(()=>{});
+            }
+        };
         async function open(){
             if(!owner || !live || hasActiveCall() || document.visibilityState!=='visible') return;
             try {
@@ -130,11 +144,11 @@ export const IncomingCallListener = () => {
             } catch(e) { if(live) toast.error(e instanceof Error?e.message:'Unable to open this alert.'); }
         }
         const resume=()=>{ if(document.visibilityState==='visible') {void open();refresh();} };
-        const handles=[apple.addListener('open',open),apple.addListener('renew',refresh)];
+        const handles=[apple.addListener('open',open),apple.addListener('renew',refresh),apple.addListener('voip',voip),apple.addListener('systemCall',system)];
         const stop=subscribeCallActivity(()=>{if(!hasActiveCall())void open();});
         document.addEventListener('visibilitychange',resume);
         refresh();
-        void Promise.all(handles).then(open).catch(()=>{});
+        void Promise.all(handles).then(()=>{void system();return open();}).catch(()=>{});
         return ()=>{
             live=false;
             stop();

@@ -15,6 +15,8 @@
 		A24EC3081FED79650016851F /* StudyDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A24EC3071FED79650016851F /* StudyDevice.swift */; };
 		B14EC3081FED79650016851F /* StudyNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14EC3071FED79650016851F /* StudyNotice.swift */; };
 		B04EC3081FED79650016851F /* StudyApple.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04EC3071FED79650016851F /* StudyApple.swift */; };
+		C14EC3081FED79650016851F /* StudyCallState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C14EC3071FED79650016851F /* StudyCallState.swift */; };
+		C04EC3081FED79650016851F /* StudyCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04EC3071FED79650016851F /* StudyCalls.swift */; };
 		A14EC3081FED79650016851F /* StudyFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A14EC3071FED79650016851F /* StudyFiles.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
@@ -37,6 +39,8 @@
 		A24EC3071FED79650016851F /* StudyDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyDevice.swift; sourceTree = "<group>"; };
 		B14EC3071FED79650016851F /* StudyNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyNotice.swift; sourceTree = "<group>"; };
 		B04EC3071FED79650016851F /* StudyApple.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyApple.swift; sourceTree = "<group>"; };
+		C14EC3071FED79650016851F /* StudyCallState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyCallState.swift; sourceTree = "<group>"; };
+		C04EC3071FED79650016851F /* StudyCalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyCalls.swift; sourceTree = "<group>"; };
 		A14EC3071FED79650016851F /* StudyFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyFiles.swift; sourceTree = "<group>"; };
 		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -84,6 +88,8 @@
 				A24EC3071FED79650016851F /* StudyDevice.swift */,
 				B14EC3071FED79650016851F /* StudyNotice.swift */,
 				B04EC3071FED79650016851F /* StudyApple.swift */,
+				C14EC3071FED79650016851F /* StudyCallState.swift */,
+				C04EC3071FED79650016851F /* StudyCalls.swift */,
 				A14EC3071FED79650016851F /* StudyFiles.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -187,6 +193,8 @@
 				A24EC3081FED79650016851F /* StudyDevice.swift in Sources */,
 				B14EC3081FED79650016851F /* StudyNotice.swift in Sources */,
 				B04EC3081FED79650016851F /* StudyApple.swift in Sources */,
+				C14EC3081FED79650016851F /* StudyCallState.swift in Sources */,
+				C04EC3081FED79650016851F /* StudyCalls.swift in Sources */,
 				A14EC3081FED79650016851F /* StudyFiles.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

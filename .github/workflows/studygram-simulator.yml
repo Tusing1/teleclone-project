@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/studygram-simulator.yml'
       - 'ios/**'
+      - 'scripts/apple-scenes.sh'
+      - 'scripts/apple-preview.js'
       - 'src/**'
       - 'capacitor.config.ts'
 permissions:
@@ -13,7 +15,34 @@ concurrency:
   group: studygram-ios-device-previews
   cancel-in-progress: true
 jobs:
+  bundle:
+    if: github.repository == 'Tusing1/teleclone-project' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated mobile assets once for both Macs
+        env:
+          VITE_SUPABASE_URL: https://studygram.invalid
+          VITE_SUPABASE_PUBLISHABLE_KEY: isolated-simulator
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run mobile:build
+          npx --no-install cap sync ios
+          node scripts/prepare-mobile.mjs --after-sync
+          tar -czf "$RUNNER_TEMP/preview.tar.gz" ios/App/App/public ios/App/App/capacitor.config.json ios/App/App/config.xml ios/App/CapApp-SPM/Package.swift node_modules/@capacitor/app node_modules/@capacitor/browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-bundle
+          path: ${{ runner.temp }}/preview.tar.gz
+          retention-days: 1
   previews:
+    needs: bundle
     if: github.repository == 'Tusing1/teleclone-project' && github.event.repository.private == false
     # Use GitHub's standard Intel pool to avoid ARM64 capacity delays.
     runs-on: macos-15-intel
@@ -21,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         device: [iPhone, iPad]
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,54 +96,25 @@ jobs:
               print(device["udid"], file=f)
           PY
           xcrun simctl boot "$(cat "$RUNNER_TEMP/selected")"
-      - name: Prepare bundled mobile assets without a live account
-        env:
-          VITE_SUPABASE_URL: https://studygram.invalid
-          VITE_SUPABASE_PUBLISHABLE_KEY: isolated-simulator
-        run: |
-          npm ci --ignore-scripts --no-fund --no-audit
-          npm run mobile:build
-          npx --no-install cap sync ios
-          node scripts/prepare-mobile.mjs --after-sync
+      - uses: actions/download-artifact@v4
+        with:
+          name: isolated-bundle
+          path: ${{ runner.temp }}
+      - run: tar -xzf "$RUNNER_TEMP/preview.tar.gz"
       - name: Compile the App scheme for the iOS Simulator
         run: |
           xcodebuild -version
-          xcrun swiftc ios/App/App/StudyNotice.swift ios/Tests/main.swift -o "$RUNNER_TEMP/test-routing"
+          xcrun swiftc ios/App/App/StudyNotice.swift ios/App/App/StudyCallState.swift ios/Tests/main.swift -o "$RUNNER_TEMP/test-routing"
           "$RUNNER_TEMP/test-routing"
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" \
             ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
           test -s "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app/public/index.html"
-      - name: Capture the signed-out screens
+      - name: Capture fictional signed-in screens on the actual simulator
         env:
           KIND: ${{ matrix.device }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/previews"
-          xcrun simctl bootstatus "$DEVICE" -b
-          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app"
-          xcrun simctl ui "$DEVICE" appearance light
-          xcrun simctl launch "$DEVICE" com.studygram.app
-          sleep 40
-          for theme in light dark; do
-            xcrun simctl ui "$DEVICE" appearance "$theme"
-            sleep 6
-            file="$RUNNER_TEMP/previews/$KIND-$theme.png"
-            xcrun simctl io "$DEVICE" screenshot "$file"
-            test -s "$file"
-          done
-          xcrun simctl terminate "$DEVICE" com.studygram.app
-          xcrun simctl shutdown "$DEVICE"
-      - name: Check unsigned arm64 device build and resources
-        if: matrix.device == 'iPhone'
-        run: |
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Device" \
-            CODE_SIGNING_ALLOWED=NO STUDYGRAM_APNS=sandbox build
-          app="$RUNNER_TEMP/Device/Build/Products/Release-iphoneos/App.app"
-          for resource in sg_message.wav sg_call.wav public/index.html; do test -s "$app/$resource"; done
-          test "$(plutil -extract StudyGramAPNs raw "$app/Info.plist")" = sandbox
-      - name: Save only the signed-out Simulator screenshots
+        run: bash scripts/apple-scenes.sh
+      - name: Save only fictional screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -122,3 +122,13 @@ jobs:
           path: ${{ runner.temp }}/previews/*.png
           if-no-files-found: warn
           retention-days: 3
+      - name: Check unsigned arm64 device build and resources
+        if: matrix.device == 'iPhone'
+        run: |
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Device" \
+            CODE_SIGNING_ALLOWED=NO STUDYGRAM_APNS=sandbox STUDYGRAM_CALLKIT=enabled build
+          app="$RUNNER_TEMP/Device/Build/Products/Release-iphoneos/App.app"
+          test ! -e "$app/simulator-fixture.js"
+          for resource in sg_message.wav sg_call.wav public/index.html; do test -s "$app/$resource"; done
+          test "$(plutil -extract StudyGramAPNs raw "$app/Info.plist")" = sandbox

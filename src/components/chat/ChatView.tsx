@@ -233,13 +233,13 @@ export function ChatView({
 
   const acceptedCall = useRef<string | null>(null);
   useEffect(() => {
-    const state = location.state as { autoJoin?: boolean; callId?: string } | null;
+    const state = location.state as { autoJoin?: boolean; callId?: string; appleAnswer?: boolean } | null;
     const room = isChannel || isGroup;
     const activeId = room ? activeStream?.id : activeCall?.id;
     if (!state?.autoJoin || !state.callId || activeId !== state.callId || acceptedCall.current === state.callId) return;
-    if (hasActiveCall()) return;
+    if (hasActiveCall() || (state.appleAnswer && room)) return;
     acceptedCall.current = state.callId;
-    const joining = room ? joinStream(state.callId, true) : joinCall(state.callId, 'voice');
+    const joining = room ? joinStream(state.callId, true) : joinCall(state.callId, 'voice',false,!!state.appleAnswer);
     void joining.catch(error => toast.error(error instanceof Error ? error.message : 'Could not join the call.'));
   }, [location.state, activeCall?.id, activeStream?.id, isChannel, isGroup, isAdminOrOwner, joinStream, joinCall]);
 

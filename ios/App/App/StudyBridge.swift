@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import LocalAuthentication
+import WebKit
 
 final class StudyBridge: CAPBridgeViewController {
     override func capacitorDidLoad() {
@@ -8,8 +9,31 @@ final class StudyBridge: CAPBridgeViewController {
         bridge?.registerPluginInstance(StudyDevicePlugin())
         bridge?.registerPluginInstance(StudyApplePlugin())
         bridge?.registerPluginInstance(StudyFilesPlugin())
+        #if targetEnvironment(simulator) && DEBUG
+        if let scene = UserDefaults.standard.string(forKey:"StudyGramScene"),
+           ["inbox","connect","settings","channel"].contains(scene),
+           let url = Bundle.main.url(forResource:"simulator-fixture",withExtension:"js"),
+           let fixture = try? String(contentsOf:url,encoding:.utf8),
+           let content = webView?.configuration.userContentController {
+            content.add(SimulatorReady(scene),name:"studyGramReady")
+            let script = "window.studyGramScene='\(scene)';" + fixture
+            content.addUserScript(WKUserScript(source:script,injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        }
+        #endif
     }
 }
+
+#if targetEnvironment(simulator) && DEBUG
+private final class SimulatorReady:NSObject, WKScriptMessageHandler {
+    private let scene:String
+    init(_ value:String) { scene = value; super.init() }
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.body as? String == scene else { return }
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("ready-"+scene)
+        try? Data(scene.utf8).write(to:marker,options:.atomic)
+    }
+}
+#endif
 
 // A native cover shields the app switcher without suspending an ongoing class.
 final class StudyLock: NSObject {
@@ -82,6 +106,7 @@ final class StudyLock: NSObject {
             guard success else { return }
             self.locked = false
             StudyApplePlugin.current?.notifyListeners("open",data:[:])
+            StudyApplePlugin.current?.notifyListeners("systemCall",data:[:])
             self.cover.removeFromSuperview()
         }
     }

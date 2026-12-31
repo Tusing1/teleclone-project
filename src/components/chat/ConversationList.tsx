@@ -171,7 +171,7 @@ const ConversationRow = memo(function ConversationRow({
           <DropdownMenuItem onSelect={()=>void change(chat.id,{pin:options.pin?0:Date.now()})}>
             {options.pin?<PinOff className="mr-3 size-[18px]"/>:<Pin className="mr-3 size-[18px]"/>}{options.pin?'Unpin chat':'Pin chat'}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={()=>configure(item)}><Folder className="mr-3 size-[18px]"/>{android?'Folder and alerts':'Change folder'}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={()=>configure(item)}><Folder className="mr-3 size-[18px]"/>{android?'Folder and alerts':'Chat settings'}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => (chat.is_archived ? onUnarchive : onArchive)(chat.id)}>
             {chat.is_archived ? <ArchiveRestore className="mr-3 size-[18px]" /> : <Archive className="mr-3 size-[18px]" />}
             {chat.is_archived ? 'Unarchive' : 'Archive'}

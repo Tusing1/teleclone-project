@@ -1,6 +1,6 @@
 # StudyGram 2.1 for iPhone and iPad
 
-The App target packages the same React screens and bundled assets as Android. The branch is for development. Apple compilation, signing and device verification are still pending.
+The App target packages the same React screens and bundled assets as Android. The branch is for development. Unsigned simulator and arm64 builds are supported. See [Apple release checks](../docs/studygram-apple.md) for the signing, notification and device checklist.
 
 ## From a clean checkout
 
@@ -21,7 +21,7 @@ On a Mac with Xcode and the iOS SDK installed, open `ios/App/App.xcodeproj`, res
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Confirm the team and bundle identifier before creating any signing profiles. Keep signing material, Apple keys, mail passwords, database service credentials and real user sessions out of automated previews. The bundled app connects to existing services. Use dedicated test accounts for any authenticated device tests.
+Confirm the team and bundle identifier before creating any signing profiles. Keep signing material, Apple keys, mail passwords, database service credentials and real user sessions out of automated previews. The signed-in simulator scenes inject a fictional session into the unsigned simulator product only. The bundled app connects to existing services. Use dedicated test accounts for any authenticated device tests.
 
 ## What to verify
 
@@ -34,7 +34,7 @@ Confirm the team and bundle identifier before creating any signing profiles. Kee
 
 ## Before distribution
 
-- Apple push registration, background incoming call handling and associated domains for verified links still need Apple setup, server integration and device testing. Android notifications remain on their existing path.
+- Apple push registration, direct CallKit calls and verified links require a provisioned device, separately deployed sender and physical testing. Android notifications remain on their existing path.
 - The optional lecture worker's exact iOS origin is included in this branch. Deploy that worker separately after review. Regular calls stay first.
 - Check device support for legacy WebM, AAC voice notes, background WebRTC and offline playback. Confirm privacy disclosures, the required-reason manifest, permissions and the current App Store submission requirements before release.
 - Browser layout demos use fictional conversations. They do not prove native behavior or Apple approval.

@@ -44,7 +44,7 @@ export function useCalls(conversationId: string | null) {
     localStream: room.localStream, remoteStreams: room.remoteStreams, isRecording: room.isRecording,
     connectionStatus: room.connectionStatus, isMuted: room.isMuted, isVideoOff: true, isScreenSharing: false,
     startCall: async (_type: 'voice' | 'video' = 'voice') => room.startStream('Voice call'),
-    joinCall: async (id: string, _type: 'voice' | 'video' = 'voice', _creator = false) => room.joinStream(id, false),
+    joinCall: async (id: string, _type: 'voice' | 'video' = 'voice', _creator = false, appleAnswer = false) => room.joinStream(id, false, undefined, appleAnswer),
     leaveCall: room.leaveStream, endCall: room.endStream, toggleMute: room.toggleMute,
     toggleVideo: async () => {}, toggleScreenShare: async () => {},
     startRecording: room.startRecording, stopRecording: room.stopRecording,

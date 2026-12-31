@@ -79,7 +79,7 @@ function client({owner,allowed=true,configured=true,live=true,member=true,kind='
     from:table=>({select(){return this;},eq(){return this;},async maybeSingle(){
       if(table==='conversation_participants')return {data:member?{}:null};
       if(table==='conversations')return {data:{type:kind}};
-      if(table==='calls')return {data:live?{id:row.event,started_at:new Date(Date.now()-age).toISOString(),started_by:'caller'}:null};
+      if(table==='calls')return {data:live?{id:row.event,call_type:'voice',started_at:new Date(Date.now()-age).toISOString(),started_by:'caller'}:null};
       return {data:null};
     }})
   };
