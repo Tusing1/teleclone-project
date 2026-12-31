@@ -31,9 +31,6 @@ private final class SimulatorReady:NSObject, WKScriptMessageHandler {
         guard message.frameInfo.isMainFrame, message.body as? String == scene else { return }
         let marker = FileManager.default.temporaryDirectory.appendingPathComponent("ready-"+scene)
         try? Data(scene.utf8).write(to:marker,options:.atomic)
-        if scene == "inbox" && UserDefaults.standard.bool(forKey:"StudyGramLocalRing") {
-            DispatchQueue.main.async { StudyCalls.shared.checkLocalInvitation() }
-        }
     }
 }
 #endif

@@ -69,7 +69,7 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print("DEVELOPER_DIR=" + str(latest / "Contents/Developer"), file=env)
           PY
-      - name: Start the selected Simulator while building
+      - name: Select an available Simulator
         env:
           KIND: ${{ matrix.device }}
         run: |
@@ -97,7 +97,6 @@ jobs:
           with open(os.path.join(os.environ["RUNNER_TEMP"], "selected"), "w") as f:
               print(device["udid"], file=f)
           PY
-          xcrun simctl boot "$(cat "$RUNNER_TEMP/selected")"
       - uses: actions/download-artifact@v4
         with:
           name: isolated-bundle
@@ -106,12 +105,13 @@ jobs:
       - name: Compile the App scheme for the iOS Simulator
         run: |
           xcodebuild -version
-          xcrun swiftc ios/App/App/StudyNotice.swift ios/App/App/StudyCallState.swift ios/Tests/main.swift -o "$RUNNER_TEMP/test-routing"
-          "$RUNNER_TEMP/test-routing"
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Derived" \
             ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
           test -s "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app/public/index.html"
+          xcrun simctl boot "$DEVICE"
+          xcrun swiftc ios/App/App/StudyNotice.swift ios/App/App/StudyCallState.swift ios/Tests/main.swift -o "$RUNNER_TEMP/test-routing"
+          "$RUNNER_TEMP/test-routing"
       - name: Capture fictional signed-in screens on the actual simulator
         env:
           KIND: ${{ matrix.device }}

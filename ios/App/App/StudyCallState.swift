@@ -27,3 +27,15 @@ struct StudyCallState {
         self.owner == owner && notice.event == event && !locked && phase == .joining && now < notice.expires
     }
 }
+
+// Accessed only on the main dispatch queue. A late reply cannot complete twice.
+final class StudyCallReport {
+    private var callback:(()->Void)?
+    init(_ callback:@escaping ()->Void) { self.callback = callback }
+    var finished:Bool { callback == nil }
+    func complete() {
+        let notify = callback
+        callback = nil
+        notify?()
+    }
+}

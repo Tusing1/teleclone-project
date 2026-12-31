@@ -40,3 +40,11 @@ voice["direct"] = true
 voice["kind"] = "ended"
 precondition(incoming(1000) == nil)
 print("CallKit invitation and answer state checks passed")
+
+var completions = 0
+let reply = StudyCallReport { completions += 1 }
+precondition(!reply.finished)
+reply.complete()
+reply.complete()
+precondition(reply.finished && completions == 1)
+print("CallKit one-shot completion passed")

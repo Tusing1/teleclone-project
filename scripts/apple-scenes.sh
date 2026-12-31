@@ -33,11 +33,15 @@ done
 # can decline CallKit. Only save the extra frame if CXProvider accepted it.
 if [[ "$KIND" == iPhone ]]; then
   xcrun simctl ui "$DEVICE" appearance light
-  xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene inbox -StudyGramLocalRing YES
+  SIMCTL_CHILD_STUDYGRAM_TEST_INCOMING=1 xcrun simctl launch "$DEVICE" com.studygram.app -StudyGramScene inbox
   for step in {1..75}; do
     if test -s "$data/tmp/local-call-reported" || test -s "$data/tmp/local-call-unavailable"; then break; fi
     sleep 1
   done
+  for marker in "$data"/tmp/local-call-*; do
+    if test -s "$marker"; then basename "$marker"; fi
+  done
+  test -s "$data/tmp/local-call-validated"
   if test -s "$data/tmp/local-call-reported"; then
     echo 'CXProvider accepted a local incoming invitation'
     sleep 3
@@ -48,6 +52,8 @@ if [[ "$KIND" == iPhone ]]; then
     done
     test -s "$data/tmp/local-call-ended"
     echo 'The remote-end test cleared the local invitation'
+  elif test -s "$data/tmp/local-call-timeout" && test -s "$data/tmp/local-call-unavailable"; then
+    echo '::notice::Simulator did not answer CXProvider. The watchdog released the pending call.'
   elif test -s "$data/tmp/local-call-unavailable"; then
     echo '::notice::CXProvider declined the local invitation on this Simulator'
   else

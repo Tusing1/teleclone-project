@@ -36,16 +36,18 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     // An explicitly launched, isolated Simulator can exercise the real CXProvider
     // callback without credentials, a push, a network call or a microphone.
     func checkLocalInvitation() {
-        guard !enabled, call == nil, StudyApplePlugin.registration.isEmpty else { return }
+        let directory = FileManager.default.temporaryDirectory
+        func mark(_ name:String) {
+            try? Data(name.utf8).write(to:directory.appendingPathComponent("local-call-"+name),options:.atomic)
+        }
+        mark("launched")
+        guard !enabled, call == nil, StudyApplePlugin.registration.isEmpty else { mark("blocked");return }
         let binding = UUID().uuidString.lowercased()
         let event = UUID().uuidString.lowercased()
         let data:[AnyHashable:Any] = ["binding":binding,"event":event,"direct":true,"kind":"call",
             "conversation":UUID().uuidString.lowercased(),"expires":now+40]
         guard let state = StudyCallState(data,owner:UUID().uuidString.lowercased(),binding:binding,now:now) else { return }
-        let directory = FileManager.default.temporaryDirectory
-        func mark(_ name:String) {
-            try? Data(name.utf8).write(to:directory.appendingPathComponent("local-call-"+name),options:.atomic)
-        }
+        mark("validated")
         report(state) {
             guard self.call?.id == state.id, self.call?.phase == .ringing else { mark("unavailable");return }
             mark("reported")
@@ -106,9 +108,25 @@ final class StudyCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         update.supportsGrouping = false
         update.supportsUngrouping = false
         update.supportsDTMF = false
+        // A missing system callback must not leave the app busy indefinitely.
+        // The callback and watchdog both run on main, with a single completion.
+        let result = StudyCallReport(completion)
+        let guardTimer = DispatchWorkItem { [weak self] in
+            guard !result.finished else { return }
+            if accept, self?.call?.id == id, self?.call?.phase == .ringing {
+                self?.finish(.failed)
+            }
+            #if targetEnvironment(simulator) && DEBUG
+            let marker = FileManager.default.temporaryDirectory.appendingPathComponent("local-call-timeout")
+            try? Data("timeout".utf8).write(to:marker,options:.atomic)
+            #endif
+            result.complete()
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+8,execute:guardTimer)
         provider.reportNewIncomingCall(with:id,update:update) { error in
             DispatchQueue.main.async {
-                defer { completion() }
+                guardTimer.cancel()
+                defer { result.complete() }
                 guard accept, self.call?.id == id else {
                     if error == nil && self.call?.id != id {
                         self.provider.reportCall(with:id,endedAt:Date(),reason:.failed)
